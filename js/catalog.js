@@ -115,6 +115,7 @@ export function makeKit(group, getMat) {
       return add(geo, part);
     },
     add,
+    group, getMat,
   };
 }
 
@@ -1077,20 +1078,41 @@ FIXED.wood = { mat: 'bois', color: '#7a6450', gloss: 0.1 };
 // --- Meubles créés dans l'atelier -------------------------------------------
 // ct = { id, label, dims:[w,d,h], parts:{...}, shapes:[{ k:'box'|'cyl'|'sph', p, w, d, h, x, y, z, ry }] }
 // Les formes sont exprimées pour la taille d'origine (dims) puis mises à l'échelle.
+// Construit les formes d'un meuble de l'atelier (bloc, cylindre, boule, ou meuble du catalogue).
+// sx/sy/sz : facteurs d'échelle quand le meuble posé est redimensionné.
+export function buildShapes(k, shapes, sx = 1, sy = 1, sz = 1) {
+  return shapes.map((s, i) => {
+    const turned = Math.round((s.ry || 0) / 90) % 2 !== 0;
+    const w = s.w * (turned ? sz : sx), d = s.d * (turned ? sx : sz), h = s.h * sy;
+    let m;
+    if (s.k === 'cat') {
+      m = new THREE.Group();
+      const def = CATALOG[s.t];
+      if (def && !def.custom) def.build(makeKit(m, k.getMat), w, d, h);
+      k.group.add(m);
+    } else if (s.k === 'cyl') m = k.cyl(s.p, w / 2, w / 2, h, 0, 0, 0, 32, d / w);
+    else if (s.k === 'sph') m = k.sph(s.p, 0.5, 0, h / 2, 0, w, h, d);
+    else m = k.box(s.p, w, h, d, 0, 0, 0, s.r || 0);
+    m.position.set(s.x * sx, s.y * sy, s.z * sz);
+    m.rotation.y = (s.ry || 0) * Math.PI / 180;
+    m.userData.shape = i;
+    m.traverse(o => { o.userData.shape = i; });
+    return m;
+  });
+}
+export function shapeParts(shapes) { // couleurs utilisées par les formes
+  const used = new Set();
+  for (const s of shapes) {
+    if (s.k === 'cat') Object.keys(CATALOG[s.t]?.parts || {}).forEach(p => used.add(p));
+    else used.add(s.p);
+  }
+  return used;
+}
 export function registerCustom(ct) {
   CATALOG['custom:' + ct.id] = {
     label: ct.label, cat: 'perso', dims: ct.dims, parts: ct.parts, custom: ct.id, mount: ct.mount || 'floor',
-    build(k, w, d, h) {
-      const sx = w / ct.dims[0], sz = d / ct.dims[1], sy = h / ct.dims[2];
-      for (const s of ct.shapes) {
-        let m;
-        if (s.k === 'cyl') m = k.cyl(s.p, s.w / 2 * sx, s.w / 2 * sx, s.h * sy, 0, 0, 0, 32, (s.d * sz) / (s.w * sx));
-        else if (s.k === 'sph') m = k.sph(s.p, 0.5, 0, s.h * sy / 2, 0, s.w * sx, s.h * sy, s.d * sz);
-        else m = k.box(s.p, s.w * sx, s.h * sy, s.d * sz, 0, 0, 0, s.r || 0);
-        m.position.set(s.x * sx, s.y * sy, s.z * sz);
-        m.rotation.y = (s.ry || 0) * Math.PI / 180;
-      }
-    },
+    ...(ct.mount === 'wall' ? { y: ct.y ?? 1.2 } : {}),
+    build(k, w, d, h) { buildShapes(k, ct.shapes, w / ct.dims[0], h / ct.dims[2], d / ct.dims[1]); },
   };
 }
 export function unregisterCustom(id) { delete CATALOG['custom:' + id]; }

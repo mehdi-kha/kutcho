@@ -831,6 +831,7 @@ function openItemSheet() {
         <button class="act" data-a="rotR"><b>⟳</b>15°</button>
         <button class="act" data-a="rot90"><b>↻</b>90°</button>
         <button class="act" data-a="dup"><b>⧉</b>Dupliquer</button>
+        <button class="act" data-a="${def.custom ? 'workshop' : 'copyWorkshop'}"><b>🛠️</b>Atelier</button>
         <button class="act danger" data-a="del"><b>🗑</b>Supprimer</button>
       </div>
       <button class="more-toggle">${sheetState.collapsed ? 'Couleurs, matière, taille ▾' : 'Réduire ▴'}</button>
@@ -851,7 +852,7 @@ function openItemSheet() {
           ${def.mount === 'wall' ? '<p class="hint">Ce meuble se colle automatiquement au mur le plus proche quand tu le déplaces.</p>' : ''}
           ${def.mount === 'surface' ? '<p class="hint">Se pose automatiquement sur le meuble en dessous (table, commode…).</p>' : ''}
         </div>
-        ${def.custom ? '<button class="btn block" data-a="workshop">✏️ Modifier ce meuble dans l\'atelier</button>' : ''}
+        ${def.custom ? '<button class="btn block" data-a="workshop">🛠️ Modifier ce meuble dans l\'atelier</button>' : '<button class="btn block" data-a="copyWorkshop">🛠️ Modifier une copie dans l\'atelier</button>'}
         <button class="btn block" data-a="reset">Remettre la taille et les couleurs d'origine</button>
       </div>`;
     const ed = body.querySelector('#mat-ed');
@@ -905,6 +906,13 @@ function itemAction(item, a) {
   } else if (a === 'workshop') {
     const ct = store.customTypes.find(c => 'custom:' + c.id === item.type);
     if (ct) startWorkshop(ct);
+  } else if (a === 'copyWorkshop') {
+    const def = CATALOG[item.type];
+    const parts = {};
+    for (const [k, p] of Object.entries(def.parts)) parts[k] = { ...p, ...(item.parts[k] || {}) };
+    const ct = { id: uid(), label: def.label + ' (perso)', y: def.y, mount: def.mount === 'wall' || def.mount === 'surface' ? def.mount : 'floor', parts,
+      shapes: [{ k: 'cat', t: item.type, p: 'main', w: item.w, d: item.d, h: item.h, x: 0, y: 0, z: 0, ry: 0 }] };
+    startWorkshop(ct, { replaceItemId: item.id, isNew: true });
   }
 }
 
@@ -1139,23 +1147,33 @@ $('#file-import').addEventListener('change', async e => {
 });
 
 // --- Atelier ---
-function startWorkshop(ct) {
+function startWorkshop(ct, opts = {}) {
   closeSheet();
   openWorkshop(ct, {
+    isNew: opts.isNew,
     save(newCt) {
       const i = store.customTypes.findIndex(c => c.id === newCt.id);
       if (i >= 0) store.customTypes[i] = newCt; else store.customTypes.push(newCt);
       registerCustom(newCt);
       thumbs.delete('custom:' + newCt.id);
-      saveStore();
       // mettre à jour les meubles déjà posés (parties ajoutées / retirées)
       for (const v of store.versions) for (const it of v.items) if (it.type === 'custom:' + newCt.id) {
         for (const [k, p] of Object.entries(newCt.parts)) it.parts[k] ||= { mat: p.mat, color: p.color, gloss: p.gloss };
         for (const k of Object.keys(it.parts)) if (!newCt.parts[k]) delete it.parts[k];
       }
-      rebuildScene();
-      if (i < 0) addItem('custom:' + newCt.id); else toast('Meuble mis à jour');
+      const old = opts.replaceItemId && cur().items.find(it => it.id === opts.replaceItemId);
+      if (old) { // la copie remplace le meuble d'origine, au même endroit
+        const fresh = newItem('custom:' + newCt.id);
+        Object.assign(old, { type: fresh.type, w: fresh.w, d: fresh.d, h: fresh.h, parts: fresh.parts });
+        saveStore(); rebuildScene(); commit(); select(old.id);
+        toast(`« ${newCt.label} » enregistré dans Mes créations`);
+      } else {
+        saveStore(); rebuildScene();
+        if (i < 0) { addItem('custom:' + newCt.id); toast(`« ${newCt.label} » ajouté — il est aussi dans Mes créations`); }
+        else { commit(); toast('Meuble mis à jour'); }
+      }
     },
+    toast, requestThumb,
     remove(id) {
       const used = store.versions.some(v => v.items.some(it => it.type === 'custom:' + id));
       if (used && !confirm('Ce meuble est utilisé dans tes versions. Le supprimer partout ?')) return false;
@@ -1350,4 +1368,4 @@ if (!localStorage.getItem('sajun-home:seen')) { localStorage.setItem('sajun-home
 })();
 
 // accès de débogage
-window.app = { scene, camera, controls, store: () => store, cur, setView, CATALOG, PLAN };
+window.app = { scene, camera, controls, store: () => store, cur, setView, CATALOG, PLAN, THREE, select };
