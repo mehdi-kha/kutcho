@@ -605,9 +605,22 @@ export const CATALOG = {
   floorMirror: { label: 'Miroir sur pied', cat: 'deco', dims: [0.5, 0.35, 1.7],
     parts: { main: P.bois('#1e1e1f', 'Cadre') },
     build(k, w, d, h) { const m = k.box('main', w, h, 0.03, 0, 0, 0, 0.01); const g = k.box('mirror', w - 0.05, h - 0.05, 0.004, 0, 0.025, 0.016); for (const o of [m, g]) { o.rotation.x = -0.12; } } },
-  frame: { label: 'Tableau / cadre', cat: 'deco', mount: 'wall', y: 1.3, dims: [0.7, 0.03, 0.5],
+  frame: { label: 'Tableau / cadre', cat: 'deco', mount: 'wall', y: 1.3, photo: 'second', dims: [0.7, 0.03, 0.5],
     parts: { main: P.bois('#1e1e1f', 'Cadre'), second: { label: 'Image', mat: 'plastique', color: '#a4522e', gloss: 0.1 } },
     build(k, w, d, h) { k.box('main', w, h, d, 0, 0, 0); k.box('white', w - 0.04, h - 0.04, d, 0, 0.02, 0.002); k.box('second', w * 0.7, h * 0.65, d, 0, h * 0.175, 0.004); } },
+  poster: { label: 'Affiche encadrée', cat: 'deco', mount: 'wall', y: 1.2, photo: 'second', dims: [0.5, 0.025, 0.7],
+    parts: { main: P.metal('#1e1e1f', 'Cadre fin'), second: { label: 'Image', mat: 'plastique', color: '#d9c4a3', gloss: 0.1 } },
+    build(k, w, d, h) { k.box('main', w, h, d, 0, 0, 0); k.box('second', w - 0.02, h - 0.02, d, 0, 0.01, 0.003); } },
+  canvasPrint: { label: 'Toile sur châssis', cat: 'deco', mount: 'wall', y: 1.2, photo: 'main', dims: [0.8, 0.035, 0.6],
+    parts: { main: { label: 'Image', mat: 'tissu', color: '#9fae95', gloss: 0 } },
+    build(k, w, d, h) { k.box('main', w, h, d, 0, 0, 0); } },
+  photoShelf: { label: 'Cadre photo à poser', cat: 'deco', mount: 'surface', photo: 'second', dims: [0.2, 0.08, 0.25],
+    parts: { main: P.bois('#d8b98f', 'Cadre'), second: { label: 'Photo', mat: 'plastique', color: '#cfc6b8', gloss: 0.1 } },
+    build(k, w, d, h) {
+      const f = k.box('main', w, h, 0.015, 0, 0, 0); const ph = k.box('second', w - 0.03, h - 0.03, 0.016, 0, 0.015, 0.001);
+      for (const m of [f, ph]) m.rotation.x = -0.15;
+      const st = k.box('main', 0.02, h * 0.7, 0.01, 0, 0, -d / 2 + 0.01); st.rotation.x = 0.35;
+    } },
   curtain: { label: 'Rideaux ouverts', cat: 'rideaux', mount: 'wall', window: 'curtain', y: 0, dims: [1.6, 0.12, 2.45],
     parts: { main: { label: 'Rideau', mat: 'tissu', color: '#ebe0c8', gloss: 0 }, second: P.metal('#1e1e1f', 'Tringle') },
     build(k, w, d, h) {

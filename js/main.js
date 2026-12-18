@@ -294,6 +294,7 @@ function createItemObj(item) {
   const obj = new THREE.Group();
   obj.add(buildFurniture(item.type, item.w, item.d, item.h, getMat));
   obj.userData = { itemId: item.id, mats };
+  if (item.photo && def.photo) applyPhoto(obj, item, def.photo, mats);
   placeObj(obj, item);
   itemsGroup.add(obj);
   itemObjs.set(item.id, obj);
@@ -303,6 +304,56 @@ function placeObj(obj, item) {
   obj.position.set(item.x, item.y || 0, item.z);
   obj.rotation.y = (item.rot || 0) * DEG;
   dirty = true;
+}
+// --- Photos perso dans les cadres ---
+const photoTex = new Map();
+function getPhotoTexture(url, onReady) {
+  let t = photoTex.get(url);
+  if (!t) {
+    t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace;
+    const img = new Image();
+    img.onload = () => { t.image = img; t.needsUpdate = true; t.userData.ready = true; t.userData.cbs?.forEach(f => f()); t.userData.cbs = []; };
+    img.src = url; photoTex.set(url, t);
+  }
+  if (!t.userData.ready) (t.userData.cbs ||= []).push(onReady); else onReady();
+  return t;
+}
+function applyPhoto(obj, item, part, mats) {
+  getPhotoTexture(item.photo, () => {
+    const base = getPhotoTexture(item.photo, () => {});
+    obj.traverse(o => {
+      if (!o.isMesh || o.userData.part !== part) return;
+      const g = o.geometry; g.computeBoundingBox();
+      const bb = g.boundingBox, sx = bb.max.x - bb.min.x, sy = bb.max.y - bb.min.y;
+      const pos = g.attributes.position, uv = g.attributes.uv;
+      for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) - bb.min.x) / sx, (pos.getY(i) - bb.min.y) / sy);
+      uv.needsUpdate = true;
+      const t = base.clone(); t.needsUpdate = true;
+      const ia = base.image.width / base.image.height, pa = sx / sy;
+      if (ia > pa) { t.repeat.set(pa / ia, 1); t.offset.set((1 - pa / ia) / 2, 0); } else { t.repeat.set(1, ia / pa); t.offset.set(0, (1 - ia / pa) / 2); }
+      const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 });
+      mats['__photo' + o.id] = m; o.material = m;
+    });
+    dirty = true;
+  });
+}
+function pickPhoto(item) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = () => {
+    const f = inp.files[0]; if (!f) return;
+    const img = new Image(), url = URL.createObjectURL(f);
+    img.onload = () => {
+      const max = 640, sc = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      item.photo = c.toDataURL('image/jpeg', 0.82);
+      URL.revokeObjectURL(url);
+      rebuildItem(item); commit(); refreshSheet(); toast('Photo ajoutée 🖼️');
+    };
+    img.onerror = () => toast('Impossible de lire cette image');
+    img.src = url;
+  };
+  inp.click();
 }
 function rebuildItem(item) {
   const old = itemObjs.get(item.id);
@@ -856,6 +907,7 @@ function openItemSheet() {
         <button class="act" data-a="${def.custom ? 'workshop' : 'copyWorkshop'}"><b>🛠️</b>Atelier</button>
         <button class="act danger" data-a="del"><b>🗑</b>Supprimer</button>
       </div>
+      ${def.photo ? `<div class="row" style="margin:2px 0 6px"><button class="btn" style="flex:1" data-a="photo">🖼️ ${item.photo ? 'Changer la photo' : 'Mettre ma photo'}</button>${item.photo ? '<button class="btn" data-a="nophoto">Retirer</button>' : ''}</div>` : ''}
       <button class="more-toggle">${sheetState.collapsed ? 'Couleurs, matière, taille ▾' : 'Réduire ▴'}</button>
       <div class="more">
         ${parts.length > 1 ? `<div class="row scroll" style="margin-top:6px">${parts.map(p => `<button class="chip ${p === sheetState.part ? 'on' : ''}" data-part="${p}">${esc(def.parts[p].label)}</button>`).join('')}</div>` : ''}
@@ -928,6 +980,8 @@ function itemAction(item, a) {
   } else if (a === 'workshop') {
     const ct = store.customTypes.find(c => 'custom:' + c.id === item.type);
     if (ct) startWorkshop(ct);
+  } else if (a === 'photo') { pickPhoto(item);
+  } else if (a === 'nophoto') { delete item.photo; rebuildItem(item); commit(); refreshSheet();
   } else if (a === 'copyWorkshop') {
     const def = CATALOG[item.type];
     const parts = {};
