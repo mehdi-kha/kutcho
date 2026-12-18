@@ -391,6 +391,7 @@ function showOutline() {
   ]) {
     const hg = makeHandle(axis, sign, pos);
     outline.add(hg); hg.position.sub(c);
+    hg.userData.base = hg.position.clone();
     handles.push(hg);
   }
   updateHandleScale();
@@ -409,10 +410,10 @@ function makeHandle(axis, sign, pos) {
   g.position.copy(pos);
   const ring = new THREE.Mesh(handleGeo, handleRingMat); ring.scale.setScalar(1.4); ring.renderOrder = 11;
   const dot = new THREE.Mesh(handleGeo, axis === 'y' ? handleMatY : handleMat); dot.renderOrder = 12;
-  const hit = new THREE.Mesh(handleGeo, handleHitMat); hit.scale.setScalar(2.6);
+  const hit = new THREE.Mesh(handleGeo, handleHitMat); hit.scale.setScalar(2);
   for (const m of [ring, dot, hit]) m.userData.handle = { axis, sign };
   g.add(ring, dot, hit);
-  g.userData.axis = axis;
+  g.userData.axis = axis; g.userData.sign = sign;
   return g;
 }
 function updateHandleScale() {
@@ -421,7 +422,13 @@ function updateHandleScale() {
   const wp = new THREE.Vector3();
   for (const h of handles) {
     h.getWorldPosition(wp);
-    h.scale.setScalar(camera.position.distanceTo(wp) * px * 9);
+    const sc = camera.position.distanceTo(wp) * px * 9;
+    h.scale.setScalar(sc);
+    // on décale la pastille vers l'extérieur du meuble pour laisser le centre libre pour le glisser
+    const b = h.userData.base;
+    if (h.userData.axis === 'x') h.position.set(b.x + h.userData.sign * sc * 1.6, b.y, b.z);
+    else if (h.userData.axis === 'z') h.position.set(b.x, b.y, b.z + h.userData.sign * sc * 1.6);
+    else h.position.set(b.x, b.y + sc * 2.2, b.z);
     h.visible = !(h.userData.axis === 'y' && view === 'plan');
   }
 }
@@ -468,9 +475,75 @@ function surfaceHeight(item) {
   }
   return 0;
 }
-function placeItem(item, x, z) {
+// --- Aimantation (murs, autres meubles, grille de 5 cm) ---
+let snapOn = localStorage.getItem('sajun-home:snap') !== '0';
+const SNAP = 0.1; // distance d'attraction en mètres
+function footprint(it) {
+  const r = (((Math.round(it.rot || 0) % 360) + 360) % 360);
+  if (r % 90 !== 0) return null; // meuble en biais : pas d'alignement sur les bords
+  const swap = r % 180 !== 0;
+  return { hx: (swap ? it.d : it.w) / 2, hz: (swap ? it.w : it.d) / 2 };
+}
+// Coordonnées « cibles » le long d'un axe ('x' ou 'z') près de la zone [lo, hi] sur l'autre axe
+function snapTargets(axis, self, lo, hi) {
+  const edges = [], centers = [];
+  const o = axis === 'x' ? 'z' : 'x';
+  for (const w of apt.walls) {
+    const { a, b, T, railing } = w.data;
+    if (railing) continue;
+    const ia = axis === 'x' ? 0 : 1, io = 1 - ia;
+    if (Math.abs(a[ia] - b[ia]) > 0.01) continue; // mur pas perpendiculaire à cet axe
+    const mn = Math.min(a[io], b[io]), mx = Math.max(a[io], b[io]);
+    if (mx < lo - 0.05 || mn > hi + 0.05) continue;
+    edges.push(a[ia] - T / 2, a[ia] + T / 2);
+  }
+  for (const it of cur().items) {
+    if (it.id === self.id) continue;
+    const f = footprint(it); if (!f) continue;
+    const ho = o === 'x' ? f.hx : f.hz, ha = axis === 'x' ? f.hx : f.hz;
+    if (it[o] + ho < lo - 1.5 || it[o] - ho > hi + 1.5) continue;
+    edges.push(it[axis] - ha, it[axis] + ha);
+    centers.push(it[axis]);
+  }
+  return { edges, centers };
+}
+function snapAxis(axis, item, f) {
+  const o = axis === 'x' ? 'z' : 'x';
+  const ha = axis === 'x' ? f.hx : f.hz, ho = o === 'x' ? f.hx : f.hz;
+  const { edges, centers } = snapTargets(axis, item, item[o] - ho, item[o] + ho);
+  const c = item[axis];
+  let best = null;
+  const consider = d => { if (Math.abs(d) < SNAP && (best === null || Math.abs(d) < Math.abs(best))) best = d; };
+  for (const t of edges) { consider(t - (c - ha)); consider(t - (c + ha)); }
+  for (const t of centers) consider(t - c);
+  return best !== null ? c + best : Math.round(c * 20) / 20;
+}
+function applySnap(item) {
+  const f = footprint(item);
+  if (!f) { item.x = Math.round(item.x * 20) / 20; item.z = Math.round(item.z * 20) / 20; return; }
+  item.x = +snapAxis('x', item, f).toFixed(3);
+  item.z = +snapAxis('z', item, f).toFixed(3);
+}
+// Aimante un bord en cours d'étirement (coordonnée monde le long d'un axe)
+function snapEdge(axis, item, coord) {
+  const f = footprint(item); if (!f) return Math.round(coord * 20) / 20;
+  const o = axis === 'x' ? 'z' : 'x', ho = o === 'x' ? f.hx : f.hz;
+  const { edges } = snapTargets(axis, item, item[o] - ho, item[o] + ho);
+  let best = null;
+  for (const t of edges) if (Math.abs(t - coord) < SNAP && (best === null || Math.abs(t - coord) < Math.abs(best - coord))) best = t;
+  return best ?? Math.round(coord * 20) / 20;
+}
+function setSnap(on) {
+  snapOn = on; localStorage.setItem('sajun-home:snap', on ? '1' : '0');
+  $('#btn-snap').classList.toggle('on', on);
+  $('#btn-snap').setAttribute('aria-pressed', on);
+  toast(on ? '🧲 Aimantation activée' : 'Aimantation désactivée', 1400);
+}
+
+function placeItem(item, x, z, snap = false) {
   const def = CATALOG[item.type];
   item.x = +x.toFixed(3); item.z = +z.toFixed(3);
+  if (snap && snapOn && def.mount !== 'wall') applySnap(item);
   if (def.mount === 'wall') {
     const s = snapToWall(x, z, item.d);
     if (s) { item.x = +s.x.toFixed(3); item.z = +s.z.toFixed(3); item.rot = s.rot; }
@@ -591,7 +664,21 @@ function applyResize(e, item) {
     const p = new THREE.Vector3();
     if (!raycaster.ray.intersectPlane(R.plane, p)) return;
     const size0 = R.axis === 'x' ? R.w0 : R.d0, sg = R.sign, e0 = -sg * size0 / 2;
-    const size = Math.max(0.05, Math.min(8, Math.round(sg * (localAlong(R, p) + R.off - e0) * 100) / 100));
+    let size = Math.max(0.05, Math.min(8, Math.round(sg * (localAlong(R, p) + R.off - e0) * 100) / 100));
+    if (snapOn) {
+      // bord mobile en coordonnées monde (seulement si le meuble est droit)
+      const r = ((Math.round(R.th / DEG) % 360) + 360) % 360;
+      if (r % 90 === 0) {
+        const c = Math.cos(R.th), s = Math.sin(R.th), le = e0 + sg * size;
+        const lx = R.axis === 'x' ? le : 0, lz = R.axis === 'z' ? le : 0;
+        const wx = R.x0 + lx * c + lz * s, wz = R.z0 - lx * s + lz * c;
+        const worldAxis = Math.abs(R.axis === 'x' ? c : s) > 0.5 ? 'x' : 'z';
+        const cur0 = worldAxis === 'x' ? wx : wz;
+        const snapped = snapEdge(worldAxis, { ...item, x: R.x0, z: R.z0, w: R.w0, d: R.d0 }, cur0);
+        const dirW = worldAxis === 'x' ? (R.axis === 'x' ? c : s) : (R.axis === 'x' ? -s : c);
+        size = Math.max(0.05, Math.round((size + sg * (snapped - cur0) / dirW) * 100) / 100);
+      }
+    }
     const shift = (e0 + sg * size + e0) / 2;
     const lx = R.axis === 'x' ? shift : 0, lz = R.axis === 'z' ? shift : 0;
     const c = Math.cos(R.th), s = Math.sin(R.th);
@@ -612,7 +699,8 @@ canvas.addEventListener('pointermove', e => {
     const [p1, p2] = [...pointers.values()];
     const a = Math.atan2(p2.y - p1.y, p2.x - p1.x);
     let r = drag.twist.r0 - (a - drag.twist.a0) / DEG;
-    r = Math.round(r / 5) * 5;
+    const step = snapOn ? 15 : 1;
+    r = Math.round(r / step) * step;
     item.rot = ((r + 540) % 360) - 180;
     placeObj(itemObjs.get(item.id), item);
     drag.moved = true;
@@ -623,7 +711,7 @@ canvas.addEventListener('pointermove', e => {
   const p = new THREE.Vector3();
   if (!raycaster.ray.intersectPlane(drag.plane, p)) return;
   if (!drag.moved && tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 4) return;
-  placeItem(item, p.x + drag.off.x, p.z + drag.off.z);
+  placeItem(item, p.x + drag.off.x, p.z + drag.off.z, true);
   drag.moved = true;
 });
 
@@ -1211,6 +1299,7 @@ function openHelp() {
   openModal('Mode d\'emploi', `<div class="help">
     <p><b>Bouger la vue</b> : glisse un doigt pour tourner, pince pour zoomer, deux doigts pour te déplacer.</p>
     <p><b>Bouger un meuble</b> : touche-le pour le sélectionner (il s'entoure en orange), puis fais-le glisser. Avec deux doigts posés dessus, tourne-le.</p>
+    <p><b>🧲 Aimantation</b> : quand elle est activée (bouton en haut), les meubles se collent aux murs, s'alignent sur les autres meubles et avancent par pas de 5 cm. Désactive-la pour un placement libre.</p>
     <p><b>Changer la taille</b> : tire les pastilles orange sur les bords du meuble sélectionné (la bleue règle la hauteur), ou tape les cotes dans le panneau.</p>
     <p><b>Portes</b> : touche une porte pour l'ouvrir ou la fermer.</p>
     <p><b>Couleurs & matières</b> : quand un meuble est sélectionné, ouvre « Couleurs, matière, taille ». Touche un mur ou un sol pour le repeindre.</p>
@@ -1232,6 +1321,8 @@ $('#btn-capture').onclick = openCapture;
 $('#btn-versions').onclick = openVersions;
 $('#btn-undo').onclick = undo;
 $('#btn-help').onclick = openHelp;
+$('#btn-snap').onclick = () => setSnap(!snapOn);
+$('#btn-snap').classList.toggle('on', snapOn);
 addEventListener('keydown', e => {
   if (e.target.matches('input, textarea')) return;
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }

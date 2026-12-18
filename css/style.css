@@ -127,3 +127,6 @@ textarea { min-height: 150px; font-size: 13px; resize: vertical; }
 .stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .stepper button { width: 30px; flex: none; background: #f2eee8; font-size: 17px; font-weight: 700; }
 .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; border: 1px solid rgba(0,0,0,.15); }
+
+.round.snap { font-size: 17px; opacity: .45; filter: grayscale(1); }
+.round.snap.on { opacity: 1; filter: none; background: #fbe6dc; box-shadow: var(--shadow), inset 0 0 0 2px var(--accent); }
