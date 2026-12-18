@@ -15,7 +15,7 @@ export const CATEGORIES = [
   ['perso', 'Mes créations'],
   ['salon', 'Salon'], ['repas', 'Repas'], ['chambre', 'Chambre'], ['bureau', 'Bureau'],
   ['cuisine', 'Cuisine'], ['sdb', 'Salle de bain'], ['rangement', 'Rangement & entrée'],
-  ['deco', 'Déco & lumières'], ['plantes', 'Plantes'], ['exterieur', 'Balcon & jardin'], ['formes', 'Formes libres'],
+  ['deco', 'Déco & lumières'], ['rideaux', 'Rideaux & stores'], ['plantes', 'Plantes'], ['exterieur', 'Balcon & jardin'], ['formes', 'Formes libres'],
 ];
 
 // Matières fixes (non personnalisables) utilisées par certains détails.
@@ -148,6 +148,19 @@ function archShape(w, h) { // arche (rectangle + demi-cercle) dans le plan x / y
   s.absarc(w / 2 - r, h - r, r, 0, Math.PI / 2, false); s.lineTo(-w / 2 + r, h);
   s.absarc(-w / 2 + r, h - r, r, Math.PI / 2, Math.PI, false); s.lineTo(-w / 2, 0);
   return s;
+}
+
+// Rideau plissé : bande ondulée extrudée vers le haut (x0 → x1, front vers +z)
+function drape(k, part, x0, x1, h, y, z, amp = 0.035, period = 0.12) {
+  if (x1 < x0) [x0, x1] = [x1, x0];
+  const n = Math.max(8, Math.round((x1 - x0) / period * 8)), t = 0.008, pts = [];
+  for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n; pts.push([x, z + amp * Math.sin((x - x0) / period * Math.PI * 2)]); }
+  for (let i = n; i >= 0; i--) { const x = x0 + (x1 - x0) * i / n; pts.push([x, z - t + amp * Math.sin((x - x0) / period * Math.PI * 2)]); }
+  return k.extrude(part, shp(pts), h, y);
+}
+function curtainRod(k, w, h, part = 'second', z = 0.02) {
+  const r = k.cyl(part, 0.01, 0.01, w + 0.16, 0, 0, 0, 8); r.rotation.z = Math.PI / 2; r.position.set((w + 0.16) / 2, h - 0.03, z);
+  for (const s of [-1, 1]) k.sph(part, 0.018, s * (w / 2 + 0.09), h - 0.03 + 0.0, z);
 }
 
 // --- Gabarits réutilisés -----------------------------------------------------
@@ -595,15 +608,44 @@ export const CATALOG = {
   frame: { label: 'Tableau / cadre', cat: 'deco', mount: 'wall', y: 1.3, dims: [0.7, 0.03, 0.5],
     parts: { main: P.bois('#1e1e1f', 'Cadre'), second: { label: 'Image', mat: 'plastique', color: '#a4522e', gloss: 0.1 } },
     build(k, w, d, h) { k.box('main', w, h, d, 0, 0, 0); k.box('white', w - 0.04, h - 0.04, d, 0, 0.02, 0.002); k.box('second', w * 0.7, h * 0.65, d, 0, h * 0.175, 0.004); } },
-  curtain: { label: 'Rideaux', cat: 'deco', mount: 'wall', y: 0, dims: [1.6, 0.12, 2.45],
+  curtain: { label: 'Rideaux ouverts', cat: 'rideaux', mount: 'wall', window: 'curtain', y: 0, dims: [1.6, 0.12, 2.45],
     parts: { main: { label: 'Rideau', mat: 'tissu', color: '#ebe0c8', gloss: 0 }, second: P.metal('#1e1e1f', 'Tringle') },
     build(k, w, d, h) {
-      const r = k.cyl('second', 0.01, 0.01, w + 0.2, 0, 0, 0, 8); r.rotation.z = Math.PI / 2; r.position.set((w + 0.2) / 2, h - 0.02, 0);
-      const pw = Math.min(0.5, w * 0.25);
-      for (const s of [-1, 1]) {
-        const n = Math.max(3, Math.round(pw / 0.07));
-        for (let i = 0; i < n; i++) k.cyl('main', 0.045, 0.05, h - 0.05, s * (w / 2 - pw / 2) + (i - (n - 1) / 2) * pw / n, 0, 0, 10, 0.7);
-      }
+      curtainRod(k, w, h);
+      const pw = Math.min(0.45, w * 0.22);
+      for (const s of [-1, 1]) drape(k, 'main', s * (w / 2 - pw), s * w / 2, h - 0.06, 0, 0.01, 0.045, 0.09);
+    } },
+  curtainClosed: { label: 'Rideaux fermés', cat: 'rideaux', mount: 'wall', window: 'curtain', y: 0, dims: [1.6, 0.12, 2.45],
+    parts: { main: { label: 'Rideau', mat: 'velours', color: '#9fae95', gloss: 0.2 }, second: P.metal('#1e1e1f', 'Tringle') },
+    build(k, w, d, h) {
+      curtainRod(k, w, h);
+      for (const s of [-1, 1]) drape(k, 'main', s * 0.01, s * w / 2, h - 0.06, 0, 0.01, 0.03, 0.16);
+    } },
+  sheer: { label: 'Voilage', cat: 'rideaux', mount: 'wall', window: 'curtain', y: 0, dims: [1.6, 0.1, 2.45],
+    parts: { main: { label: 'Voilage', mat: 'voile', color: '#fbf8f2', gloss: 0 }, second: P.metal('#d9dadc', 'Tringle') },
+    build(k, w, d, h) { curtainRod(k, w, h); drape(k, 'main', -w / 2, w / 2, h - 0.06, 0, 0.0, 0.025, 0.12); } },
+  doubleCurtain: { label: 'Voilage + rideaux', cat: 'rideaux', mount: 'wall', window: 'curtain', y: 0, dims: [1.8, 0.16, 2.45],
+    parts: { main: { label: 'Rideaux', mat: 'tissu', color: '#c8b28e', gloss: 0 }, second: { label: 'Voilage', mat: 'voile', color: '#fbf8f2', gloss: 0 }, third: P.metal('#1e1e1f', 'Tringles') },
+    build(k, w, d, h) {
+      curtainRod(k, w, h, 'third', -0.03); curtainRod(k, w, h, 'third', 0.04);
+      drape(k, 'second', -w / 2 + 0.05, w / 2 - 0.05, h - 0.06, 0, -0.03, 0.02, 0.12);
+      const pw = Math.min(0.45, w * 0.22);
+      for (const s of [-1, 1]) drape(k, 'main', s * (w / 2 - pw), s * w / 2, h - 0.06, 0, 0.04, 0.045, 0.09);
+    } },
+  rollerBlind: { label: 'Store enrouleur', cat: 'rideaux', mount: 'wall', window: 'blind', y: 0.9, dims: [1.0, 0.07, 1.4],
+    parts: { main: { label: 'Toile', mat: 'tissu', color: '#efe9df', gloss: 0 }, second: P.laque('#ffffff', 'Coffre') },
+    build(k, w, d, h) {
+      const c = k.cyl('second', 0.03, 0.03, w, 0, 0, 0, 16); c.rotation.z = Math.PI / 2; c.position.set(w / 2, h - 0.03, 0);
+      const drop = h * 0.55;
+      k.box('main', w - 0.04, drop, 0.004, 0, h - 0.04 - drop, 0.02);
+      k.box('second', w - 0.04, 0.02, 0.015, 0, h - 0.05 - drop, 0.02);
+    } },
+  venetianBlind: { label: 'Store vénitien', cat: 'rideaux', mount: 'wall', window: 'blind', y: 0.9, dims: [1.0, 0.05, 1.4],
+    parts: { main: P.bois('#d8b98f', 'Lames') },
+    build(k, w, d, h) {
+      k.box('main', w, 0.04, 0.05, 0, h - 0.04, 0);
+      const n = Math.floor((h - 0.06) / 0.05);
+      for (let i = 0; i < n; i++) { const b = k.box('main', w - 0.02, 0.003, 0.045, 0, h - 0.08 - i * 0.05, 0); b.rotation.x = 0.35; }
     } },
   clock: { label: 'Horloge murale', cat: 'deco', mount: 'wall', y: 1.7, dims: [0.35, 0.04, 0.35],
     parts: { main: P.metal('#1e1e1f', 'Cadre') },

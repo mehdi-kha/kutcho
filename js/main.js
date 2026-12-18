@@ -458,10 +458,31 @@ function snapToWall(x, z, depth) {
     if (dist < 0.8 && (!best || dist < best.dist)) {
       const side = Math.sign(rx * n[0] + rz * n[1]) || 1;
       const nx = n[0] * side, nz = n[1] * side, off = T / 2 + depth / 2 + 0.004;
-      best = { dist, x: qx + nx * off, z: qz + nz * off, rot: Math.round(Math.atan2(nx, nz) / DEG) };
+      best = { dist, x: qx + nx * off, z: qz + nz * off, rot: Math.round(Math.atan2(nx, nz) / DEG), wall: w, t, nx, nz, off };
     }
   }
   return best;
+}
+// Rideaux et stores : se centrent sur la fenêtre la plus proche et prennent sa taille
+function fitToWindow(item, def, s) {
+  const pw = PLAN.walls[s.wall.index];
+  let best = null;
+  (pw?.openings || []).forEach((o, oi) => {
+    if (o.type !== 'window') return;
+    const d = Math.abs(o.at - s.t);
+    if (d < o.width / 2 + 0.6 && (!best || d < best.d)) best = { d, o, key: `${s.wall.index}:${oi}` };
+  });
+  if (!best) { delete item.win; return; }
+  const { o } = best, { a, u } = s.wall.data;
+  item.x = +(a[0] + u[0] * o.at + s.nx * s.off).toFixed(3);
+  item.z = +(a[1] + u[1] * o.at + s.nz * s.off).toFixed(3);
+  if (item.win !== best.key) { // nouvelle fenêtre : adapter la taille
+    item.win = best.key;
+    const sill = o.sill ?? 0, top = sill + (o.height ?? 1.35);
+    if (def.window === 'blind') { item.w = +(o.width + 0.04).toFixed(2); item.h = +(top - sill + 0.08).toFixed(2); item.y = +(sill - 0.02).toFixed(2); }
+    else { item.w = +(o.width + 0.5).toFixed(2); item.h = +Math.min(PLAN.wallHeight - 0.04, top + 0.3).toFixed(2); item.y = 0; }
+    rebuildItem(item);
+  }
 }
 const downRay = new THREE.Raycaster();
 function surfaceHeight(item) {
@@ -547,6 +568,7 @@ function placeItem(item, x, z, snap = false) {
   if (def.mount === 'wall') {
     const s = snapToWall(x, z, item.d);
     if (s) { item.x = +s.x.toFixed(3); item.z = +s.z.toFixed(3); item.rot = s.rot; }
+    if (s && def.window) fitToWindow(item, def, s);
   }
   if (def.mount === 'surface') item.y = +surfaceHeight(item).toFixed(3);
   const obj = itemObjs.get(item.id); if (obj) placeObj(obj, item);
@@ -1368,4 +1390,4 @@ if (!localStorage.getItem('sajun-home:seen')) { localStorage.setItem('sajun-home
 })();
 
 // accès de débogage
-window.app = { scene, camera, controls, store: () => store, cur, setView, CATALOG, PLAN, THREE, select };
+window.app = { scene, camera, controls, store: () => store, cur, setView, CATALOG, PLAN, THREE, select, addItem, placeItem, apt: () => apt };

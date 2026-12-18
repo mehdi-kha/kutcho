@@ -6,6 +6,7 @@ import * as THREE from 'three';
 // ---------------------------------------------------------------------------
 export const MATERIALS = {
   tissu:     { label: 'Tissu',     tex: 'fabric', rough: [1.0, 0.55], bump: 0.6 },
+  voile:     { label: 'Voilage',   tex: 'fabric', rough: [0.95, 0.8], opacity: 0.55 },
   velours:   { label: 'Velours',   tex: 'velvet', rough: [0.95, 0.5], sheen: true },
   cuir:      { label: 'Cuir',      tex: 'leather', rough: [0.75, 0.3], bump: 0.25 },
   bois:      { label: 'Bois',      tex: 'wood', rough: [0.85, 0.2], bump: 0.15 },
@@ -283,6 +284,7 @@ export function makeMaterial(spec, kind = 'item') {
   } else {
     m = new THREE.MeshStandardMaterial(params);
   }
+  if (def.opacity) { m.transparent = true; m.opacity = def.opacity; m.side = THREE.DoubleSide; m.depthWrite = false; }
   if (def.glass) { m.transparent = true; m.opacity = 0.3; m.envMapIntensity = 1.5; m.depthWrite = false; }
   return m;
 }
