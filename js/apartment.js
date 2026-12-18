@@ -30,7 +30,7 @@ export function planBounds(plan) {
 export function buildApartment(plan) {
   const group = new THREE.Group();
   const T = plan.wallThickness;
-  const floors = [], walls = [];
+  const floors = [], walls = [], doors = [];
 
   // --- Sols ---
   for (const room of plan.rooms) {
@@ -76,7 +76,7 @@ export function buildApartment(plan) {
       g.add(m);
     };
     const ext = T / 2 - 0.002;
-    const ops = (w.openings || []).map(o => ({ ...o, s: o.at - o.width / 2, e: o.at + o.width / 2 })).sort((p, q) => p.s - q.s);
+    const ops = (w.openings || []).map((o, oi) => ({ ...o, key: `${index}:${oi}`, s: o.at - o.width / 2, e: o.at + o.width / 2 })).sort((p, q) => p.s - q.s);
     let cur = -ext;
     for (const o of ops) {
       piece(cur, o.s, 0, H);
@@ -86,7 +86,8 @@ export function buildApartment(plan) {
       else {
         piece(o.s, o.e, 0, sill);
         piece(o.s, o.e, sill + oh, H);
-        addOpening(g, o, sill, oh, T);
+        const door = addOpening(g, o, sill, oh, T);
+        if (door) doors.push(door);
       }
       cur = o.e;
     }
@@ -95,7 +96,7 @@ export function buildApartment(plan) {
     group.add(g);
   });
 
-  return { group, walls, floors };
+  return { group, walls, floors, doors };
 }
 
 function addOpening(g, o, sill, oh, T) {
@@ -113,18 +114,31 @@ function addOpening(g, o, sill, oh, T) {
     const glass = mk(new THREE.BoxGeometry(o.width - 2 * fw, oh - 2 * fw, 0.01), glassMat, false); glass.position.set(o.at, sill + oh / 2, 0);
     const mid = mk(new THREE.BoxGeometry(0.04, oh - 2 * fw, 0.05), frameMat); mid.position.set(o.at, sill + oh / 2, 0);
   } else {
-    // porte ouverte à 90° + arc d'ouverture au sol
+    // porte sur gonds (pivot) : ouverte à 90° ou fermée dans l'épaisseur du mur + arc au sol
     const lw = o.width - 2 * fw, side = o.side ?? 1, hingeEnd = o.hinge === 'end';
     const hx = hingeEnd ? o.at + lw / 2 : o.at - lw / 2;
-    const leaf = mk(new THREE.BoxGeometry(0.04, oh - fw, lw), leafMat);
-    leaf.position.set(hx + (hingeEnd ? -0.02 : 0.02), (oh - fw) / 2, side * (T / 2 + lw / 2));
+    const dir = hingeEnd ? -1 : 1;
+    const pivot = new THREE.Group();
+    pivot.position.set(hx, 0, 0);
+    pivot.userData = { kind: 'opening' };
+    g.add(pivot);
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(lw, oh - fw, 0.04), leafMat);
+    leaf.position.set(dir * lw / 2, (oh - fw) / 2, 0);
+    leaf.castShadow = true; leaf.receiveShadow = true;
+    leaf.userData = { kind: 'door', key: o.key };
+    pivot.add(leaf);
+    const knob = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, 0.1), new THREE.MeshStandardMaterial({ color: '#888', metalness: 1, roughness: 0.3 }));
+    knob.position.set(dir * (lw - 0.08), 1.0 - (oh - fw) / 2, 0);
+    knob.userData = { kind: 'door', key: o.key };
+    leaf.add(knob);
     const arc = mk(new THREE.RingGeometry(lw - 0.01, lw, 32, 1, 0, Math.PI / 2), arcMat, false);
     arc.userData.kind = 'arc';
     arc.rotation.x = -Math.PI / 2; arc.position.set(hx, 0.004, 0);
     // orienter le quart de cercle : du mur (direction vers le centre de la porte) vers le côté d'ouverture
     arc.rotation.z = hingeEnd ? (side > 0 ? Math.PI : Math.PI / 2) : (side > 0 ? -Math.PI / 2 : 0);
-    const handle = mk(new THREE.BoxGeometry(0.02, 0.02, 0.12), new THREE.MeshStandardMaterial({ color: '#888', metalness: 1, roughness: 0.3 }));
-    handle.position.set(hx + (hingeEnd ? -0.06 : 0.06), 1.0, side * (T / 2 + lw - 0.06));
-    handle.rotation.y = Math.PI / 2;
+    const openAngle = hingeEnd ? side * Math.PI / 2 : -side * Math.PI / 2;
+    pivot.rotation.y = openAngle;
+    return { key: o.key, pivot, openAngle, target: openAngle };
   }
+  return null;
 }

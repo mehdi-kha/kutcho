@@ -38,7 +38,7 @@ function newVersion(name, withFurniture = true) {
   return {
     id: uid(), name, created: Date.now(), updated: Date.now(),
     items: withFurniture ? PLAN.furniture.filter(f => CATALOG[f.type]).map(f => newItem(f.type, f)) : [],
-    walls: {}, floors: defaultFloors(),
+    walls: {}, floors: defaultFloors(), doors: {},
   };
 }
 function loadStore() {
@@ -335,7 +335,24 @@ function applySurfaces() {
     f.material.dispose();
     f.material = makeMaterial(spec, 'floor');
   }
+  applyDoors();
   dirty = true;
+}
+function applyDoors() {
+  const closed = cur().doors || {};
+  for (const d of apt.doors) d.target = closed[d.key] ? 0 : d.openAngle;
+  dirty = true;
+}
+function toggleDoor(key) {
+  const v = cur(); v.doors ||= {};
+  if (v.doors[key]) delete v.doors[key]; else v.doors[key] = true;
+  applyDoors(); commit();
+  toast(v.doors[key] ? 'Porte fermée' : 'Porte ouverte', 1200);
+}
+function setAllDoors(closed) {
+  const v = cur(); v.doors = {};
+  if (closed) for (const d of apt.doors) v.doors[d.key] = true;
+  applyDoors(); commit();
 }
 function rebuildScene() {
   for (const obj of itemObjs.values()) { itemsGroup.remove(obj); disposeObj(obj); }
@@ -352,6 +369,7 @@ let selectedId = null, outline = null;
 const outlineMat = new THREE.LineBasicMaterial({ color: '#e0662f', depthTest: false, transparent: true });
 function showOutline() {
   if (outline) { outline.parent?.remove(outline); outline.geometry.dispose(); outline = null; }
+  handles = [];
   const item = selectedId && itemById(selectedId), obj = item && itemObjs.get(item.id);
   if (!obj) { dirty = true; return; }
   obj.updateMatrixWorld(true);
@@ -364,7 +382,55 @@ function showOutline() {
   outline.renderOrder = 10;
   outline.raycast = () => {};
   obj.add(outline);
+  // poignées pour étirer le meuble (milieux des bords du dessus + hauteur)
+  const top = c.y + s.y / 2;
+  for (const [axis, sign, pos] of [
+    ['x', 1, new THREE.Vector3(c.x + s.x / 2, top, c.z)], ['x', -1, new THREE.Vector3(c.x - s.x / 2, top, c.z)],
+    ['z', 1, new THREE.Vector3(c.x, top, c.z + s.z / 2)], ['z', -1, new THREE.Vector3(c.x, top, c.z - s.z / 2)],
+    ['y', 1, new THREE.Vector3(c.x, top, c.z)],
+  ]) {
+    const hg = makeHandle(axis, sign, pos);
+    outline.add(hg); hg.position.sub(c);
+    handles.push(hg);
+  }
+  updateHandleScale();
   dirty = true;
+}
+
+// --- Poignées de redimensionnement ---
+let handles = [];
+const handleGeo = new THREE.SphereGeometry(1, 16, 12);
+const handleMat = new THREE.MeshBasicMaterial({ color: '#e0662f', depthTest: false, transparent: true });
+const handleMatY = new THREE.MeshBasicMaterial({ color: '#2e5d6b', depthTest: false, transparent: true });
+const handleRingMat = new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true });
+const handleHitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthTest: false, depthWrite: false });
+function makeHandle(axis, sign, pos) {
+  const g = new THREE.Group();
+  g.position.copy(pos);
+  const ring = new THREE.Mesh(handleGeo, handleRingMat); ring.scale.setScalar(1.4); ring.renderOrder = 11;
+  const dot = new THREE.Mesh(handleGeo, axis === 'y' ? handleMatY : handleMat); dot.renderOrder = 12;
+  const hit = new THREE.Mesh(handleGeo, handleHitMat); hit.scale.setScalar(2.6);
+  for (const m of [ring, dot, hit]) m.userData.handle = { axis, sign };
+  g.add(ring, dot, hit);
+  g.userData.axis = axis;
+  return g;
+}
+function updateHandleScale() {
+  handles = handles.filter(h => h.parent);
+  const px = 2 * Math.tan(camera.fov * DEG / 2) / canvas.clientHeight;
+  const wp = new THREE.Vector3();
+  for (const h of handles) {
+    h.getWorldPosition(wp);
+    h.scale.setScalar(camera.position.distanceTo(wp) * px * 9);
+    h.visible = !(h.userData.axis === 'y' && view === 'plan');
+  }
+}
+function pickHandle(e) {
+  if (!handles.length) return null;
+  setRay(e);
+  const meshes = handles.filter(h => h.visible).flatMap(h => h.children);
+  const hit = raycaster.intersectObjects(meshes, false)[0];
+  return hit ? { ...hit.object.userData.handle, point: hit.point } : null;
 }
 function select(id) {
   selectedId = id;
@@ -442,6 +508,7 @@ function setRay(e) {
   ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
 }
+function isShown(o) { for (; o; o = o.parent) if (!o.visible) return false; return true; }
 function firstHit(e) {
   setRay(e);
   const targets = [...itemsGroup.children, ...apt.floors, ...apt.walls.filter(w => !w.low).map(w => w.group)];
@@ -449,6 +516,7 @@ function firstHit(e) {
     let o = h.object;
     if (!o.visible) continue;
     const k = o.userData.kind;
+    if (k === 'door') { if (o.parent?.parent?.visible === false || !isShown(o)) continue; return { type: 'door', key: o.userData.key }; }
     if (k === 'opening' || k === 'arc') continue;
     if (k === 'floor') return { type: 'floor', roomId: o.userData.roomId, point: h.point };
     if (k === 'wall') {
@@ -472,7 +540,7 @@ canvas.addEventListener('pointerdown', e => {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size > 1) {
     tap = null;
-    if (drag && !drag.twist) {
+    if (drag && !drag.twist && !drag.resize) {
       const [p1, p2] = [...pointers.values()];
       const item = itemById(drag.id);
       drag.twist = { a0: Math.atan2(p2.y - p1.y, p2.x - p1.x), r0: item.rot || 0 };
@@ -481,6 +549,23 @@ canvas.addEventListener('pointerdown', e => {
   }
   tap = { x: e.clientX, y: e.clientY, t: performance.now() };
   if (!selectedId) return;
+  const hh = pickHandle(e);
+  if (hh) {
+    const item = itemById(selectedId);
+    controls.enabled = false;
+    const R = { axis: hh.axis, sign: hh.sign, w0: item.w, d0: item.d, h0: item.h, x0: item.x, z0: item.z, th: (item.rot || 0) * DEG, y0: e.clientY };
+    R.plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -hh.point.y);
+    R.mpp = 2 * camera.position.distanceTo(hh.point) * Math.tan(camera.fov * DEG / 2) / canvas.clientHeight;
+    if (hh.axis !== 'y') {
+      const p = new THREE.Vector3();
+      raycaster.ray.intersectPlane(R.plane, p);
+      const L = localAlong(R, p);
+      R.off = hh.sign * (hh.axis === 'x' ? item.w : item.d) / 2 - L;
+    }
+    drag = { id: selectedId, resize: R, moved: false, pointerId: e.pointerId };
+    canvas.setPointerCapture(e.pointerId);
+    return;
+  }
   const hit = firstHit(e);
   if (hit?.type === 'item' && hit.id === selectedId) {
     controls.enabled = false;
@@ -493,10 +578,36 @@ canvas.addEventListener('pointerdown', e => {
   }
 }, { capture: true });
 
+function localAlong(R, p) {
+  const dx = p.x - R.x0, dz = p.z - R.z0, c = Math.cos(R.th), s = Math.sin(R.th);
+  return R.axis === 'x' ? dx * c - dz * s : dx * s + dz * c;
+}
+function applyResize(e, item) {
+  const R = drag.resize;
+  if (R.axis === 'y') {
+    item.h = Math.max(0.03, Math.min(4, Math.round((R.h0 - (e.clientY - R.y0) * R.mpp) * 100) / 100));
+  } else {
+    setRay(e);
+    const p = new THREE.Vector3();
+    if (!raycaster.ray.intersectPlane(R.plane, p)) return;
+    const size0 = R.axis === 'x' ? R.w0 : R.d0, sg = R.sign, e0 = -sg * size0 / 2;
+    const size = Math.max(0.05, Math.min(8, Math.round(sg * (localAlong(R, p) + R.off - e0) * 100) / 100));
+    const shift = (e0 + sg * size + e0) / 2;
+    const lx = R.axis === 'x' ? shift : 0, lz = R.axis === 'z' ? shift : 0;
+    const c = Math.cos(R.th), s = Math.sin(R.th);
+    item.x = +(R.x0 + lx * c + lz * s).toFixed(3);
+    item.z = +(R.z0 - lx * s + lz * c).toFixed(3);
+    item[R.axis === 'x' ? 'w' : 'd'] = size;
+  }
+  rebuildItem(item);
+  drag.moved = true;
+  toast(`${Math.round(item.w * 100)} × ${Math.round(item.d * 100)} cm · ${Math.round(item.h * 100)} cm de haut`, 1500);
+}
 canvas.addEventListener('pointermove', e => {
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (!drag) return;
   const item = itemById(drag.id); if (!item) return;
+  if (drag.resize) { if (e.pointerId === drag.pointerId) applyResize(e, item); return; }
   if (drag.twist && pointers.size >= 2) {
     const [p1, p2] = [...pointers.values()];
     const a = Math.atan2(p2.y - p1.y, p2.x - p1.x);
@@ -535,6 +646,7 @@ canvas.addEventListener('pointercancel', pointerEnd);
 
 function handleTap(e) {
   const hit = firstHit(e);
+  if (hit?.type === 'door') { toggleDoor(hit.key); return; }
   if (hit?.type === 'item') { select(hit.id); return; }
   if (selectedId) { select(null); return; }
   if (hit?.type === 'wall') openSurfaceSheet({ kind: 'wall', key: `${hit.index}:${hit.side}` });
@@ -814,6 +926,10 @@ function openRooms() {
       </div><p class="hint">« Auto » efface les murs qui se trouvent entre toi et la pièce.</p></div>
       <div class="section"><h3>Couleurs</h3>
         <button class="btn block" data-allwalls="1">🎨 Peindre tous les murs</button>
+      </div>
+      <div class="section"><h3>Portes</h3>
+        <div class="row"><button class="btn" style="flex:1" data-doors="open">🚪 Tout ouvrir</button><button class="btn" style="flex:1" data-doors="close">Tout fermer</button></div>
+        <p class="hint">Touche une porte dans la vue 3D pour l'ouvrir ou la fermer.</p>
         <p class="hint">Astuce : touche directement un mur ou un sol dans la vue 3D pour changer sa couleur ou sa matière.</p>
       </div>`;
     body.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
@@ -824,6 +940,7 @@ function openRooms() {
     body.querySelectorAll('[data-floor]').forEach(b => b.onclick = () => openSurfaceSheet({ kind: 'floor', key: b.dataset.floor }));
     body.querySelectorAll('[data-wm]').forEach(b => b.onclick = () => { wallMode = b.dataset.wm; localStorage.setItem('sajun-home:walls', wallMode); dirty = true; refreshSheet(); });
     body.querySelector('[data-allwalls]').onclick = () => openSurfaceSheet({ kind: 'wall', key: '*' });
+    body.querySelectorAll('[data-doors]').forEach(b => b.onclick = () => { setAllDoors(b.dataset.doors === 'close'); toast(b.dataset.doors === 'close' ? 'Portes fermées' : 'Portes ouvertes'); });
   });
 }
 
@@ -1094,6 +1211,8 @@ function openHelp() {
   openModal('Mode d\'emploi', `<div class="help">
     <p><b>Bouger la vue</b> : glisse un doigt pour tourner, pince pour zoomer, deux doigts pour te déplacer.</p>
     <p><b>Bouger un meuble</b> : touche-le pour le sélectionner (il s'entoure en orange), puis fais-le glisser. Avec deux doigts posés dessus, tourne-le.</p>
+    <p><b>Changer la taille</b> : tire les pastilles orange sur les bords du meuble sélectionné (la bleue règle la hauteur), ou tape les cotes dans le panneau.</p>
+    <p><b>Portes</b> : touche une porte pour l'ouvrir ou la fermer.</p>
     <p><b>Couleurs & matières</b> : quand un meuble est sélectionné, ouvre « Couleurs, matière, taille ». Touche un mur ou un sol pour le repeindre.</p>
     <p><b>Vues</b> : « 3D » pour voir l'ensemble, « Plan » pour placer précisément, « À hauteur » pour se mettre dans la pièce.</p>
     <p><b>Versions</b> : le bouton en haut à gauche permet de créer plusieurs aménagements (« Salon v2 »…), de les copier et de les partager. Tout est enregistré automatiquement dans le téléphone.</p>
@@ -1130,6 +1249,12 @@ if (!localStorage.getItem('sajun-home:seen')) { localStorage.setItem('sajun-home
 (function loop() {
   requestAnimationFrame(loop);
   const moved = controls.update();
+  for (const d of apt.doors) {
+    const r = d.pivot.rotation.y, diff = d.target - r;
+    if (Math.abs(diff) > 0.002) { d.pivot.rotation.y = r + diff * 0.25; dirty = true; }
+    else if (diff !== 0) { d.pivot.rotation.y = d.target; dirty = true; }
+  }
+  if ((dirty || moved) && handles.length) updateHandleScale();
   if (dirty || moved) { dirty = false; updateWalls(); renderer.render(scene, camera); }
 })();
 
