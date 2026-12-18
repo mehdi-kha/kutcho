@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { PLAN } from './plan.js';
 import { CATALOG, CATEGORIES, FIXED, buildFurniture, registerCustom, unregisterCustom } from './catalog.js';
-import { MATERIALS, FLOOR_MATERIALS, WALL_MATERIALS, PALETTE, makeMaterial, colorName, glossName } from './materials.js';
+import { MATERIALS, FLOOR_MATERIALS, WALL_MATERIALS, PALETTE, makeMaterial, colorName, glossName, texturePreview } from './materials.js';
 import { buildApartment, DEFAULT_WALL, polygonArea, planBounds } from './apartment.js';
 import { openWorkshop } from './workshop.js';
 
@@ -870,8 +870,8 @@ function materialEditor(spec, table, onChange, onCommit) {
   const draw = () => {
     const isPal = PALETTE.some(([h]) => h.toLowerCase() === (spec.color || '').toLowerCase());
     wrap.innerHTML = `
-      <div class="section"><h3>Matière</h3><div class="row scroll">${Object.entries(table).map(([k, m]) =>
-        `<button class="chip ${spec.mat === k ? 'on' : ''}" data-mat="${k}">${m.label}</button>`).join('')}</div></div>
+      <div class="section"><h3>Matière</h3><div class="row ${table === WALL_MATERIALS ? '' : 'scroll'}">${Object.entries(table).map(([k, m]) =>
+        `<button class="chip ${spec.mat === k ? 'on' : ''}" data-mat="${k}"><span class="tex" style="background-color:${spec.color};${m.tex ? `background-image:url(${texturePreview(m.tex)})` : ''}"></span>${m.label}</button>`).join('')}</div></div>
       <div class="section"><h3>Couleur <span style="text-transform:none;letter-spacing:0">· ${esc(colorName(spec.color))}</span></h3><div class="swatches">
         ${PALETTE.map(([h, n]) => `<button class="sw ${h.toLowerCase() === (spec.color || '').toLowerCase() ? 'on' : ''}" style="background:${h}" data-color="${h}" title="${n}" aria-label="${n}"></button>`).join('')}
         <label class="sw custom ${isPal ? '' : 'on'}" title="Autre couleur"><input type="color" value="${spec.color}"></label>
@@ -1098,6 +1098,7 @@ function openRooms() {
       </div><p class="hint">« Auto » efface les murs qui se trouvent entre toi et la pièce.</p></div>
       <div class="section"><h3>Couleurs</h3>
         <button class="btn block" data-allwalls="1">🎨 Peindre tous les murs</button>
+        <p class="hint">Pour un seul mur (peinture, papier peint, faïence…), ferme ce panneau et touche le mur. Chaque face se règle à part.</p>
       </div>
       <div class="section"><h3>Portes</h3>
         <div class="row"><button class="btn" style="flex:1" data-doors="open">🚪 Tout ouvrir</button><button class="btn" style="flex:1" data-doors="close">Tout fermer</button></div>
@@ -1444,4 +1445,4 @@ if (!localStorage.getItem('sajun-home:seen')) { localStorage.setItem('sajun-home
 })();
 
 // accès de débogage
-window.app = { scene, camera, controls, store: () => store, cur, setView, CATALOG, PLAN, THREE, select, addItem, placeItem, apt: () => apt };
+window.app = { scene, camera, controls, store: () => store, cur, setView, CATALOG, PLAN, THREE, select, addItem, placeItem, apt: () => apt, openSurfaceSheet };

@@ -38,7 +38,14 @@ export const WALL_MATERIALS = {
   brique:    { label: 'Brique',    tex: 'bricks', rough: [0.95, 0.6], scale: 1 },
   lambris:   { label: 'Lambris bois', tex: 'panel', rough: [0.85, 0.3], scale: 1 },
   carrelage: { label: 'Faïence',   tex: 'tiles', rough: [0.5, 0.03], scale: 0.6 },
-  papier:    { label: 'Papier peint', tex: 'wallpaper', rough: [0.9, 0.5], scale: 0.8 },
+  papier:    { label: 'Papier peint médaillons', tex: 'wallpaper', rough: [0.9, 0.5], scale: 0.8 },
+  rayures:   { label: 'Papier peint rayures', tex: 'wpStripes', rough: [0.9, 0.5], scale: 0.8 },
+  feuilles:  { label: 'Papier peint feuillage', tex: 'wpLeaves', rough: [0.9, 0.5], scale: 1 },
+  arches:    { label: 'Papier peint arches', tex: 'wpArches', rough: [0.9, 0.5], scale: 0.8 },
+  geo:       { label: 'Papier peint géométrique', tex: 'wpGeo', rough: [0.9, 0.5], scale: 0.6 },
+  fleurs:    { label: 'Papier peint fleuri', tex: 'wpFlowers', rough: [0.9, 0.5], scale: 0.7 },
+  cannage:   { label: 'Papier peint cannage', tex: 'rattan', rough: [0.9, 0.5], scale: 0.5 },
+  beton:     { label: 'Béton ciré', tex: 'concrete', rough: [0.7, 0.2], scale: 3 },
 };
 
 // ---------------------------------------------------------------------------
@@ -255,8 +262,70 @@ const DRAW = {
       g.beginPath(); g.moveTo(cx, cy - t * 0.34); g.lineTo(cx, cy + t * 0.34); g.stroke();
     }
   },
+  wpStripes(g, s) {
+    g.fillStyle = gray(242); g.fillRect(0, 0, s, s);
+    const n = 8, t = s / n;
+    for (let i = 0; i < n; i++) { g.fillStyle = gray(i % 2 ? 214 : 242); g.fillRect(i * t, 0, t * (i % 2 ? 0.55 : 1), s); }
+    g.fillStyle = gray(200); for (let i = 1; i < n; i += 2) g.fillRect(i * t + t * 0.7, 0, 3, s);
+  },
+  wpLeaves(g, s, r) {
+    g.fillStyle = gray(240); g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 26; i++) {
+      const x = r() * s, y = r() * s, a = r() * Math.PI * 2, L = s * (0.09 + r() * 0.07);
+      for (const [dx, dy] of [[0, 0], [s, 0], [-s, 0], [0, s], [0, -s]]) {
+        g.save(); g.translate(x + dx, y + dy); g.rotate(a);
+        g.fillStyle = gray(150 + Math.floor(r() * 50), 0.85);
+        g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(L * 0.5, -L * 0.35, L, 0); g.quadraticCurveTo(L * 0.5, L * 0.35, 0, 0); g.fill();
+        g.strokeStyle = gray(235, 0.7); g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, 0); g.lineTo(L * 0.95, 0); g.stroke();
+        g.restore();
+      }
+    }
+  },
+  wpArches(g, s) {
+    g.fillStyle = gray(238); g.fillRect(0, 0, s, s);
+    const n = 4, t = s / n;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const cx = i * t + t / 2 + (j % 2 ? t / 2 : 0), by = j * t + t * 0.92, w = t * 0.36;
+      for (const ox of [0, -s, s]) {
+        g.fillStyle = gray(j % 2 ? 205 : 190);
+        g.beginPath(); g.moveTo(cx + ox - w, by); g.lineTo(cx + ox - w, by - t * 0.45); g.arc(cx + ox, by - t * 0.45, w, Math.PI, 0); g.lineTo(cx + ox + w, by); g.fill();
+      }
+    }
+  },
+  wpGeo(g, s) {
+    g.fillStyle = gray(240); g.fillRect(0, 0, s, s);
+    g.strokeStyle = gray(170); g.lineWidth = 3;
+    const n = 6, t = s / n;
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
+      const x = i * t, y = j * t;
+      g.beginPath(); g.moveTo(x, y - t / 2); g.lineTo(x + t / 2, y); g.lineTo(x, y + t / 2); g.lineTo(x - t / 2, y); g.closePath(); g.stroke();
+      g.fillStyle = gray(200); g.beginPath(); g.arc(x + t / 2, y + t / 2, 4, 0, Math.PI * 2); g.fill();
+    }
+  },
+  wpFlowers(g, s, r) {
+    g.fillStyle = gray(242); g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 18; i++) {
+      const x = r() * s, y = r() * s, R = s * (0.025 + r() * 0.025), tone = 160 + Math.floor(r() * 50);
+      for (const [dx, dy] of [[0, 0], [s, 0], [-s, 0], [0, s], [0, -s]]) {
+        g.fillStyle = gray(tone);
+        for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; g.beginPath(); g.ellipse(x + dx + Math.cos(a) * R, y + dy + Math.sin(a) * R, R * 0.75, R * 0.5, a, 0, Math.PI * 2); g.fill(); }
+        g.fillStyle = gray(120); g.beginPath(); g.arc(x + dx, y + dy, R * 0.35, 0, Math.PI * 2); g.fill();
+      }
+    }
+  },
 };
 
+// Petite image (dataURL) d'une texture, pour les aperçus dans les boutons
+const previewCache = {};
+export function texturePreview(name) {
+  if (!name || !DRAW[name]) return null;
+  if (!previewCache[name]) {
+    const src = getTexture(name).image, c = document.createElement('canvas'); c.width = c.height = 64;
+    c.getContext('2d').drawImage(src, 0, 0, 256, 256, 0, 0, 64, 64);
+    previewCache[name] = c.toDataURL();
+  }
+  return previewCache[name];
+}
 export function getTexture(name) {
   if (!name) return null;
   if (!texCache[name]) texCache[name] = canvasTex(name, 512, DRAW[name]);
