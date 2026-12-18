@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#f4f1ec">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Maison Safia &amp; Junior</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    { "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/controls/OrbitControls.js": "./vendor/three/addons/OrbitControls.js",
+        "three/addons/environments/RoomEnvironment.js": "./vendor/three/addons/RoomEnvironment.js",
+        "three/addons/geometries/RoundedBoxGeometry.js": "./vendor/three/addons/RoundedBoxGeometry.js"
+    } }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="c"></canvas>
+
+    <header class="topbar">
+      <button id="btn-versions" class="pill" aria-label="Versions">
+        <span class="ico">🗂️</span><span id="version-name">…</span><span class="caret">▾</span>
+      </button>
+      <div class="spacer"></div>
+      <button id="btn-snap" class="round snap" aria-label="Aimantation" title="Aimantation" aria-pressed="true">🧲</button>
+      <button id="btn-undo" class="round" aria-label="Annuler" title="Annuler" disabled>↶</button>
+      <button id="btn-help" class="round" aria-label="Aide" title="Aide">?</button>
+    </header>
+
+    <div class="views" role="group" aria-label="Vue">
+      <button data-view="3d" class="on">3D</button>
+      <button data-view="plan">Plan</button>
+      <button data-view="eye">À hauteur</button>
+    </div>
+
+    <nav class="bottombar">
+      <button id="btn-catalog" class="primary"><span>＋</span> Meubles</button>
+      <button id="btn-rooms"><span>🏠</span> Pièces &amp; murs</button>
+      <button id="btn-capture"><span>📷</span> Capture IA</button>
+    </nav>
+
+    <section id="sheet" class="sheet hidden" aria-live="polite">
+      <div class="sheet-head">
+        <div class="grip"></div>
+        <h2 id="sheet-title"></h2>
+        <button id="sheet-close" class="round small" aria-label="Fermer">✕</button>
+      </div>
+      <div id="sheet-body" class="sheet-body"></div>
+    </section>
+
+    <div id="modal" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-head"><h2 id="modal-title"></h2><button id="modal-close" class="round small" aria-label="Fermer">✕</button></div>
+        <div id="modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+    <input id="file-import" type="file" accept=".json,application/json" hidden>
+  </div>
+  <noscript>Cette application a besoin de JavaScript.</noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
