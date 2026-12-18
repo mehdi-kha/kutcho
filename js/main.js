@@ -41,13 +41,40 @@ function newVersion(name, withFurniture = true) {
     walls: {}, floors: defaultFloors(), doors: {},
   };
 }
+// Format des données enregistrées. Chaque nouvelle version de l'app doit savoir
+// relire les anciens formats : on ne supprime jamais de données inconnues, et on
+// garde une copie de secours avant toute conversion.
+const SCHEMA = 2;
+const BACKUP_KEY = 'sajun-home:backup';
+function migrate(st) {
+  const from = st.schema || 1;
+  if (from < SCHEMA) {
+    try { localStorage.setItem(`${BACKUP_KEY}-schema${from}`, JSON.stringify(st)); } catch {}
+  }
+  // schéma 1 → 2 : champs ajoutés au fil du temps (portes, sols, murs, créations)
+  st.customTypes ||= [];
+  for (const v of st.versions) {
+    v.items ||= []; v.walls ||= {}; v.floors ||= defaultFloors(); v.doors ||= {};
+    v.created ||= Date.now(); v.updated ||= v.created; v.name ||= 'Version';
+    for (const it of v.items) { it.parts ||= {}; it.rot ||= 0; }
+  }
+  st.schema = SCHEMA;
+  return st;
+}
 function loadStore() {
-  try { store = JSON.parse(localStorage.getItem(KEY)); } catch { store = null; }
-  if (!store || !Array.isArray(store.versions) || !store.versions.length) {
+  const raw = localStorage.getItem(KEY);
+  try { store = JSON.parse(raw); } catch { store = null; }
+  if (raw && (!store || !Array.isArray(store.versions))) {
+    // données illisibles : on les met de côté au lieu de les écraser
+    try { localStorage.setItem(`sajun-home:illisible-${Date.now()}`, raw); } catch {}
+    store = null;
+  }
+  if (raw && store) { try { localStorage.setItem(BACKUP_KEY, raw); } catch {} } // copie de la session précédente
+  if (!store || !store.versions.length) {
     store = { versions: [newVersion('Appart actuel')], customTypes: [] };
     store.currentId = store.versions[0].id;
   }
-  store.customTypes ||= [];
+  migrate(store);
   store.customTypes.forEach(registerCustom);
   if (!store.versions.find(v => v.id === store.currentId)) store.currentId = store.versions[0].id;
 }
@@ -1137,6 +1164,7 @@ function openVersions() {
           <div class="grow"><div class="t">${esc(v.name)}</div><div class="s">${v.items.length} meubles · modifiée le ${fmtDate(v.updated)}</div></div>
           <button class="ib" data-ren="${v.id}" title="Renommer">✏️</button>
           <button class="ib" data-dup="${v.id}" title="Dupliquer">⧉</button>
+          <button class="ib" data-exp="${v.id}" title="Exporter cette version">⬇️</button>
           <button class="ib" data-del="${v.id}" title="Supprimer">🗑</button>
         </div>`).join('')}</div>
       <div class="section"><h3>Nouvelle version</h3>
@@ -1145,8 +1173,9 @@ function openVersions() {
         <button class="btn block" data-new="empty">⬜ Appartement vide</button>
       </div>
       <div class="section"><h3>Sauvegarde & partage</h3>
-        <div class="row"><button class="btn" data-x="export">⬇️ Exporter</button><button class="btn" data-x="import">⬆️ Importer</button></div>
-        <p class="hint">Les versions sont enregistrées dans ce téléphone. « Exporter » crée un fichier à garder ou à envoyer (par ex. à Junior), qu'on ouvre ensuite avec « Importer ».</p>
+        <div class="row"><button class="btn" data-x="export">⬇️ Tout exporter</button><button class="btn" data-x="import">⬆️ Importer</button></div>
+        <p class="hint">Les versions sont enregistrées dans ce téléphone. « Exporter » crée un fichier à garder ou à envoyer (WhatsApp, Mail, AirDrop…). Le bouton ⬇️ d'une ligne n'exporte que cette version. « Importer » ajoute les versions du fichier sans rien effacer.</p>
+        ${localStorage.getItem(BACKUP_KEY) ? '<button class="btn block" data-x="restore" style="margin-top:6px">🛟 Récupérer la sauvegarde automatique</button><p class="hint">L\'app garde une copie de ta dernière session. La récupérer ajoute ses versions, sans rien effacer.</p>' : ''}
       </div>`;
     body.querySelectorAll('[data-open]').forEach(el => el.onclick = e => {
       if (e.target.closest('button')) return;
@@ -1181,14 +1210,23 @@ function openVersions() {
       v.name = n.trim().slice(0, 60) || def;
       store.versions.push(v); switchVersion(v.id); closeSheet(); toast(`Version « ${v.name} » créée`);
     });
-    body.querySelector('[data-x=export]').onclick = exportFile;
+    body.querySelector('[data-x=export]').onclick = () => exportFile(store.versions);
+    body.querySelectorAll('[data-exp]').forEach(b => b.onclick = () => exportFile([store.versions.find(x => x.id === b.dataset.exp)]));
+    const rs = body.querySelector('[data-x=restore]');
+    if (rs) rs.onclick = () => {
+      try { const n = importData(JSON.parse(localStorage.getItem(BACKUP_KEY)), ' (récupérée)'); refreshSheet(); toast(n ? `${n} version(s) récupérée(s)` : 'Tout est déjà là, rien à récupérer'); }
+      catch { toast('Sauvegarde illisible'); }
+    };
     body.querySelector('[data-x=import]').onclick = () => $('#file-import').click();
   });
 }
-function exportFile() {
-  const data = JSON.stringify({ app: 'sajun-home', format: 1, exported: new Date().toISOString(), versions: store.versions, customTypes: store.customTypes }, null, 1);
+function exportFile(versions) {
+  const ids = new Set(versions.flatMap(v => v.items.map(i => i.type)));
+  const customTypes = store.customTypes.filter(c => versions.length === store.versions.length || ids.has('custom:' + c.id));
+  const data = JSON.stringify({ app: 'sajun-home', format: 1, schema: SCHEMA, exported: new Date().toISOString(), versions, customTypes }, null, 1);
   const blob = new Blob([data], { type: 'application/json' });
-  const name = `amenagement-${new Date().toISOString().slice(0, 10)}.json`;
+  const slug = versions.length === 1 ? versions[0].name.normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 30) : 'amenagement';
+  const name = `${slug || 'version'}-${new Date().toISOString().slice(0, 10)}.json`;
   const file = new File([blob], name, { type: 'application/json' });
   if (isTouch && navigator.canShare?.({ files: [file] })) {
     navigator.share({ files: [file], title: 'Aménagement' }).catch(() => {});
@@ -1200,25 +1238,32 @@ function downloadBlob(blob, name) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
+// Ajoute les versions d'un fichier (ou d'une sauvegarde) sans rien effacer
+function importData(data, suffix = ' (importée)') {
+  if (!data || !Array.isArray(data.versions)) throw new Error('format');
+  data = migrate(JSON.parse(JSON.stringify(data)));
+  for (const ct of data.customTypes || []) {
+    if (!store.customTypes.find(c => c.id === ct.id)) { store.customTypes.push(ct); registerCustom(ct); }
+  }
+  let n = 0;
+  for (const v of data.versions) {
+    const existing = store.versions.find(x => x.id === v.id);
+    if (existing && JSON.stringify({ ...existing, updated: 0 }) === JSON.stringify({ ...v, updated: 0 })) continue;
+    if (store.versions.some(x => x.id === v.id)) v.id = uid();
+    v.name = uniqueName(v.name + (existing ? suffix : ''));
+    store.versions.push(v); n++;
+  }
+  saveStore();
+  return n;
+}
 $('#file-import').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
   try {
     const data = JSON.parse(await f.text());
-    if (data.app !== 'sajun-home' || !Array.isArray(data.versions)) throw new Error('format');
-    for (const ct of data.customTypes || []) {
-      if (!store.customTypes.find(c => c.id === ct.id)) { store.customTypes.push(ct); registerCustom(ct); }
-    }
-    let n = 0;
-    for (const v of data.versions) {
-      const existing = store.versions.find(x => x.id === v.id);
-      if (existing && JSON.stringify(existing) === JSON.stringify(v)) continue;
-      v.id = uid(); v.name = uniqueName(v.name + (existing ? ' (importée)' : ''));
-      v.items = (v.items || []).filter(i => CATALOG[i.type]);
-      v.walls ||= {}; v.floors ||= defaultFloors();
-      store.versions.push(v); n++;
-    }
-    saveStore(); refreshSheet();
+    if (data.app !== 'sajun-home') throw new Error('format');
+    const n = importData(data);
+    refreshSheet();
     toast(n ? `${n} version(s) importée(s)` : 'Rien de nouveau dans ce fichier');
   } catch (err) { toast('Fichier non reconnu'); }
 });
