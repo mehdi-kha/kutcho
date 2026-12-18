@@ -14,7 +14,9 @@ export const MATERIALS = {
   verre:     { label: 'Verre',     rough: [0.25, 0.0], glass: true },
   marbre:    { label: 'Marbre',    tex: 'marble', rough: [0.6, 0.05] },
   pierre:    { label: 'Pierre',    tex: 'concrete', rough: [0.95, 0.5], bump: 0.4 },
-  rotin:     { label: 'Rotin',     tex: 'rattan', rough: [0.95, 0.5], bump: 0.6 },
+  rotin:     { label: 'Rotin / cannage', tex: 'rattan', rough: [0.95, 0.5], bump: 0.6 },
+  bouclette: { label: 'Bouclette', tex: 'boucle', rough: [1.0, 0.7], bump: 1.2 },
+  jute:      { label: 'Jute / corde', tex: 'jute', rough: [1.0, 0.7], bump: 0.9 },
   plastique: { label: 'Plastique', rough: [0.7, 0.15] },
   ceramique: { label: 'Céramique', rough: [0.4, 0.03], clearcoat: true },
 };
@@ -135,6 +137,25 @@ const DRAW = {
       g.beginPath(); g.moveTo(i * st, s); g.lineTo(i * st + s, 0); g.stroke();
     }
     for (let i = 0; i < 16; i++) { g.strokeStyle = gray(170, 0.5); g.beginPath(); g.moveTo(0, i * st); g.lineTo(s, i * st); g.stroke(); }
+  },
+  boucle(g, s, r) {
+    g.fillStyle = gray(236); g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 9000; i++) {
+      const x = r() * s, y = r() * s, rad = 1.5 + r() * 2.5;
+      g.strokeStyle = gray((185 + r() * 70) | 0, 0.55); g.lineWidth = 1.2;
+      g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.stroke();
+    }
+  },
+  jute(g, s, r) {
+    g.fillStyle = gray(200); g.fillRect(0, 0, s, s);
+    const n = 16, t = s / n;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const horiz = (i + j) % 2 === 0;
+      const gr = horiz ? g.createLinearGradient(0, j * t, 0, j * t + t) : g.createLinearGradient(i * t, 0, i * t + t, 0);
+      gr.addColorStop(0, gray(150)); gr.addColorStop(0.5, gray((230 + r() * 20) | 0)); gr.addColorStop(1, gray(150));
+      g.fillStyle = gr; g.fillRect(i * t + 1, j * t + 1, t - 2, t - 2);
+    }
+    noise(g, s, r, 0.15, 8000);
   },
   marble(g, s, r) {
     g.fillStyle = gray(245); g.fillRect(0, 0, s, s);
