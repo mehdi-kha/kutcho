@@ -29,7 +29,7 @@
 
     <header class="topbar">
       <button id="btn-versions" class="pill" aria-label="Versions">
-        <span class="ico">🗂️</span><span id="version-name">…</span><span class="caret">▾</span>
+        <span class="ico">🗂️</span><span class="vlabel"><small>Version</small><span id="version-name">…</span></span><span class="caret">▾</span>
       </button>
       <div class="spacer"></div>
       <button id="btn-snap" class="round snap" aria-label="Aimantation" title="Aimantation" aria-pressed="true">🧲</button>
@@ -41,6 +41,11 @@
       <button data-view="3d" class="on">3D</button>
       <button data-view="plan">Plan</button>
       <button data-view="eye">À hauteur</button>
+    </div>
+
+    <div class="modes" role="group" aria-label="Mode">
+      <button data-mode="view" class="on">👁️ Voir</button>
+      <button data-mode="edit">✏️ Modifier</button>
     </div>
 
     <nav class="bottombar">
