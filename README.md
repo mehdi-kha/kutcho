@@ -7,7 +7,8 @@ Aucune installation, aucun compte, aucune IA ni clé d'API dans l'app : tout tou
 
 - **Voir l'appart en 3D** (vue d'ensemble « maison de poupée », plan vu de dessus, ou à hauteur d'yeux).
 - **Ajouter des meubles** depuis un catalogue d'une soixantaine de meubles génériques (salon, repas, chambre, bureau, cuisine, salle de bain, rangement, déco, luminaires…).
-- **Tout déplacer au doigt** : toucher un meuble pour le sélectionner, puis le faire glisser ; deux doigts posés dessus pour le tourner.
+- **Tout déplacer au doigt** : appui long sur un meuble puis glisser sans lever le doigt (ou toucher pour sélectionner, puis glisser) ; deux doigts posés dessus pour le tourner. Le panneau du bas se ferme en le glissant vers le bas.
+- **Pensée pour l'iPhone** : ajoutable à l'écran d'accueil (Safari → Partager → « Sur l'écran d'accueil »), respecte l'encoche, pas de zoom intempestif, plan présenté « debout » en portrait, résolution 3D qui s'adapte si le téléphone rame.
 - **Personnaliser** chaque meuble : matière (tissu, velours, cuir, bois, laqué, métal, verre, marbre, rotin…), couleur et curseur « mat ↔ brillant », dimensions au centimètre.
 - **Repeindre** les murs (chaque face séparément) et changer les sols (parquet, chevrons, carrelage, tomettes, béton ciré…).
 - **Créer ses propres meubles** dans l'atelier (« Meubles » → « Mes créations ») en assemblant des blocs, cylindres et boules.
