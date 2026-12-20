@@ -531,7 +531,7 @@ function updateHandleScale() {
     if (h.userData.axis === 'x') h.position.set(b.x + h.userData.sign * sc * 1.6, b.y, b.z);
     else if (h.userData.axis === 'z') h.position.set(b.x, b.y, b.z + h.userData.sign * sc * 1.6);
     else h.position.set(b.x, b.y + sc * 2.2, b.z);
-    h.visible = !(h.userData.axis === 'y' && view === 'plan');
+    h.visible = tool === 'scale' && !(h.userData.axis === 'y' && view === 'plan');
   }
 }
 function pickHandle(e) {
@@ -685,6 +685,8 @@ function viewCenterPoint() {
   return p;
 }
 function addItem(type) {
+  if (!editMode) setEditMode(true, true);
+  tool = 'move';
   const item = newItem(type);
   const p = viewCenterPoint();
   cur().items.push(item);
@@ -767,6 +769,35 @@ function startDrag(hit, e) {
   return true;
 }
 
+// Mode « Voir » : on se promène sans rien pouvoir modifier par erreur. Mode « Modifier » : on touche les meubles.
+let editMode = localStorage.getItem('sajun-home:mode') === 'edit';
+// Outil pour le meuble sélectionné : 'move' (déplacer), 'rotate' (tourner), 'scale' (taille)
+let tool = 'move';
+let viewHintAt = 0;
+function setEditMode(on, quiet = false) {
+  editMode = on; localStorage.setItem('sajun-home:mode', on ? 'edit' : 'view');
+  document.querySelectorAll('.modes button').forEach(b => b.classList.toggle('on', (b.dataset.mode === 'edit') === on));
+  if (!on) { if (selectedId) select(null); if (sheetState.mode === 'surface') closeSheet(); }
+  if (!quiet) toast(on ? '✏️ Modifier : touche un meuble pour le choisir' : '👁️ Voir : promène-toi, rien ne bouge', 1800);
+}
+function setTool(t) {
+  tool = t;
+  updateHandleScale(); dirty = true;
+  if (sheetState.mode === 'item') refreshSheet();
+}
+// Tourner au doigt : l'angle du doigt autour du centre du meuble (comme un bouton qu'on tourne)
+function itemScreenCenter(id) {
+  const r = canvas.getBoundingClientRect();
+  _box.setFromObject(itemObjs.get(id)).getCenter(_v).project(camera);
+  return { x: (_v.x + 1) / 2 * r.width + r.left, y: (1 - _v.y) / 2 * r.height + r.top };
+}
+function startSpin(id, e) {
+  const item = itemById(id), c = itemScreenCenter(id);
+  controls.enabled = false;
+  drag = { id, spin: { c, a0: Math.atan2(e.clientY - c.y, e.clientX - c.x), r0: item.rot || 0 }, moved: false, pointerId: e.pointerId };
+  try { canvas.setPointerCapture(e.pointerId); } catch {}
+}
+
 const pointers = new Map();
 let drag = null, tap = null, longPress = null;
 function cancelLongPress() { clearTimeout(longPress); longPress = null; }
@@ -783,7 +814,8 @@ canvas.addEventListener('pointerdown', e => {
     return;
   }
   tap = { x: e.clientX, y: e.clientY, t: performance.now() };
-  const hh = selectedId && pickHandle(e);
+  if (!editMode) return; // mode « Voir » : seule la caméra bouge
+  const hh = selectedId && tool === 'scale' && pickHandle(e);
   if (hh) {
     const item = itemById(selectedId);
     controls.enabled = false;
@@ -801,7 +833,11 @@ canvas.addEventListener('pointerdown', e => {
     return;
   }
   const hit = itemUnder(e);
-  if (hit && hit.id === selectedId) { startDrag(hit, e); return; }
+  if (hit && hit.id === selectedId) {
+    if (tool === 'move') startDrag(hit, e);
+    else if (tool === 'rotate') startSpin(hit.id, e);
+    return; // en mode « taille », le corps du meuble ne bouge pas : on tire les pastilles
+  }
   // appui long sur un meuble non sélectionné : on le sélectionne et on peut le glisser sans lever le doigt
   if (hit) {
     const down = { clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId };
@@ -809,7 +845,7 @@ canvas.addEventListener('pointerdown', e => {
       longPress = null;
       if (!tap || pointers.size !== 1 || drag) return;
       tap = null;
-      selectedId = hit.id; showOutline(); openItemSheet();
+      tool = 'move'; selectedId = hit.id; showOutline(); openItemSheet();
       if (startDrag(hit, down)) { navigator.vibrate?.(12); toast('Fais glisser pour déplacer', 1300); }
     }, 380);
   }
@@ -860,6 +896,19 @@ canvas.addEventListener('pointermove', e => {
   if (!drag) return;
   const item = itemById(drag.id); if (!item) return;
   if (drag.resize) { if (e.pointerId === drag.pointerId) applyResize(e, item); return; }
+  if (drag.spin) {
+    if (e.pointerId !== drag.pointerId) return;
+    const S = drag.spin;
+    if (!drag.moved && Math.hypot(e.clientX - tap?.x, e.clientY - tap?.y) < 4) return;
+    let r = S.r0 - (Math.atan2(e.clientY - S.c.y, e.clientX - S.c.x) - S.a0) / DEG;
+    const step = snapOn ? 15 : 1;
+    r = Math.round(r / step) * step;
+    item.rot = ((r + 540) % 360) - 180;
+    placeObj(itemObjs.get(item.id), item);
+    drag.moved = true;
+    toast(`${item.rot}°`, 900);
+    return;
+  }
   if (drag.twist && pointers.size >= 2) {
     const [p1, p2] = [...pointers.values()];
     const a = Math.atan2(p2.y - p1.y, p2.x - p1.x);
@@ -901,6 +950,13 @@ canvas.addEventListener('pointercancel', pointerEnd);
 
 function handleTap(e) {
   const hit = firstHit(e);
+  if (!editMode) {
+    // petit rappel (pas trop souvent) si on touche un meuble en mode « Voir »
+    if ((hit?.type === 'item' || hit?.type === 'door') && performance.now() - viewHintAt > 8000) {
+      viewHintAt = performance.now(); toast('Pour modifier, passe en mode ✏️ Modifier (en bas)', 2200);
+    }
+    return;
+  }
   if (hit?.type === 'door') { toggleDoor(hit.key); return; }
   if (hit?.type === 'item') { select(hit.id); return; }
   if (!hit || hit.type === 'floor') { const near = nearItem(e); if (near && near !== selectedId) { select(near); return; } }
@@ -924,7 +980,7 @@ function openSheet(mode, title, render) {
   sheetState.mode = mode; sheetState.render = render;
   $('#sheet').classList.remove('hidden');
   $('#sheet').classList.toggle('collapsed', mode === 'item' && sheetState.collapsed);
-  $('.bottombar').classList.add('hide');
+  $('.bottombar').classList.add('hide'); $('.modes').classList.add('hide');
   $('#sheet-title').textContent = title;
   render($('#sheet-body'));
 }
@@ -938,7 +994,7 @@ function closeSheet() {
   const wasItem = sheetState.mode === 'item';
   sheetState.mode = null;
   $('#sheet').classList.add('hidden');
-  $('.bottombar').classList.remove('hide');
+  $('.bottombar').classList.remove('hide'); $('.modes').classList.remove('hide');
   if (wasItem && selectedId) { selectedId = null; showOutline(); }
 }
 $('#sheet-close').addEventListener('click', e => { e.stopPropagation(); closeSheet(); });
@@ -1022,11 +1078,24 @@ function openItemSheet() {
     const parts = Object.keys(def.parts);
     if (!parts.includes(sheetState.part)) sheetState.part = parts[0];
     const same = cur().items.filter(i => i.type === item.type).length;
+    const toolHint = {
+      move: 'Fais glisser le meuble avec le doigt.',
+      rotate: 'Fais tourner ton doigt autour du meuble, ou utilise les boutons.',
+      scale: 'Tire les pastilles orange (la bleue règle la hauteur).',
+    }[tool];
     body.innerHTML = `
-      <div class="actions">
+      <div class="tools" role="group" aria-label="Outil">
+        <button data-tool="move" class="${tool === 'move' ? 'on' : ''}"><b>✥</b>Déplacer</button>
+        <button data-tool="rotate" class="${tool === 'rotate' ? 'on' : ''}"><b>⟳</b>Tourner</button>
+        <button data-tool="scale" class="${tool === 'scale' ? 'on' : ''}"><b>⤢</b>Taille</button>
+      </div>
+      <p class="hint tool-hint">${toolHint}</p>
+      ${tool === 'rotate' ? `<div class="actions">
         <button class="act" data-a="rotL"><b>⟲</b>15°</button>
         <button class="act" data-a="rotR"><b>⟳</b>15°</button>
         <button class="act" data-a="rot90"><b>↻</b>90°</button>
+      </div>` : ''}
+      <div class="actions">
         <button class="act" data-a="dup"><b>⧉</b>Dupliquer</button>
         <button class="act" data-a="${def.custom ? 'workshop' : 'copyWorkshop'}"><b>🛠️</b>Atelier</button>
         <button class="act danger" data-a="del"><b>🗑</b>Supprimer</button>
@@ -1059,6 +1128,7 @@ function openItemSheet() {
       ed.appendChild(materialEditor(spec, MATERIALS, () => setPartMaterial(item, sheetState.part), commit));
     }
     body.querySelector('.more-toggle').onclick = () => $('#sheet .sheet-head').click();
+    body.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
     body.querySelectorAll('[data-part]').forEach(b => b.onclick = () => { sheetState.part = b.dataset.part; refreshSheet(); });
     body.querySelectorAll('[data-a]').forEach(b => b.onclick = () => itemAction(item, b.dataset.a));
     body.querySelectorAll('[data-dim]').forEach(inp => inp.onchange = () => {
@@ -1535,14 +1605,15 @@ function openCapture() {
 function openHelp() {
   openModal('Mode d\'emploi', `<div class="help">
     <p><b>Bouger la vue</b> : glisse un doigt pour tourner, pince pour zoomer, deux doigts pour te déplacer.</p>
-    <p><b>Bouger un meuble</b> : garde le doigt appuyé dessus une demi-seconde, puis fais-le glisser sans lever le doigt. Ou touche-le une fois (il s'entoure en orange), puis fais-le glisser. Avec deux doigts posés dessus, tourne-le (ou utilise les boutons ⟲ ⟳ du panneau).</p>
+    <p><b>👁️ Voir / ✏️ Modifier</b> (en bas) : en mode <b>Voir</b>, tu te promènes sans risque de bouger un meuble par erreur. Passe en <b>Modifier</b> pour changer l'aménagement.</p>
+    <p><b>Bouger un meuble</b> (mode Modifier) : touche-le pour le choisir (il s'entoure en orange), puis choisis l'outil dans le panneau : <b>✥ Déplacer</b> (fais-le glisser), <b>⟳ Tourner</b> (fais tourner ton doigt autour) ou <b>⤢ Taille</b> (tire les pastilles). Raccourci : garde le doigt appuyé sur un meuble une demi-seconde puis glisse-le.</p>
     <p><b>Panneau du bas</b> : fais glisser sa poignée vers le bas pour le réduire ou le fermer.</p>
     <p><b>🧲 Aimantation</b> : quand elle est activée (bouton en haut), les meubles se collent aux murs, s'alignent sur les autres meubles et avancent par pas de 5 cm. Désactive-la pour un placement libre.</p>
-    <p><b>Changer la taille</b> : tire les pastilles orange sur les bords du meuble sélectionné (la bleue règle la hauteur), ou tape les cotes dans le panneau.</p>
+    <p><b>Changer la taille</b> : outil ⤢ Taille, puis tire les pastilles orange (la bleue règle la hauteur), ou tape les cotes dans le panneau.</p>
     <p><b>Portes</b> : touche une porte pour l'ouvrir ou la fermer.</p>
     <p><b>Couleurs & matières</b> : quand un meuble est sélectionné, ouvre « Couleurs, matière, taille ». Touche un mur ou un sol pour le repeindre.</p>
     <p><b>Vues</b> : « 3D » pour voir l'ensemble, « Plan » pour placer précisément, « À hauteur » pour se mettre dans la pièce.</p>
-    <p><b>Versions</b> : le bouton en haut à gauche permet de créer plusieurs aménagements (« Salon v2 »…), de les copier et de les partager. Tout est enregistré automatiquement dans le téléphone.</p>
+    <p><b>Versions</b> : le bouton « Version » en haut à gauche permet de créer plusieurs aménagements (« Salon v2 »…), de les copier et de les partager. Tout est enregistré automatiquement dans le téléphone.</p>
     <p><b>Meuble introuvable ?</b> « Meubles » → « Mes créations » → « Créer un meuble » : assemble des formes simples.</p>
     <p><b>Rendu réaliste</b> : « Capture IA » crée une image et un texte à coller dans l'app Gemini (gratuite).</p>
     <p><b>↶</b> annule la dernière action.</p>
@@ -1560,6 +1631,8 @@ $('#btn-versions').onclick = openVersions;
 $('#btn-undo').onclick = undo;
 $('#btn-help').onclick = openHelp;
 $('#btn-snap').onclick = () => setSnap(!snapOn);
+document.querySelectorAll('.modes button').forEach(b => b.onclick = () => setEditMode(b.dataset.mode === 'edit'));
+setEditMode(editMode, true);
 $('#btn-snap').classList.toggle('on', snapOn);
 addEventListener('keydown', e => {
   if (e.target.matches('input, textarea')) return;
