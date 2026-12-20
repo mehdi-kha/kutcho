@@ -78,14 +78,20 @@ function loadStore() {
   store.customTypes.forEach(registerCustom);
   if (!store.versions.find(v => v.id === store.currentId)) store.currentId = store.versions[0].id;
 }
-let saveTimer;
+let saveTimer = null;
+function writeStore() {
+  saveTimer = null;
+  try { localStorage.setItem(KEY, JSON.stringify(store)); }
+  catch (e) { toast('⚠️ Sauvegarde impossible (mémoire pleine ?)'); }
+}
 function saveStore() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try { localStorage.setItem(KEY, JSON.stringify(store)); }
-    catch (e) { toast('⚠️ Sauvegarde impossible (mémoire pleine ?)'); }
-  }, 150);
+  saveTimer = setTimeout(writeStore, 150);
 }
+// Sur iPhone, Safari peut geler ou fermer l'onglet dès qu'on change d'app : on écrit tout de suite.
+function flushSave() { if (saveTimer !== null) { clearTimeout(saveTimer); writeStore(); } }
+addEventListener('pagehide', flushSave);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
 const cur = () => store.versions.find(v => v.id === store.currentId);
 const itemById = id => cur().items.find(i => i.id === id);
 
@@ -116,8 +122,14 @@ function updateUndo() { $('#btn-undo').disabled = !undoStack.length; }
 //  3D : rendu, caméra, lumière
 // =============================================================================
 const canvas = $('#c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+// Résolution : au plus 2× (les iPhone sont en 3×, invisible à l'œil mais 2× plus lourd),
+// et on la baisse automatiquement si les images sont trop lentes (voir la boucle de rendu).
+let pixelRatio = Math.min(devicePixelRatio, 2);
+renderer.setPixelRatio(pixelRatio);
+// iOS peut retirer le contexte WebGL (app en arrière-plan, mémoire) : on sauvegarde puis on recharge.
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); flushSave(); });
+canvas.addEventListener('webglcontextrestored', () => location.reload());
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.NeutralToneMapping;
@@ -163,13 +175,21 @@ let dirty = true;
 const markDirty = () => { dirty = true; };
 controls.addEventListener('change', markDirty);
 
+let viewFresh = false; // la vue n'a pas encore été bougée à la main depuis le dernier cadrage
+controls.addEventListener('start', () => { viewFresh = false; });
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  const oldAspect = camera.aspect;
   renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.updateProjectionMatrix();
   dirty = true;
+  // téléphone tourné : on recadre si la vue n'a pas été touchée
+  if (viewFresh && view !== 'eye' && (oldAspect < 1) !== (camera.aspect < 1)) setView(view);
 }
 addEventListener('resize', resize);
+new ResizeObserver(resize).observe(canvas);
+visualViewport?.addEventListener('resize', resize);
 
 // --- Vues ---
 let view = '3d';
@@ -195,6 +215,9 @@ function setView(mode, room = null) {
   document.querySelectorAll('.views button').forEach(b => b.classList.toggle('on', b.dataset.view === mode));
   const b = room ? roomBox(room) : bounds;
   const c = b.getCenter(new THREE.Vector2()), s = b.getSize(new THREE.Vector2());
+  // téléphone en portrait + appart plus large que profond : on le présente « debout »
+  const turn = camera.aspect < 0.9 && s.x > s.y * 1.15;
+  const sw = turn ? s.y : s.x, sd = turn ? s.x : s.y; // largeur / profondeur à l'écran
   camera.fov = mode === 'eye' ? 68 : 50; camera.updateProjectionMatrix();
   const tanH = Math.tan(camera.fov * DEG / 2);
   controls.minPolarAngle = 0;
@@ -206,9 +229,9 @@ function setView(mode, room = null) {
     controls.screenSpacePanning = true;
     controls.maxPolarAngle = 0;
     controls.minDistance = 1;
-    const dist = Math.max(s.x / camera.aspect, s.y) / (2 * tanH) * 1.25 + 0.5;
+    const dist = Math.max(sw / camera.aspect, sd) / (2 * tanH) * 1.12 + 0.5;
     controls.target.set(c.x, 0, c.y);
-    camera.position.set(c.x, dist, c.y + 0.001);
+    camera.position.set(c.x + (turn ? 0.001 : 0), dist, c.y + (turn ? 0 : 0.001));
   } else {
     controls.enableRotate = true;
     controls.touches.ONE = THREE.TOUCH.ROTATE;
@@ -216,9 +239,9 @@ function setView(mode, room = null) {
     controls.screenSpacePanning = false;
     if (mode === '3d') {
       controls.maxPolarAngle = 1.4; controls.minDistance = 1;
-      const dist = Math.max(s.x / Math.min(camera.aspect, 1.6), s.y) / (2 * tanH) * 1.02 + 2;
+      const dist = Math.max(sw / Math.min(camera.aspect, 1.6), sd) / (2 * tanH) * (turn ? 1.16 : 1.02) + (turn ? 1.8 : 2);
       controls.target.set(c.x, 0, c.y);
-      camera.position.set(c.x, 0, c.y).add(new THREE.Vector3(0.12, 1, 0.9).normalize().multiplyScalar(dist));
+      camera.position.set(c.x, 0, c.y).add((turn ? new THREE.Vector3(0.9, 1, -0.12) : new THREE.Vector3(0.12, 1, 0.9)).normalize().multiplyScalar(dist));
     } else {
       controls.maxPolarAngle = Math.PI * 0.62; controls.minDistance = 0.2;
       const r = room || roomAt(controls.target.x, controls.target.z) || PLAN.rooms[0];
@@ -245,6 +268,7 @@ function setView(mode, room = null) {
     }
   }
   controls.update();
+  viewFresh = mode !== 'eye';
   dirty = true;
 }
 
@@ -707,10 +731,48 @@ function firstHit(e) {
   return null;
 }
 
+// Meuble le plus proche du doigt (à l'écran) : les petits meubles sont durs à viser sur un téléphone.
+const _box = new THREE.Box3(), _v = new THREE.Vector3();
+function nearItem(e, maxPx = 34) {
+  const r = canvas.getBoundingClientRect();
+  let best = null;
+  for (const [id, obj] of itemObjs) {
+    if (!isShown(obj)) continue;
+    _box.setFromObject(obj).getCenter(_v).project(camera);
+    if (_v.z > 1 || _v.z < -1) continue;
+    const d = Math.hypot((_v.x + 1) / 2 * r.width + r.left - e.clientX, (1 - _v.y) / 2 * r.height + r.top - e.clientY);
+    if (d < maxPx && (!best || d < best.d)) best = { id, d };
+  }
+  return best?.id ?? null;
+}
+// Ce que le doigt vise : un meuble touché directement, sinon un meuble tout proche (si on vise le sol / le vide)
+function itemUnder(e) {
+  const hit = firstHit(e);
+  if (hit?.type === 'item') return hit;
+  if (hit && hit.type !== 'floor') return null;
+  const id = nearItem(e);
+  if (!id) return null;
+  const obj = itemObjs.get(id);
+  return { type: 'item', id, point: new THREE.Vector3(obj.position.x, obj.position.y, obj.position.z) };
+}
+function startDrag(hit, e) {
+  setRay(e);
+  const obj = itemObjs.get(hit.id);
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -hit.point.y);
+  const p = new THREE.Vector3();
+  if (!raycaster.ray.intersectPlane(plane, p)) return false;
+  controls.enabled = false;
+  drag = { id: hit.id, plane, off: obj.position.clone().sub(p), moved: false, pointerId: e.pointerId };
+  try { canvas.setPointerCapture(e.pointerId); } catch {}
+  return true;
+}
+
 const pointers = new Map();
-let drag = null, tap = null;
+let drag = null, tap = null, longPress = null;
+function cancelLongPress() { clearTimeout(longPress); longPress = null; }
 canvas.addEventListener('pointerdown', e => {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  cancelLongPress();
   if (pointers.size > 1) {
     tap = null;
     if (drag && !drag.twist && !drag.resize) {
@@ -721,8 +783,7 @@ canvas.addEventListener('pointerdown', e => {
     return;
   }
   tap = { x: e.clientX, y: e.clientY, t: performance.now() };
-  if (!selectedId) return;
-  const hh = pickHandle(e);
+  const hh = selectedId && pickHandle(e);
   if (hh) {
     const item = itemById(selectedId);
     controls.enabled = false;
@@ -739,15 +800,18 @@ canvas.addEventListener('pointerdown', e => {
     canvas.setPointerCapture(e.pointerId);
     return;
   }
-  const hit = firstHit(e);
-  if (hit?.type === 'item' && hit.id === selectedId) {
-    controls.enabled = false;
-    const obj = itemObjs.get(hit.id);
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -hit.point.y);
-    const p = new THREE.Vector3();
-    if (!raycaster.ray.intersectPlane(plane, p)) { controls.enabled = true; return; }
-    drag = { id: hit.id, plane, off: obj.position.clone().sub(p), moved: false, pointerId: e.pointerId };
-    canvas.setPointerCapture(e.pointerId);
+  const hit = itemUnder(e);
+  if (hit && hit.id === selectedId) { startDrag(hit, e); return; }
+  // appui long sur un meuble non sélectionné : on le sélectionne et on peut le glisser sans lever le doigt
+  if (hit) {
+    const down = { clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId };
+    longPress = setTimeout(() => {
+      longPress = null;
+      if (!tap || pointers.size !== 1 || drag) return;
+      tap = null;
+      selectedId = hit.id; showOutline(); openItemSheet();
+      if (startDrag(hit, down)) { navigator.vibrate?.(12); toast('Fais glisser pour déplacer', 1300); }
+    }, 380);
   }
 }, { capture: true });
 
@@ -792,6 +856,7 @@ function applyResize(e, item) {
 }
 canvas.addEventListener('pointermove', e => {
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (longPress && tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 10) cancelLongPress();
   if (!drag) return;
   const item = itemById(drag.id); if (!item) return;
   if (drag.resize) { if (e.pointerId === drag.pointerId) applyResize(e, item); return; }
@@ -816,13 +881,15 @@ canvas.addEventListener('pointermove', e => {
 });
 
 function pointerEnd(e) {
-  const wasTap = tap && pointers.size === 1 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 && performance.now() - tap.t < 500;
+  cancelLongPress();
+  const wasTap = tap && pointers.size === 1 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12 && performance.now() - tap.t < 600;
   pointers.delete(e.pointerId);
   if (drag) {
     if (pointers.size === 0) {
       controls.enabled = true;
       if (drag.moved) { commit(); refreshSheet(); }
       drag = null;
+      tap = null;
     }
     return;
   }
@@ -836,6 +903,7 @@ function handleTap(e) {
   const hit = firstHit(e);
   if (hit?.type === 'door') { toggleDoor(hit.key); return; }
   if (hit?.type === 'item') { select(hit.id); return; }
+  if (!hit || hit.type === 'floor') { const near = nearItem(e); if (near && near !== selectedId) { select(near); return; } }
   if (selectedId) { select(null); return; }
   if (hit?.type === 'wall') openSurfaceSheet({ kind: 'wall', key: `${hit.index}:${hit.side}` });
   else if (hit?.type === 'floor') openSurfaceSheet({ kind: 'floor', key: hit.roomId });
@@ -874,7 +942,36 @@ function closeSheet() {
   if (wasItem && selectedId) { selectedId = null; showOutline(); }
 }
 $('#sheet-close').addEventListener('click', e => { e.stopPropagation(); closeSheet(); });
+// Glisser le haut du panneau vers le bas pour le réduire / le fermer (comme les panneaux d'iOS)
+let sheetSwipe = null, sheetSwiped = false;
+const sheetHead = $('#sheet .sheet-head');
+sheetHead.addEventListener('pointerdown', e => {
+  if (e.target.closest('button')) return;
+  sheetSwipe = { y: e.clientY, dy: 0, id: e.pointerId };
+  try { sheetHead.setPointerCapture(e.pointerId); } catch {}
+  $('#sheet').style.transition = 'none';
+});
+sheetHead.addEventListener('pointermove', e => {
+  if (!sheetSwipe || e.pointerId !== sheetSwipe.id) return;
+  sheetSwipe.dy = Math.max(0, e.clientY - sheetSwipe.y);
+  $('#sheet').style.transform = sheetSwipe.dy ? `translateY(${sheetSwipe.dy}px)` : '';
+});
+function endSheetSwipe() {
+  if (!sheetSwipe) return;
+  const { dy } = sheetSwipe; sheetSwipe = null;
+  const sh = $('#sheet'); sh.style.transition = ''; sh.style.transform = '';
+  sheetSwiped = dy > 12;
+  if (dy < 60) return;
+  if (sheetState.mode === 'item' && !sheetState.collapsed) {
+    sheetState.collapsed = true; sh.classList.add('collapsed');
+    const t = $('#sheet-body .more-toggle'); if (t) t.textContent = 'Couleurs, matière, taille ▾';
+  } else closeSheet();
+}
+sheetHead.addEventListener('pointerup', endSheetSwipe);
+sheetHead.addEventListener('pointercancel', endSheetSwipe);
+
 $('#sheet .sheet-head').addEventListener('click', () => {
+  if (sheetSwiped) { sheetSwiped = false; return; }
   if (sheetState.mode !== 'item') return;
   sheetState.collapsed = !sheetState.collapsed;
   $('#sheet').classList.toggle('collapsed', sheetState.collapsed);
@@ -1438,7 +1535,8 @@ function openCapture() {
 function openHelp() {
   openModal('Mode d\'emploi', `<div class="help">
     <p><b>Bouger la vue</b> : glisse un doigt pour tourner, pince pour zoomer, deux doigts pour te déplacer.</p>
-    <p><b>Bouger un meuble</b> : touche-le pour le sélectionner (il s'entoure en orange), puis fais-le glisser. Avec deux doigts posés dessus, tourne-le.</p>
+    <p><b>Bouger un meuble</b> : garde le doigt appuyé dessus une demi-seconde, puis fais-le glisser sans lever le doigt. Ou touche-le une fois (il s'entoure en orange), puis fais-le glisser. Avec deux doigts posés dessus, tourne-le (ou utilise les boutons ⟲ ⟳ du panneau).</p>
+    <p><b>Panneau du bas</b> : fais glisser sa poignée vers le bas pour le réduire ou le fermer.</p>
     <p><b>🧲 Aimantation</b> : quand elle est activée (bouton en haut), les meubles se collent aux murs, s'alignent sur les autres meubles et avancent par pas de 5 cm. Désactive-la pour un placement libre.</p>
     <p><b>Changer la taille</b> : tire les pastilles orange sur les bords du meuble sélectionné (la bleue règle la hauteur), ou tape les cotes dans le panneau.</p>
     <p><b>Portes</b> : touche une porte pour l'ouvrir ou la fermer.</p>
@@ -1470,6 +1568,13 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') { closeModal(); closeSheet(); }
 });
 
+// iPhone : Safari ignore « user-scalable=no ». On bloque nous-mêmes le zoom de la page au pincement
+// (sinon toute l'interface grossit et on ne sait plus revenir) ; le pincement dans la 3D reste un zoom de la vue.
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
+// Un champ texte qui fait remonter la page (clavier iOS) : on la remet en place quand le clavier se ferme.
+document.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement?.matches?.('input, textarea')) scrollTo(0, 0); }, 50));
+
 loadStore();
 resize();
 rebuildScene();
@@ -1477,6 +1582,7 @@ resetHistory();
 setView('3d');
 if (!localStorage.getItem('sajun-home:seen')) { localStorage.setItem('sajun-home:seen', '1'); setTimeout(openHelp, 600); }
 
+let lastFrame = 0, slowFrames = 0;
 (function loop() {
   requestAnimationFrame(loop);
   const moved = controls.update();
@@ -1486,8 +1592,22 @@ if (!localStorage.getItem('sajun-home:seen')) { localStorage.setItem('sajun-home
     else if (diff !== 0) { d.pivot.rotation.y = d.target; dirty = true; }
   }
   if ((dirty || moved) && handles.length) updateHandleScale();
-  if (dirty || moved) { dirty = false; updateWalls(); renderer.render(scene, camera); }
+  if (dirty || moved) { dirty = false; updateWalls(); renderer.render(scene, camera); adaptQuality(); }
+  else lastFrame = 0;
 })();
+// Si l'appareil peine (images > ~30 ms pendant qu'on bouge la vue), on baisse un peu la résolution.
+function adaptQuality() {
+  const now = performance.now();
+  if (lastFrame) {
+    const dt = now - lastFrame;
+    slowFrames = dt > 30 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
+    if (slowFrames > 25 && pixelRatio > 1) {
+      pixelRatio = Math.max(1, pixelRatio - 0.25); slowFrames = 0;
+      renderer.setPixelRatio(pixelRatio); resize();
+    }
+  }
+  lastFrame = now;
+}
 
 // accès de débogage
 window.app = { scene, camera, controls, store: () => store, cur, setView, CATALOG, PLAN, THREE, select, addItem, placeItem, apt: () => apt, openSurfaceSheet };
