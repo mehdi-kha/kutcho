@@ -51,6 +51,8 @@ Pour essayer sur un téléphone sur le même Wi-Fi : ouvrir `http://<IP-de-l-ord
 
 Chaque push sur `main` déploie automatiquement le site sur GitHub Pages (workflow `.github/workflows/pages.yml`).
 
+L'app ouverte ou installée compare ensuite `version.json` à sa propre version et se recharge toute seule (`js/update.js`) : tout de suite si on vient de l'ouvrir, sinon après 5 minutes sans toucher l'écran, et jamais pendant un travail non enregistré. La version et un bouton « Mettre à jour » sont dans le panneau du profil, sous « Réglages ».
+
 ## Où modifier quoi
 
 | Fichier | Contenu |
@@ -67,6 +69,7 @@ Chaque push sur `main` déploie automatiquement le site sur GitHub Pages (workfl
 | `js/navigation.js` | Les gestes pour bouger la vue (3D, plan, visite). |
 | `js/workshop.js` | L'atelier de création de meubles. |
 | `js/projects.js` | Les projets : plan ouvert, liste, partage. |
+| `js/update.js`, `js/version.js` | Mise à jour automatique de l'app et version affichée dans les réglages. |
 | `js/sync.js` | Synchronisation des versions entre le téléphone et la base en ligne. |
 | `js/cloud.js` | Connexion Google et accès à Firebase. |
 
