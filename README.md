@@ -1,7 +1,7 @@
 # Maison Safia & Junior 🏠
 
 Petite web app 3D (Three.js) pour imaginer l'aménagement de l'appartement, pensée pour le téléphone.
-Aucune installation, aucun compte, aucune IA ni clé d'API dans l'app : tout tourne dans le navigateur.
+Aucune installation, aucune IA dans l'app : tout tourne dans le navigateur. Se connecter est facultatif et sert à retrouver ses versions sur tous ses appareils.
 
 ## Ce qu'on peut faire
 
@@ -17,7 +17,18 @@ Aucune installation, aucun compte, aucune IA ni clé d'API dans l'app : tout tou
 - **Plusieurs versions** de l'aménagement (« Salon v2 »…), qu'on peut copier, renommer, exporter dans un fichier et importer sur un autre téléphone.
 - **Capture pour l'IA** : génère une image propre de la vue + un prompt tout prêt à coller dans l'app **Gemini** (gratuite) pour obtenir un rendu photoréaliste.
 
-Les versions sont enregistrées automatiquement dans le navigateur du téléphone (localStorage).
+Les versions sont enregistrées automatiquement dans le navigateur du téléphone (localStorage), et en ligne si on est connecté.
+
+## Enregistrement en ligne (Firebase)
+
+- On se connecte avec un compte Google (« Version » → « Se connecter avec Google »). Tous les comptes autorisés partagent le même espace.
+- Le téléphone reste la référence : l'app marche hors ligne et envoie les changements au retour du réseau.
+- Si une même version est modifiée à deux endroits en même temps, les deux sont gardées (« … – ma copie »).
+- Une version supprimée est seulement marquée `deleted` dans la base (`maisons/sajun/versions`) : son contenu reste récupérable dans la console Firebase.
+- La configuration est dans `js/firebase-config.js` (valeurs publiques). Avec `null`, l'app fonctionne sans compte.
+- **Autoriser quelqu'un** : ajouter son adresse Google, en minuscules, dans Firestore → Règles de la console Firebase. Le modèle est dans `firebase/firestore.rules` ; ne pas y mettre les vraies adresses, ce dépôt est public.
+
+Test de la synchronisation : `node --experimental-default-type=module tests/sync.test.mjs`
 
 ## Tester en local
 
@@ -47,5 +58,7 @@ Chaque push sur `main` déploie automatiquement le site sur GitHub Pages (workfl
 | `js/apartment.js` | Construction 3D des murs, sols, portes et fenêtres. |
 | `js/main.js` | L'application (interactions, panneaux, versions, capture IA). |
 | `js/workshop.js` | L'atelier de création de meubles. |
+| `js/sync.js` | Synchronisation entre le téléphone et la base en ligne. |
+| `js/cloud.js` | Connexion Google et accès à Firebase. |
 
-Three.js (r187) est inclus dans `vendor/` : le site ne dépend d'aucun CDN.
+Three.js (r187) et Firebase (13.5.1, imports rendus locaux) sont inclus dans `vendor/`.

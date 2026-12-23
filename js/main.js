@@ -6,6 +6,8 @@ import { CATALOG, CATEGORIES, FIXED, buildFurniture, catalogSections, registerCu
 import { MATERIALS, FLOOR_MATERIALS, WALL_MATERIALS, PALETTE, makeMaterial, colorName, glossName, texturePreview } from './materials.js';
 import { buildApartment, DEFAULT_WALL, polygonArea, planBounds } from './apartment.js';
 import { openWorkshop } from './workshop.js';
+import { createSync } from './sync.js';
+import * as cloud from './cloud.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -53,13 +55,16 @@ function migrate(st) {
   }
   // schéma 1 → 2 : champs ajoutés au fil du temps (portes, sols, murs, créations)
   st.customTypes ||= [];
-  for (const v of st.versions) {
-    v.items ||= []; v.walls ||= {}; v.floors ||= defaultFloors(); v.doors ||= {};
-    v.created ||= Date.now(); v.updated ||= v.created; v.name ||= 'Version';
-    for (const it of v.items) { it.parts ||= {}; it.rot ||= 0; }
-  }
+  st.versions = st.versions.map(v => migrateVersion(v, from));
   st.schema = SCHEMA;
   return st;
+}
+// Une version seule (aussi utilisée pour celles qui arrivent de la base en ligne)
+function migrateVersion(v, from = 1) {
+  v.items ||= []; v.walls ||= {}; v.floors ||= defaultFloors(); v.doors ||= {};
+  v.created ||= Date.now(); v.updated ||= v.created; v.name ||= 'Version';
+  for (const it of v.items) { it.parts ||= {}; it.rot ||= 0; }
+  return v;
 }
 function loadStore() {
   const raw = localStorage.getItem(KEY);
@@ -83,6 +88,7 @@ function writeStore() {
   saveTimer = null;
   try { localStorage.setItem(KEY, JSON.stringify(store)); }
   catch (e) { toast('⚠️ Sauvegarde impossible (mémoire pleine ?)'); }
+  sync.localChange();
 }
 function saveStore() {
   clearTimeout(saveTimer);
@@ -91,7 +97,7 @@ function saveStore() {
 // Sur iPhone, Safari peut geler ou fermer l'onglet dès qu'on change d'app : on écrit tout de suite.
 function flushSave() { if (saveTimer !== null) { clearTimeout(saveTimer); writeStore(); } }
 addEventListener('pagehide', flushSave);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { flushSave(); sync.flush(); } });
 const cur = () => store.versions.find(v => v.id === store.currentId);
 const itemById = id => cur().items.find(i => i.id === id);
 
@@ -1445,7 +1451,7 @@ function uniqueName(base) {
 function openVersions() {
   openSheet('versions', 'Mes versions', body => {
     const list = [...store.versions].sort((a, b) => b.updated - a.updated);
-    body.innerHTML = `
+    body.innerHTML = `${accountHtml()}
       <div class="list">${list.map(v => `
         <div class="li ${v.id === store.currentId ? 'on' : ''}" data-open="${v.id}">
           <div class="grow"><div class="t">${esc(v.name)}</div><div class="s">${v.items.length} meubles · modifiée le ${fmtDate(v.updated)}</div></div>
@@ -1461,9 +1467,10 @@ function openVersions() {
       </div>
       <div class="section"><h3>Sauvegarde & partage</h3>
         <div class="row"><button class="btn" data-x="export">⬇️ Tout exporter</button><button class="btn" data-x="import">⬆️ Importer</button></div>
-        <p class="hint">Les versions sont enregistrées dans ce téléphone. « Exporter » crée un fichier à garder ou à envoyer (WhatsApp, Mail, AirDrop…). Le bouton ⬇️ d'une ligne n'exporte que cette version. « Importer » ajoute les versions du fichier sans rien effacer.</p>
+        <p class="hint">Les versions sont enregistrées dans ce téléphone${cloudUser ? ' et en ligne' : ''}. « Exporter » crée un fichier à garder ou à envoyer (WhatsApp, Mail, AirDrop…). Le bouton ⬇️ d'une ligne n'exporte que cette version. « Importer » ajoute les versions du fichier sans rien effacer.</p>
         ${localStorage.getItem(BACKUP_KEY) ? '<button class="btn block" data-x="restore" style="margin-top:6px">🛟 Récupérer la sauvegarde automatique</button><p class="hint">L\'app garde une copie de ta dernière session. La récupérer ajoute ses versions, sans rien effacer.</p>' : ''}
       </div>`;
+    bindAccount(body);
     body.querySelectorAll('[data-open]').forEach(el => el.onclick = e => {
       if (e.target.closest('button')) return;
       switchVersion(el.dataset.open); closeSheet(); toast(`Version « ${cur().name} »`);
@@ -1482,6 +1489,7 @@ function openVersions() {
       if (store.versions.length === 1) return toast('Il faut garder au moins une version');
       const v = store.versions.find(x => x.id === b.dataset.del);
       if (!confirm(`Supprimer la version « ${v.name} » ?`)) return;
+      sync.noteDeleted('versions', v.id);
       store.versions = store.versions.filter(x => x.id !== v.id);
       if (store.currentId === v.id) switchVersion(store.versions[0].id);
       saveStore(); refreshSheet();
@@ -1555,6 +1563,104 @@ $('#file-import').addEventListener('change', async e => {
   } catch (err) { toast('Fichier non reconnu'); }
 });
 
+// --- Compte & sauvegarde en ligne ---
+let cloudUser = null, cloudStatus = 'off', cloudReady = false;
+const CLOUD_FLAG = 'sajun-home:cloud'; // « 1 » si quelqu'un s'est connecté sur cet appareil
+const wasConnected = () => localStorage.getItem(CLOUD_FLAG) === '1';
+const STATUS = {
+  syncing: ['☁️ …', '🔄 Enregistrement en ligne…'],
+  ok: ['☁️ ✓', '✓ Tout est enregistré en ligne'],
+  offline: ['📴', '📴 Hors ligne : tout est gardé dans le téléphone, l\'envoi reprendra tout seul'],
+  denied: ['⚠️', '⚠️ Ce compte n\'a pas accès à l\'appartement. Demande à Mehdi de l\'ajouter, ou change de compte.'],
+  tooNew: ['⚠️', '⚠️ L\'app a été mise à jour : ferme-la et rouvre-la pour continuer à enregistrer en ligne'],
+  error: ['⚠️', '⚠️ Problème d\'enregistrement en ligne. Tout est gardé dans le téléphone, nouvel essai bientôt.'],
+};
+// Une seule action à la fois : on n'applique pas ce qui arrive d'ailleurs pendant qu'un doigt est posé.
+const pressing = new Set();
+addEventListener('pointerdown', e => pressing.add(e.pointerId), true);
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => pressing.delete(e.pointerId), true);
+
+const sync = createSync({
+  store: () => store, schema: SCHEMA, save: saveStore, migrateVersion, uid, uniqueName,
+  isBusy: () => !!drag || pressing.size > 0 || !!document.querySelector('.ws')
+    || !!document.activeElement?.matches?.('textarea, input:not([type=range]):not([type=color]):not([type=checkbox]):not([type=file])'),
+  isDefault: v => bareVersion(v) === bareVersion(newVersion(v.name)),
+  status(s) { cloudStatus = s; showCloud(); },
+  changed({ versions, creations, copies }) {
+    for (const id of creations) {
+      const ct = store.customTypes.find(c => c.id === id);
+      if (ct) registerCustom(ct); else unregisterCustom(id);
+      thumbs.delete('custom:' + id);
+    }
+    for (const c of copies) {
+      if (c.type === 'creations') registerCustom(store.customTypes.find(x => x.id === c.to));
+      else if (store.currentId === c.from) store.currentId = c.to; // on reste sur ce qu'on était en train de faire
+      toast(`Modifié ailleurs en même temps : tes changements sont gardés dans « ${c.name} »`, 5000);
+    }
+    const gone = !cur();
+    if (gone) {
+      const last = [...store.versions].sort((a, b) => b.updated - a.updated)[0];
+      store.currentId = last.id; saveStore();
+      toast(`Version « ${last.name} »`);
+    }
+    if (gone || creations.size || versions.has(store.currentId) || copies.length) {
+      rebuildScene(); resetHistory();
+      if (sheetState.mode === 'item' && !selectedId) closeSheet();
+    }
+    if (versions.size || creations.size) refreshSheet();
+  },
+}, cloud);
+// Le contenu d'une version sans ses identifiants ni ses dates, pour reconnaître l'appart de départ
+function bareVersion(v) {
+  return JSON.stringify([v.items.map(({ id, ...it }) => it), v.walls, v.floors, v.doors]);
+}
+function showCloud() {
+  $('#cloud-state').textContent = cloudUser ? ` · ${STATUS[cloudStatus]?.[0] || ''}` : wasConnected() && cloudReady ? ' · ⚠️' : '';
+  const el = $('#sheet-body .account');
+  if (el && sheetState.mode === 'versions') { el.outerHTML = accountHtml(); bindAccount($('#sheet-body')); }
+}
+function accountHtml() {
+  if (!cloud.cloudAvailable()) return '';
+  if (cloudUser) return `<div class="account"><div class="grow"><div class="t">☁️ ${esc(cloudUser.name)}</div>
+    <div class="s">${STATUS[cloudStatus]?.[1] || ''}</div>${cloudStatus === 'denied' ? `<div class="s">${esc(cloudUser.email)}</div>` : ''}</div>
+    <button class="btn" data-cloud="out">Se déconnecter</button></div>`;
+  return `<div class="account col"><div class="t">☁️ ${wasConnected() && cloudReady ? 'Reconnecte-toi pour continuer à enregistrer en ligne' : 'Enregistrer en ligne'}</div>
+    <div class="s">Retrouvez les mêmes versions sur tous vos appareils. Celles de ce téléphone sont conservées et ajoutées à votre espace commun.</div>
+    <button class="btn block primary" data-cloud="in" ${cloudReady ? '' : 'disabled'}>${cloudReady ? 'Se connecter avec Google' : 'Un instant…'}</button></div>`;
+}
+function bindAccount(body) {
+  if (!cloud.cloudAvailable()) return;
+  if (!cloudReady) startCloud();
+  const inn = body.querySelector('[data-cloud=in]'), out = body.querySelector('[data-cloud=out]');
+  if (inn) inn.onclick = () => cloud.signIn().catch(e => {
+    console.warn('connexion', e);
+    if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'].includes(e.code)) return;
+    toast(e.code === 'auth/popup-blocked' ? 'La fenêtre Google a été bloquée. Réessaie, ou autorise les pop-ups pour ce site.'
+      : e.code === 'auth/network-request-failed' ? 'Pas de connexion internet'
+      : `Connexion impossible (${e.code || 'erreur'})`, 5000);
+  });
+  if (out) out.onclick = () => {
+    if (!confirm('Se déconnecter ? Les versions restent dans ce téléphone, mais ne seront plus enregistrées en ligne.')) return;
+    localStorage.removeItem(CLOUD_FLAG);
+    cloud.signOut().catch(() => toast('Déconnexion impossible, réessaie'));
+  };
+}
+let cloudStarting = false;
+async function startCloud() {
+  if (cloudStarting || cloudReady) return;
+  cloudStarting = true;
+  try {
+    await cloud.watchUser(u => {
+      cloudUser = u; cloudReady = true;
+      if (u) { localStorage.setItem(CLOUD_FLAG, '1'); sync.start(); } else { sync.stop(); cloudStatus = 'off'; }
+      showCloud();
+    });
+  } catch (e) { console.warn('connexion', e); setTimeout(startCloud, 15000); } // hors ligne au démarrage
+  cloudStarting = false;
+}
+addEventListener('online', () => { if (cloudUser) sync.start(); else if (wasConnected()) startCloud(); });
+addEventListener('offline', () => { if (cloudUser) { cloudStatus = 'offline'; showCloud(); } });
+
 // --- Atelier ---
 function startWorkshop(ct, opts = {}) {
   closeSheet();
@@ -1587,6 +1693,7 @@ function startWorkshop(ct, opts = {}) {
     remove(id) {
       const used = store.versions.some(v => v.items.some(it => it.type === 'custom:' + id));
       if (used && !confirm('Ce meuble est utilisé dans tes versions. Le supprimer partout ?')) return false;
+      sync.noteDeleted('creations', id);
       store.customTypes = store.customTypes.filter(c => c.id !== id);
       for (const v of store.versions) v.items = v.items.filter(it => it.type !== 'custom:' + id);
       unregisterCustom(id); saveStore(); rebuildScene(); resetHistory();
@@ -1736,6 +1843,7 @@ function openHelp() {
     <p><b>Couleurs & matières</b> : quand un meuble est sélectionné, ouvre « Couleurs, matière, taille ». Touche un mur ou un sol pour le repeindre.</p>
     <p><b>Vues</b> : « 3D » pour voir l'ensemble, « Plan » pour placer précisément, « À hauteur » pour se mettre dans la pièce.</p>
     <p><b>Versions</b> : le bouton « Version » en haut à gauche permet de créer plusieurs aménagements (« Salon v2 »…), de les copier et de les partager. Tout est enregistré automatiquement dans le téléphone.</p>
+    ${cloud.cloudAvailable() ? '<p><b>☁️ En ligne</b> : dans « Version », connecte-toi avec ton compte Google pour retrouver les mêmes versions sur tous vos appareils.</p>' : ''}
     <p><b>Meuble introuvable ?</b> « Meubles » → « Mes créations » → « Créer un meuble » : assemble des formes simples.</p>
     <p><b>Rendu réaliste</b> : « Capture IA » crée une image et un texte à coller dans l'app Gemini (gratuite).</p>
     <p><b>↶</b> annule la dernière action.</p>
@@ -1775,6 +1883,7 @@ resize();
 rebuildScene();
 resetHistory();
 setView('3d');
+if (cloud.cloudAvailable() && wasConnected()) startCloud();
 if (!localStorage.getItem('sajun-home:seen')) { localStorage.setItem('sajun-home:seen', '1'); setTimeout(openHelp, 600); }
 
 let lastFrame = 0, slowFrames = 0;
@@ -1805,4 +1914,4 @@ function adaptQuality() {
 }
 
 // accès de débogage
-window.app = { scene, camera, controls, store: () => store, cur, setView, CATALOG, PLAN, THREE, select, addItem, placeItem, apt: () => apt, openSurfaceSheet };
+window.app = { sync, scene, camera, controls, store: () => store, cur, setView, CATALOG, PLAN, THREE, select, addItem, placeItem, apt: () => apt, openSurfaceSheet };
