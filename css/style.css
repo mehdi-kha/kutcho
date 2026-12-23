@@ -151,6 +151,8 @@ textarea { min-height: 150px; font-size: 16px; resize: vertical; }
 /* listes */
 .list { display: flex; flex-direction: column; gap: 6px; }
 .li { display: flex; align-items: center; gap: 8px; background: #f7f4ef; border-radius: 12px; padding: 10px 12px; }
+.li .btn.small { flex: none; min-height: 34px; padding: 0 10px; font-size: 13px; background: #fff; }
+.btn.share { margin: -4px 0 12px; }
 .li.on { outline: 2px solid var(--ink); }
 .li .grow { flex: 1; min-width: 0; }
 .li .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

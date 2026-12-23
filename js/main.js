@@ -1458,6 +1458,7 @@ function openVersions() {
     const list = [...store.versions].sort((a, b) => b.updated - a.updated);
     body.innerHTML = `${accountHtml()}
       <button class="li proj" data-projects><span class="grow"><span class="s">Projet</span><span class="t">🏠 ${esc(projects.current().nom)}</span></span><span class="s">Mes projets ›</span></button>
+      <button class="btn block share" data-shareproj>👥 Partager ce projet</button>
       <div class="list">${list.map(v => `
         <div class="li ${v.id === store.currentId ? 'on' : ''}" data-open="${v.id}">
           <div class="grow"><div class="t">${esc(v.name)}</div><div class="s">${v.items.length} meubles · modifiée le ${fmtDate(v.updated)}</div></div>
@@ -1478,6 +1479,7 @@ function openVersions() {
       </div>`;
     bindAccount(body);
     body.querySelector('[data-projects]').onclick = openProjects;
+    body.querySelector('[data-shareproj]').onclick = () => shareProject(projects.current());
     body.querySelectorAll('[data-open]').forEach(el => el.onclick = e => {
       if (e.target.closest('button')) return;
       switchVersion(el.dataset.open); closeSheet(); toast(`Version « ${cur().name} »`);
@@ -1680,18 +1682,18 @@ function openProjects() {
     const info = p => {
       const others = (p.membres?.length || 1) - 1, a = projectSync.access(p);
       return a === 'local' ? 'Sur ce téléphone seulement' : a === 'lost' ? 'N\'est plus partagé avec toi'
-        : others ? `Partagé · ${others + 1} personnes` : 'Enregistré en ligne';
+        : !projectSync.isOwner(p) ? `Partagé par ${p.proprietaire}` : others ? `Partagé avec ${others} personne${others > 1 ? 's' : ''}` : 'Enregistré en ligne';
     };
     body.innerHTML = `${accountHtml()}
       <div class="list">${projects.allProjects().filter(p => p.plan && projects.isMine(p)).map(p => `
         <div class="li ${p.id === projects.currentId ? 'on' : ''}" data-p="${esc(p.id)}">
           <div class="grow"><div class="t">${esc(p.nom)}</div><div class="s">${info(p)}</div></div>
-          ${cloudUser ? '<button class="ib" data-act="share" title="Partager">👥</button>' : ''}
+          <button class="btn small" data-act="share">👥 Partager</button>
           <button class="ib" data-act="rename" title="Renommer">✏️</button>
           <button class="ib" data-act="del" title="Supprimer">🗑</button>
         </div>`).join('')}</div>
       <button class="btn block primary" data-newproj>＋ Nouveau projet</button>
-      <p class="hint">Dessine le plan d'un autre appartement, à partir d'une photo du plan ou de ses mesures.</p>`;
+      <p class="hint">Un projet = un appartement. Tu peux en avoir plusieurs, et partager chacun avec les personnes de ton choix.</p>`;
     bindAccount(body);
     body.querySelector('[data-newproj]').onclick = newProject;
     body.querySelectorAll('[data-p]').forEach(el => el.onclick = e => {
@@ -1701,9 +1703,7 @@ function openProjects() {
         if (n) { projects.updateProject(p.id, { name: n }); projectSync.localChange(); refreshSheet(); }
       } else if (act === 'del') removeProject(p);
       else if (act === 'share') {
-        if (projectSync.access(p) === 'ok') openShare(p.id);
-        else if (projectSync.access(p) === 'local') toast('Ouvre d\'abord ce projet pour l\'enregistrer en ligne', 3500);
-        else toast('Ce projet n\'est pas accessible avec ce compte', 3500);
+        shareProject(p);
       } else if (p.id === projects.currentId) closeSheet();
       else goToProject(p.id);
     });
@@ -1728,6 +1728,13 @@ function removeProject(p) {
     : !projectSync.isOwner(p) ? `Quitter le projet « ${p.nom} » ? Les autres personnes le gardent.`
     : `Supprimer « ${p.nom} » et toutes ses versions${others ? ', pour toutes les personnes du projet' : ', sur tous tes appareils'} ?`)) return;
   projectSync.remove(p.id).catch(e => { console.warn('projets', e); toast('Suppression impossible, vérifie ta connexion', 3500); });
+}
+function shareProject(p) {
+  const a = projectSync.access(p);
+  if (!cloudUser) toast('Il faut internet pour partager un projet', 3500);
+  else if (a === 'ok') openShare(p.id);
+  else if (a === 'local') toast(p.id === projects.currentId ? 'Le projet s\'enregistre en ligne, réessaie dans un instant' : 'Ouvre d\'abord ce projet pour l\'enregistrer en ligne', 3500);
+  else toast('Ce projet n\'est pas accessible avec ce compte', 3500);
 }
 function openShare(id) {
   openSheet('share', 'Partager le projet', body => {
