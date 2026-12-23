@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as projects from './projects.js';
 import { CATALOG, CATEGORIES, FIXED, buildFurniture, catalogSections, registerCustom, unregisterCustom } from './catalog.js';
 import { MATERIALS, FLOOR_MATERIALS, WALL_MATERIALS, PALETTE, makeMaterial, colorName, glossName, texturePreview } from './materials.js';
+import { ACCENT, LIFT } from './theme.js';
 import { buildApartment, DEFAULT_WALL, polygonArea, planBounds, openingKey } from './apartment.js';
 import { createNavigation } from './navigation.js';
 import { openWorkshop } from './workshop.js';
@@ -543,7 +544,7 @@ async function checkMissing() {
 
 // --- Sélection ---
 let selectedId = null, outline = null;
-const outlineMat = new THREE.LineBasicMaterial({ color: '#e0662f', depthTest: false, transparent: true });
+const outlineMat = new THREE.LineBasicMaterial({ color: ACCENT, depthTest: false, transparent: true });
 function showOutline() {
   if (outline) { outline.parent?.remove(outline); outline.geometry.dispose(); outline = null; }
   handles = [];
@@ -578,8 +579,8 @@ function showOutline() {
 // --- Poignées de redimensionnement ---
 let handles = [];
 const handleGeo = new THREE.SphereGeometry(1, 16, 12);
-const handleMat = new THREE.MeshBasicMaterial({ color: '#e0662f', depthTest: false, transparent: true });
-const handleMatY = new THREE.MeshBasicMaterial({ color: '#2e5d6b', depthTest: false, transparent: true });
+const handleMat = new THREE.MeshBasicMaterial({ color: ACCENT, depthTest: false, transparent: true });
+const handleMatY = new THREE.MeshBasicMaterial({ color: LIFT, depthTest: false, transparent: true });
 const handleRingMat = new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true });
 const handleHitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthTest: false, depthWrite: false });
 function makeHandle(axis, sign, pos) {
@@ -1202,7 +1203,7 @@ function openItemSheet() {
           <button class="act" data-a="rot90"><b>↻</b>Quart de tour</button>
         </div>
         <label class="slider"><span id="rot-val">${Math.round(item.rot || 0)}°</span><input type="range" min="-180" max="180" step="5" data-pos="rot" value="${Math.round(item.rot || 0)}" aria-label="Rotation"></label>`,
-      scale: `<p class="hint tool-hint">Tire les ronds orange (le bleu règle la hauteur), ou écris les mesures.</p>
+      scale: `<p class="hint tool-hint">Tire les ronds de couleur (celui du dessus règle la hauteur), ou écris les mesures.</p>
         <div class="dims">
           <label class="field">Largeur (cm)<input type="number" inputmode="numeric" data-dim="w" value="${Math.round(item.w * 100)}"></label>
           <label class="field">Profondeur (cm)<input type="number" inputmode="numeric" data-dim="d" value="${Math.round(item.d * 100)}"></label>
