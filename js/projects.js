@@ -72,7 +72,7 @@ export function forgetProject(id) {
 function dropStore(key) { for (const k of [key, backupKey(key)]) localStorage.removeItem(k); }
 export function backupKey(key = storeKey) { return key === FIRST_KEY ? 'sajun-home:backup' : `${key}:backup`; }
 
-// app : { schema, untouched(), leave(id), changed(), status(s), ready() }
+// app : { schema, isBusy(), untouched(), leave(id), changed(), status(s), ready() }
 //   ready()  : le projet ouvert est en ligne, on peut synchroniser ses versions
 //   leave(id): ouvrir un autre projet (celui-ci n'existe plus, ou n'était que l'exemple)
 export function createProjectSync(app, cloud, { retry = 15000 } = {}) {
@@ -151,6 +151,7 @@ export function createProjectSync(app, cloud, { retry = 15000 } = {}) {
   function run() {
     clearTimeout(timer); timer = null;
     if (!remote) return;
+    if (app.isBusy()) return schedule(); // atelier ou éditeur de plan ouvert : une passe peut recharger la page
     if (running) { again = true; return; }
     const mine = session;
     running = true; again = false;
