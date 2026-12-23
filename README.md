@@ -36,8 +36,8 @@ Test de la synchronisation : `node --experimental-default-type=module tests/sync
 Il faut juste un petit serveur web (les modules JavaScript ne marchent pas en ouvrant le fichier directement) :
 
 ```bash
-git clone https://github.com/mehdi-kha/sajun-home.git
-cd sajun-home
+git clone https://github.com/mehdi-kha/kutcho.git
+cd kutcho
 python3 -m http.server 8000
 # puis ouvrir http://localhost:8000
 ```
