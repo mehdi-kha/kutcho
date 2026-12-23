@@ -122,7 +122,20 @@ textarea { min-height: 150px; font-size: 16px; resize: vertical; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 10px; }
 .card { background: #f7f4ef; border-radius: 14px; padding: 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; text-align: center; }
 .card img, .card .ph { width: 100%; aspect-ratio: 1; border-radius: 10px; background: #efeae2; object-fit: contain; }
-.card span { min-height: 2.6em; display: flex; align-items: center; }
+.card span { min-height: 2.6em; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.card small { font-weight: 500; font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+.grid-title { grid-column: 1 / -1; margin: 8px 2px 0; font-size: 14px; }
+.grid-title:first-child { margin-top: 0; }
+
+/* couleurs d'un meuble : couleur de base + parties */
+.part-list { display: flex; flex-direction: column; gap: 6px; }
+.part { display: flex; align-items: center; gap: 12px; text-align: left; padding: 8px 12px; min-height: 52px; border-radius: 12px; background: #f7f4ef; border: 2px solid transparent; }
+.part.on { border-color: var(--ink); background: var(--card); }
+.part .dot { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(0,0,0,.1); flex: none; }
+.part .pname { display: flex; flex-direction: column; font-weight: 700; font-size: 14px; }
+.part small { font-weight: 500; font-size: 12.5px; color: var(--muted); }
+.part-mode { margin-top: 12px; }
+.part-mode h3 { margin: 0 0 8px; font-size: 15px; }
 
 /* listes */
 .list { display: flex; flex-direction: column; gap: 6px; }

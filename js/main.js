@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { PLAN } from './plan.js';
-import { CATALOG, CATEGORIES, FIXED, buildFurniture, registerCustom, unregisterCustom } from './catalog.js';
+import { CATALOG, CATEGORIES, FIXED, buildFurniture, catalogSections, registerCustom, unregisterCustom } from './catalog.js';
 import { MATERIALS, FLOOR_MATERIALS, WALL_MATERIALS, PALETTE, makeMaterial, colorName, glossName, texturePreview } from './materials.js';
 import { buildApartment, DEFAULT_WALL, polygonArea, planBounds } from './apartment.js';
 import { openWorkshop } from './workshop.js';
@@ -326,7 +326,34 @@ function fixedMat(part) {
 }
 function partSpec(item, part) {
   const def = CATALOG[item.type];
-  return { ...(def.parts[part] || {}), ...(item.parts?.[part] || {}) };
+  const own = { ...(def.parts[part] || {}), ...(item.parts?.[part] || {}) };
+  if (!followsBase(item, part)) return own;
+  const { mat, color, gloss } = partSpec(item, basePart(def)); // la partie reprend la couleur de base
+  return { ...own, mat, color, gloss };
+}
+// Couleurs d'un meuble : une « couleur de base » (la partie principale) et, pour chaque
+// autre partie, soit sa couleur à elle, soit { base: true } = « comme la couleur de base ».
+// La couleur propre reste enregistrée à côté de base: true, pour pouvoir y revenir.
+const basePart = def => 'main' in def.parts ? 'main' : Object.keys(def.parts)[0];
+const followsBase = (item, part) => !!item.parts?.[part]?.base && part !== basePart(CATALOG[item.type]);
+// Applique la couleur d'une partie, et celle des parties qui suivent la couleur de base.
+function applyPart(item, part) {
+  setPartMaterial(item, part);
+  if (part === basePart(CATALOG[item.type])) for (const p of Object.keys(item.parts)) if (followsBase(item, p)) setPartMaterial(item, p);
+}
+// Zones à colorier : sans poignées, on cache la zone « Poignées » et on raccourcit « Pieds & poignées ».
+function itemParts(item) {
+  const all = Object.keys(CATALOG[item.type].parts);
+  if (!item.noHandles) return all;
+  const used = new Set();
+  itemObjs.get(item.id)?.traverse(o => { if (o.isMesh) used.add(o.userData.part); });
+  return all.filter(p => used.has(p));
+}
+function partLabel(item, part) {
+  const l = CATALOG[item.type].parts[part].label;
+  if (!item.noHandles) return l;
+  const s = l.replace(/\s*&\s*poignées?$/i, '').replace(/^poignées?\s*&\s*/i, '');
+  return s[0].toUpperCase() + s.slice(1);
 }
 function disposeObj(obj) {
   obj.traverse(o => {
@@ -343,8 +370,9 @@ function createItemObj(item) {
     return mats[part] ||= makeMaterial(partSpec(item, part));
   };
   const obj = new THREE.Group();
-  obj.add(buildFurniture(item.type, item.w, item.d, item.h, getMat));
-  obj.userData = { itemId: item.id, mats };
+  const built = buildFurniture(item.type, item.w, item.d, item.h, getMat, { handles: !item.noHandles });
+  obj.add(built);
+  obj.userData = { itemId: item.id, mats, hasHandles: !!built.userData.hasHandles };
   if (item.photo && def.photo) applyPhoto(obj, item, def.photo, mats);
   placeObj(obj, item);
   itemsGroup.add(obj);
@@ -600,61 +628,87 @@ function surfaceHeight(item) {
 }
 // --- Aimantation (murs, autres meubles, grille de 5 cm) ---
 let snapOn = localStorage.getItem('sajun-home:snap') !== '0';
-const SNAP = 0.1; // distance d'attraction en mètres
+const SNAP = 0.1;       // attraction entre meubles, en mètres
+const WALL_SNAP = 0.22; // attraction des murs : plus forte, et prioritaire sur les meubles
 function footprint(it) {
   const r = (((Math.round(it.rot || 0) % 360) + 360) % 360);
   if (r % 90 !== 0) return null; // meuble en biais : pas d'alignement sur les bords
   const swap = r % 180 !== 0;
   return { hx: (swap ? it.d : it.w) / 2, hz: (swap ? it.w : it.d) / 2 };
 }
-// Coordonnées « cibles » le long d'un axe ('x' ou 'z') près de la zone [lo, hi] sur l'autre axe
-function snapTargets(axis, self, lo, hi) {
-  const edges = [], centers = [];
-  const o = axis === 'x' ? 'z' : 'x';
+const other = axis => axis === 'x' ? 'z' : 'x';
+// Faces de murs perpendiculaires à l'axe et vraiment en face du meuble : { lo, hi } = les deux faces
+function wallFaces(axis, lo, hi) {
+  const ia = axis === 'x' ? 0 : 1, io = 1 - ia, out = [];
+  const need = Math.min(0.12, (hi - lo) / 3); // ignore un mur qui touche seulement un coin du meuble
   for (const w of apt.walls) {
     const { a, b, T, railing } = w.data;
-    if (railing) continue;
-    const ia = axis === 'x' ? 0 : 1, io = 1 - ia;
-    if (Math.abs(a[ia] - b[ia]) > 0.01) continue; // mur pas perpendiculaire à cet axe
-    const mn = Math.min(a[io], b[io]), mx = Math.max(a[io], b[io]);
-    if (mx < lo - 0.05 || mn > hi + 0.05) continue;
-    edges.push(a[ia] - T / 2, a[ia] + T / 2);
+    if (railing || Math.abs(a[ia] - b[ia]) > 0.01) continue;
+    const mn = Math.min(a[io], b[io]) - T / 2, mx = Math.max(a[io], b[io]) + T / 2;
+    if (Math.min(mx, hi) - Math.max(mn, lo) < need) continue;
+    out.push({ lo: a[ia] - T / 2, hi: a[ia] + T / 2 });
   }
+  return out;
+}
+// Déplacement qui colle le meuble (centre c, demi-taille ha) au mur le plus proche, ou null.
+// Le meuble reste du côté du mur où se trouve son centre : il ne s'enfonce pas dedans.
+function wallPull(axis, item, f) {
+  const o = other(axis), c = item[axis], ha = f['h' + axis], ho = f['h' + o];
+  let best = null;
+  for (const w of wallFaces(axis, item[o] - ho, item[o] + ho)) {
+    const before = c < (w.lo + w.hi) / 2;
+    const d = before ? w.lo - (c + ha) : w.hi - (c - ha);
+    const inside = before ? -d : d; // > 0 : le meuble déborde dans le mur
+    if (inside > Math.min(ha + 0.06, 0.4) || inside < -WALL_SNAP) continue;
+    if (best === null || Math.abs(d) < Math.abs(best)) best = d;
+  }
+  return best;
+}
+// Bords et centres des meubles voisins le long d'un axe
+function neighbourTargets(axis, self, lo, hi) {
+  const edges = [], centers = [], o = other(axis);
   for (const it of cur().items) {
-    if (it.id === self.id) continue;
+    if (it.id === self.id || it.h < 0.03) continue; // les tapis n'attirent pas
     const f = footprint(it); if (!f) continue;
-    const ho = o === 'x' ? f.hx : f.hz, ha = axis === 'x' ? f.hx : f.hz;
-    if (it[o] + ho < lo - 1.5 || it[o] - ho > hi + 1.5) continue;
-    edges.push(it[axis] - ha, it[axis] + ha);
+    if (it[o] + f['h' + o] < lo - 0.8 || it[o] - f['h' + o] > hi + 0.8) continue;
+    edges.push(it[axis] - f['h' + axis], it[axis] + f['h' + axis]);
     centers.push(it[axis]);
   }
   return { edges, centers };
 }
-function snapAxis(axis, item, f) {
-  const o = axis === 'x' ? 'z' : 'x';
-  const ha = axis === 'x' ? f.hx : f.hz, ho = o === 'x' ? f.hx : f.hz;
-  const { edges, centers } = snapTargets(axis, item, item[o] - ho, item[o] + ho);
-  const c = item[axis];
+function neighbourPull(axis, item, f) {
+  const o = other(axis), c = item[axis], ha = f['h' + axis], ho = f['h' + o];
+  const { edges, centers } = neighbourTargets(axis, item, item[o] - ho, item[o] + ho);
   let best = null;
   const consider = d => { if (Math.abs(d) < SNAP && (best === null || Math.abs(d) < Math.abs(best))) best = d; };
   for (const t of edges) { consider(t - (c - ha)); consider(t - (c + ha)); }
   for (const t of centers) consider(t - c);
-  return best !== null ? c + best : Math.round(c * 20) / 20;
+  return best;
 }
-function applySnap(item) {
+const round3 = v => +v.toFixed(3);
+function applySnap(item, wallsOnly = false) {
   const f = footprint(item);
-  if (!f) { item.x = Math.round(item.x * 20) / 20; item.z = Math.round(item.z * 20) / 20; return; }
-  item.x = +snapAxis('x', item, f).toFixed(3);
-  item.z = +snapAxis('z', item, f).toFixed(3);
+  if (!f) { if (!wallsOnly) { item.x = round3(Math.round(item.x * 20) / 20); item.z = round3(Math.round(item.z * 20) / 20); } return; }
+  // d'abord les murs (deux passages : le premier peut mettre le meuble en face d'un autre mur)…
+  const stuck = {};
+  for (let pass = 0; pass < 2; pass++) for (const axis of ['x', 'z']) {
+    const d = wallPull(axis, item, f);
+    if (d !== null) { item[axis] = round3(item[axis] + d); stuck[axis] = true; }
+  }
+  if (wallsOnly) return;
+  // … puis, sur les axes libres, les meubles voisins ou la grille de 5 cm
+  for (const axis of ['x', 'z']) if (!stuck[axis]) {
+    const d = neighbourPull(axis, item, f);
+    item[axis] = round3(d !== null ? item[axis] + d : Math.round(item[axis] * 20) / 20);
+  }
 }
 // Aimante un bord en cours d'étirement (coordonnée monde le long d'un axe)
 function snapEdge(axis, item, coord) {
   const f = footprint(item); if (!f) return Math.round(coord * 20) / 20;
-  const o = axis === 'x' ? 'z' : 'x', ho = o === 'x' ? f.hx : f.hz;
-  const { edges } = snapTargets(axis, item, item[o] - ho, item[o] + ho);
-  let best = null;
-  for (const t of edges) if (Math.abs(t - coord) < SNAP && (best === null || Math.abs(t - coord) < Math.abs(best - coord))) best = t;
-  return best ?? Math.round(coord * 20) / 20;
+  const o = other(axis), lo = item[o] - f['h' + o], hi = item[o] + f['h' + o];
+  const nearest = (list, range) => list.reduce((best, t) => Math.abs(t - coord) < range && (best === null || Math.abs(t - coord) < Math.abs(best - coord)) ? t : best, null);
+  const faces = wallFaces(axis, lo, hi).map(w => item[axis] < (w.lo + w.hi) / 2 ? w.lo : w.hi);
+  return nearest(faces, SNAP) ?? nearest(neighbourTargets(axis, item, lo, hi).edges, SNAP) ?? Math.round(coord * 20) / 20;
 }
 function setSnap(on) {
   snapOn = on; localStorage.setItem('sajun-home:snap', on ? '1' : '0');
@@ -671,6 +725,11 @@ function placeItem(item, x, z, snap = false) {
     const s = snapToWall(x, z, item.d);
     if (s) { item.x = +s.x.toFixed(3); item.z = +s.z.toFixed(3); item.rot = s.rot; }
     if (s && def.window) fitToWindow(item, def, s);
+    else if (s && snap && snapOn) { // le long du mur : s'aligne sur les meubles voisins
+      const f = footprint(item), axis = item.rot % 180 === 0 ? 'x' : 'z';
+      const d = f && neighbourPull(axis, item, f);
+      if (d) item[axis] = round3(item[axis] + d);
+    }
   }
   if (def.mount === 'surface') item.y = +surfaceHeight(item).toFixed(3);
   const obj = itemObjs.get(item.id); if (obj) placeObj(obj, item);
@@ -1012,6 +1071,7 @@ sheetHead.addEventListener('pointermove', e => {
   sheetSwipe.dy = Math.max(0, e.clientY - sheetSwipe.y);
   $('#sheet').style.transform = sheetSwipe.dy ? `translateY(${sheetSwipe.dy}px)` : '';
 });
+const moreLabel = () => itemObjs.get(selectedId)?.userData.hasHandles ? 'Couleurs, poignées, taille ▾' : 'Couleurs, matière, taille ▾';
 function endSheetSwipe() {
   if (!sheetSwipe) return;
   const { dy } = sheetSwipe; sheetSwipe = null;
@@ -1020,7 +1080,7 @@ function endSheetSwipe() {
   if (dy < 60) return;
   if (sheetState.mode === 'item' && !sheetState.collapsed) {
     sheetState.collapsed = true; sh.classList.add('collapsed');
-    const t = $('#sheet-body .more-toggle'); if (t) t.textContent = 'Couleurs, matière, taille ▾';
+    const t = $('#sheet-body .more-toggle'); if (t) t.textContent = moreLabel();
   } else closeSheet();
 }
 sheetHead.addEventListener('pointerup', endSheetSwipe);
@@ -1031,7 +1091,7 @@ $('#sheet .sheet-head').addEventListener('click', () => {
   if (sheetState.mode !== 'item') return;
   sheetState.collapsed = !sheetState.collapsed;
   $('#sheet').classList.toggle('collapsed', sheetState.collapsed);
-  const t = $('#sheet-body .more-toggle'); if (t) t.textContent = sheetState.collapsed ? 'Couleurs, matière, taille ▾' : 'Réduire ▴';
+  const t = $('#sheet-body .more-toggle'); if (t) t.textContent = sheetState.collapsed ? moreLabel() : 'Réduire ▴';
 });
 
 function openModal(title, html, onMount) {
@@ -1075,8 +1135,11 @@ function openItemSheet() {
   const item = itemById(selectedId); if (!item) return;
   const def = CATALOG[item.type];
   openSheet('item', def.label, body => {
-    const parts = Object.keys(def.parts);
-    if (!parts.includes(sheetState.part)) sheetState.part = parts[0];
+    const parts = itemParts(item);
+    const hasHandles = itemObjs.get(item.id)?.userData.hasHandles;
+    const others = cur().items.filter(i => i.type === item.type && !!i.noHandles !== !!item.noHandles).length;
+    const base = basePart(def);
+    if (!parts.includes(sheetState.part)) sheetState.part = base;
     const same = cur().items.filter(i => i.type === item.type).length;
     const toolHint = {
       move: 'Fais glisser le meuble avec le doigt.',
@@ -1101,9 +1164,19 @@ function openItemSheet() {
         <button class="act danger" data-a="del"><b>🗑</b>Supprimer</button>
       </div>
       ${def.photo ? `<div class="row" style="margin:2px 0 6px"><button class="btn" style="flex:1" data-a="photo">🖼️ ${item.photo ? 'Changer la photo' : 'Mettre ma photo'}</button>${item.photo ? '<button class="btn" data-a="nophoto">Retirer</button>' : ''}</div>` : ''}
-      <button class="more-toggle">${sheetState.collapsed ? 'Couleurs, matière, taille ▾' : 'Réduire ▴'}</button>
+      <button class="more-toggle">${sheetState.collapsed ? moreLabel() : 'Réduire ▴'}</button>
       <div class="more">
-        ${parts.length > 1 ? `<div class="row scroll" style="margin-top:6px">${parts.map(p => `<button class="chip ${p === sheetState.part ? 'on' : ''}" data-part="${p}">${esc(def.parts[p].label)}</button>`).join('')}</div>` : ''}
+        ${hasHandles ? `<div class="section"><h3>Poignées</h3><div class="row" role="group" aria-label="Poignées">
+          <button class="chip ${item.noHandles ? '' : 'on'}" data-handles="1" aria-pressed="${!item.noHandles}">Avec</button>
+          <button class="chip ${item.noHandles ? 'on' : ''}" data-handles="0" aria-pressed="${!!item.noHandles}">Sans</button>
+          ${others ? `<button class="chip" data-a="sameHandles">Pareil sur les ${same} « ${esc(def.label)} »</button>` : ''}
+        </div></div>` : ''}
+        ${parts.length > 1 ? `<div class="section"><h3>Couleurs du meuble</h3><div class="part-list">${parts.map(p => {
+          const spec = partSpec(item, p), isBase = p === base;
+          return `<button class="part ${p === sheetState.part ? 'on' : ''}" data-part="${p}" aria-pressed="${p === sheetState.part}">
+            <span class="dot" style="background:${spec.color}"></span>
+            <span class="pname">${isBase ? 'Couleur de base' : esc(partLabel(item, p))}<small>${isBase ? esc(partLabel(item, p)) : followsBase(item, p) ? 'Comme la couleur de base' : `Couleur différente · ${esc(colorName(spec.color))}`}</small></span></button>`;
+        }).join('')}</div></div>` : ''}
         <div id="mat-ed"></div>
         ${same > 1 && parts.length ? `<button class="btn block" data-a="applySame">Mettre ces couleurs sur les ${same} « ${esc(def.label)} »</button>` : ''}
         <div class="section"><h3>Dimensions (cm)</h3><div class="dims">
@@ -1124,12 +1197,38 @@ function openItemSheet() {
       </div>`;
     const ed = body.querySelector('#mat-ed');
     if (parts.length) {
-      const spec = item.parts[sheetState.part] ||= { ...partSpec(item, sheetState.part) };
-      ed.appendChild(materialEditor(spec, MATERIALS, () => setPartMaterial(item, sheetState.part), commit));
+      const part = sheetState.part, spec = item.parts[part] ||= { ...partSpec(item, part) };
+      const follows = followsBase(item, part), o = def.parts[part];
+      if (parts.length > 1) {
+        const name = esc(partLabel(item, part));
+        const intro = document.createElement('div'); intro.className = 'part-mode';
+        intro.innerHTML = part === base
+          ? '<p class="hint">Elle colore le meuble, sauf les parties qui ont une couleur différente.</p>'
+          : `<h3>${name}</h3><div class="row" role="group" aria-label="${name}">
+              <button class="chip ${follows ? 'on' : ''}" data-base="1" aria-pressed="${follows}">Comme la couleur de base</button>
+              <button class="chip ${follows ? '' : 'on'}" data-base="0" aria-pressed="${!follows}">Couleur différente</button></div>
+            <p class="hint">${follows ? 'Si tu changes la couleur de base, cette partie change aussi.' : 'Cette couleur remplace la couleur de base, seulement pour cette partie.'}</p>`;
+        ed.appendChild(intro);
+        intro.querySelectorAll('[data-base]').forEach(b => b.onclick = () => {
+          if (b.dataset.base === '1') spec.base = true; else delete spec.base;
+          applyPart(item, part); commit(); refreshSheet();
+        });
+      }
+      if (!follows) {
+        ed.appendChild(materialEditor(spec, MATERIALS, () => applyPart(item, part), () => { commit(); refreshPartList(item); }));
+        const back = document.createElement('button');
+        back.className = 'btn block'; back.id = 'part-origin'; back.textContent = "↺ Remettre la couleur d'origine";
+        back.onclick = () => { Object.assign(spec, { mat: o.mat, color: o.color, gloss: o.gloss ?? 0.3 }); applyPart(item, part); commit(); refreshSheet(); };
+        ed.appendChild(back);
+        refreshPartList(item);
+      }
     }
     body.querySelector('.more-toggle').onclick = () => $('#sheet .sheet-head').click();
     body.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
     body.querySelectorAll('[data-part]').forEach(b => b.onclick = () => { sheetState.part = b.dataset.part; refreshSheet(); });
+    body.querySelectorAll('[data-handles]').forEach(b => b.onclick = () => {
+      setHandles(item, b.dataset.handles === '1'); commit(); refreshSheet();
+    });
     body.querySelectorAll('[data-a]').forEach(b => b.onclick = () => itemAction(item, b.dataset.a));
     body.querySelectorAll('[data-dim]').forEach(inp => inp.onchange = () => {
       const v = Math.max(1, Math.min(1000, +inp.value || 1)) / 100;
@@ -1142,8 +1241,25 @@ function openItemSheet() {
     rIn.onchange = () => commit();
   });
 }
+// Met à jour les pastilles et les noms de couleur sans redessiner (ni faire défiler) le panneau.
+function refreshPartList(item) {
+  const def = CATALOG[item.type];
+  document.querySelectorAll('#sheet-body .part').forEach(b => {
+    const p = b.dataset.part, spec = partSpec(item, p);
+    b.querySelector('.dot').style.background = spec.color;
+    if (p !== basePart(def) && !followsBase(item, p)) b.querySelector('small').textContent = `Couleur différente · ${colorName(spec.color)}`;
+  });
+  const s = item.parts[sheetState.part], o = def.parts[sheetState.part], btn = $('#part-origin');
+  if (btn && s && o) btn.hidden = s.mat === o.mat && s.color === o.color && (s.gloss ?? 0.3) === (o.gloss ?? 0.3);
+}
+// noHandles est absent des anciennes sauvegardes : les meubles y gardent leurs poignées.
+function setHandles(item, on) {
+  if (on) delete item.noHandles; else item.noHandles = true;
+  rebuildItem(item);
+}
 function rotate(item, deg) {
   item.rot = (((item.rot || 0) + deg + 540) % 360) - 180;
+  if (snapOn && !CATALOG[item.type].mount) applySnap(item, true); // reste collé au mur après un quart de tour
   placeObj(itemObjs.get(item.id), item); commit();
   const r = $('#sheet-body [data-pos=rot]'); if (r) { r.value = item.rot; $('#rot-val').textContent = item.rot + '°'; }
 }
@@ -1167,7 +1283,11 @@ function itemAction(item, a) {
       for (const p of Object.keys(o.parts)) setPartMaterial(o, p);
     }
     commit(); toast('Couleurs appliquées');
+  } else if (a === 'sameHandles') {
+    for (const o of v.items) if (o.type === item.type && o !== item) setHandles(o, !item.noHandles);
+    commit(); refreshSheet(); toast(item.noHandles ? 'Poignées enlevées partout' : 'Poignées remises partout');
   } else if (a === 'reset') {
+    delete item.noHandles;
     const fresh = newItem(item.type);
     Object.assign(item, { w: fresh.w, d: fresh.d, h: fresh.h, parts: fresh.parts });
     rebuildItem(item); commit(); refreshSheet();
@@ -1179,9 +1299,9 @@ function itemAction(item, a) {
   } else if (a === 'copyWorkshop') {
     const def = CATALOG[item.type];
     const parts = {};
-    for (const [k, p] of Object.entries(def.parts)) parts[k] = { ...p, ...(item.parts[k] || {}) };
+    for (const [k, p] of Object.entries(def.parts)) { const { base, ...spec } = partSpec(item, k); parts[k] = spec; }
     const ct = { id: uid(), label: def.label + ' (perso)', y: def.y, mount: def.mount === 'wall' || def.mount === 'surface' ? def.mount : 'floor', parts,
-      shapes: [{ k: 'cat', t: item.type, p: 'main', w: item.w, d: item.d, h: item.h, x: 0, y: 0, z: 0, ry: 0 }] };
+      shapes: [{ k: 'cat', t: item.type, p: 'main', ...(item.noHandles ? { noHandles: true } : {}), w: item.w, d: item.d, h: item.h, x: 0, y: 0, z: 0, ry: 0 }] };
     startWorkshop(ct, { replaceItemId: item.id, isNew: true });
   }
 }
@@ -1221,12 +1341,12 @@ function openSurfaceSheet(s) {
 function openCatalog() {
   openSheet('catalog', 'Ajouter un meuble', body => {
     const cats = CATEGORIES.filter(([k]) => k !== 'perso' || true);
-    const types = Object.entries(CATALOG).filter(([, d]) => d.cat === sheetState.cat);
+    const sections = catalogSections(sheetState.cat);
     body.innerHTML = `
       <div class="row scroll">${cats.map(([k, l]) => `<button class="chip ${k === sheetState.cat ? 'on' : ''}" data-cat="${k}">${l}</button>`).join('')}</div>
       <div class="grid">
         ${sheetState.cat === 'perso' ? `<button class="card" data-new="1"><div class="ph" style="display:grid;place-items:center;font-size:36px">🛠️</div><span>Créer un meuble</span></button>` : ''}
-        ${types.map(([t, d]) => `<button class="card" data-type="${esc(t)}"><img alt="" data-thumb="${esc(t)}"><span>${esc(d.label)}</span></button>`).join('')}
+        ${sections.map(([title, types]) => (title ? `<h3 class="grid-title">${esc(title)}</h3>` : '') + types.map(([t, d]) => `<button class="card" data-type="${esc(t)}"><img alt="" data-thumb="${esc(t)}"><span>${esc(d.label)}<small>${Math.round(d.dims[0] * 100)} × ${Math.round(d.dims[1] * 100)} × ${Math.round(d.dims[2] * 100)} cm</small></span></button>`).join('')).join('')}
       </div>
       ${sheetState.cat === 'perso' ? '<p class="hint">Assemble des blocs, cylindres et boules pour créer un meuble qui n\'est pas dans le catalogue.</p>' : ''}`;
     body.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { sheetState.cat = b.dataset.cat; refreshSheet(); body.scrollTop = 0; });
@@ -1454,6 +1574,7 @@ function startWorkshop(ct, opts = {}) {
       if (old) { // la copie remplace le meuble d'origine, au même endroit
         const fresh = newItem('custom:' + newCt.id);
         Object.assign(old, { type: fresh.type, w: fresh.w, d: fresh.d, h: fresh.h, parts: fresh.parts });
+        delete old.noHandles; // repris dans les formes de l'atelier
         saveStore(); rebuildScene(); commit(); select(old.id);
         toast(`« ${newCt.label} » enregistré dans Mes créations`);
       } else {
@@ -1500,7 +1621,8 @@ function buildPrompt(style, light) {
   const lines = new Map();
   for (const it of items) {
     const def = CATALOG[it.type];
-    const parts = Object.keys(def.parts).map(p => describeSpec(def.parts[p].label, partSpec(it, p)));
+    const parts = itemParts(it).map(p => describeSpec(partLabel(it, p), partSpec(it, p)));
+    if (it.noHandles) parts.push('façades lisses sans poignées');
     const dims = `${Math.round(it.w * 100)}×${Math.round(it.d * 100)} cm, ${Math.round(it.h * 100)} cm de haut`;
     const key = `${def.label} (${dims})${parts.length ? ' : ' + parts.join(', ') : ''}`;
     lines.set(key, (lines.get(key) || 0) + 1);
