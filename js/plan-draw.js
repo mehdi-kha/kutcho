@@ -1,0 +1,278 @@
+// =============================================================================
+//  PLAN DESSINÉ : on pose des PIÈCES, les murs s'en déduisent.
+// -----------------------------------------------------------------------------
+//  Module sans interface ni 3D (testé par tests/plan-draw.test.mjs).
+//
+//  draw = la source modifiable, gardée dans plan.draw :
+//    rooms    : [{ id, kind, name, pts: [[x, z]…], e: ['a', 'b'…] }]
+//               coins en mètres (axe des murs), angles droits uniquement ;
+//               e[i] = identifiant stable du côté qui va de pts[i] à pts[i + 1].
+//    openings : [{ id, room, edge, p, type, width, height?, sill?, hinge?, side? }]
+//               p = position du centre le long du côté (coordonnée du plan, pas une distance).
+//    open     : ['r1.a|r2.c'…] murs enlevés entre deux pièces.
+//    trace    : { photo, w, h, x, z, s } photo du plan en fond (s = mètres par pixel).
+//
+//  buildPlan(draw) donne le même format que js/plan.js, avec en plus des identifiants
+//  stables (wall.faces, opening.id) : les peintures et les portes enregistrées restent
+//  au bon endroit quand on modifie le plan.
+// =============================================================================
+export const T = 0.12;           // épaisseur des murs
+export const RAIL_T = 0.05;
+const MIN_EDGE = 0.2;            // plus petit côté possible
+const r3 = v => Math.round(v * 1000) / 1000;
+export const uid = () => Math.random().toString(36).slice(2, 8);
+
+const TILE = { mat: 'carrelage', color: '#cfcdc8', gloss: 0.35 };
+const WOOD = { mat: 'parquet', color: '#cfae84', gloss: 0.25 };
+// [identifiant, icône, nom, largeur, profondeur (intérieures, en m), sol]
+export const KINDS = [
+  ['sejour', '🛋️', 'Séjour', 5, 4, WOOD],
+  ['cuisine', '🍳', 'Cuisine', 3, 3, TILE],
+  ['chambre', '🛏️', 'Chambre', 3.5, 3, WOOD],
+  ['sdb', '🛁', 'Salle de bain', 2.2, 2, TILE],
+  ['wc', '🚽', 'WC', 1, 1.5, TILE],
+  ['entree', '🚪', 'Entrée', 2, 1.5, TILE],
+  ['couloir', '↔️', 'Couloir', 3, 1, WOOD],
+  ['bureau', '💻', 'Bureau', 2.5, 3, WOOD],
+  ['placard', '🧺', 'Rangement', 1.5, 1, WOOD],
+  ['balcon', '🌿', 'Balcon', 3, 1.2, { mat: 'carrelage', color: '#cfcdc8', gloss: 0.1 }],
+];
+export const kindOf = k => KINDS.find(x => x[0] === k) || KINDS[0];
+export const isOutdoor = room => room.kind === 'balcon';
+
+export const OPENINGS = {
+  door: { label: 'Porte', type: 'door', width: 0.83, height: 2.04, hinge: 'start', side: 1 },
+  window: { label: 'Fenêtre', type: 'window', width: 1.2, height: 1.25, sill: 0.9 },
+  bay: { label: 'Porte-fenêtre', type: 'window', width: 1.4, height: 2.15, sill: 0 },
+  pass: { label: 'Passage', type: 'opening', width: 0.9, height: 2.1 },
+};
+export const openingLabel = o => o.type === 'door' ? 'Porte' : o.type === 'opening' ? 'Passage' : (o.sill ?? 0.9) > 0 ? 'Fenêtre' : 'Porte-fenêtre';
+
+export const emptyDraw = () => ({ v: 1, wallHeight: 2.5, rooms: [], openings: [], open: [] });
+
+// --- Géométrie d'une pièce ---
+export function bbox(pts) {
+  const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
+  return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+}
+function signedArea(pts) {
+  let a = 0;
+  pts.forEach(([x1, z1], i) => { const [x2, z2] = pts[(i + 1) % pts.length]; a += x1 * z2 - x2 * z1; });
+  return a / 2;
+}
+export const inside = (pts, x, z) => {
+  let r = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, zi] = pts[i], [xj, zj] = pts[j];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) r = !r;
+  }
+  return r;
+};
+// Surface entre les murs. Pour un contour à angles droits, rentrer de t enlève t × périmètre et rajoute 4 t².
+export function innerArea(room) {
+  const t = isOutdoor(room) ? 0 : T / 2;
+  let per = 0;
+  room.pts.forEach((p, i) => { const q = room.pts[(i + 1) % room.pts.length]; per += Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]); });
+  return Math.max(0, Math.abs(signedArea(room.pts)) - per * t + 4 * t * t);
+}
+export const innerSize = room => { const b = bbox(room.pts); return { w: r3(b.x1 - b.x0 - T), d: r3(b.z1 - b.z0 - T) }; };
+
+// Côtés d'une pièce : axis = direction du côté, c = coordonnée fixe, lo / hi = étendue,
+// inn = +1 si l'intérieur est du côté des coordonnées croissantes.
+export function edgesOf(room) {
+  const cw = signedArea(room.pts) > 0;
+  return room.pts.map((p, i) => {
+    const q = room.pts[(i + 1) % room.pts.length];
+    const axis = Math.abs(p[1] - q[1]) < 1e-6 ? 'x' : 'z', k = axis === 'x' ? 0 : 1;
+    const fwd = q[k] > p[k];
+    const inn = (axis === 'x' ? (fwd === cw) : (fwd !== cw)) ? 1 : -1;
+    return { room, i, id: room.e[i], key: `${room.id}.${room.e[i]}`, axis, c: r3(p[1 - k]), lo: r3(Math.min(p[k], q[k])), hi: r3(Math.max(p[k], q[k])), inn };
+  });
+}
+
+function valid(before, after) { // chaque côté garde son sens et une longueur minimale, sans croisement
+  const n = after.length;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    for (const k of [0, 1]) {
+      const d0 = before[j][k] - before[i][k], d1 = after[j][k] - after[i][k];
+      if (Math.abs(d0) > 1e-6 && (Math.sign(d0) !== Math.sign(d1) || Math.abs(d1) < MIN_EDGE - 1e-6)) return false;
+    }
+  }
+  for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
+    if (i === 0 && j === n - 1) continue;
+    const a = after[i], b = after[(i + 1) % n], c = after[j], d = after[(j + 1) % n];
+    const over = k => Math.min(Math.max(a[k], b[k]), Math.max(c[k], d[k])) - Math.max(Math.min(a[k], b[k]), Math.min(c[k], d[k])) > -1e-6;
+    if (over(0) && over(1)) return false;
+  }
+  return true;
+}
+// Déplace un ou plusieurs côtés parallèles à la coordonnée c. Renvoie false si la forme deviendrait impossible.
+export function moveEdges(room, idx, c) {
+  const pts = room.pts.map(p => [...p]), es = edgesOf(room);
+  for (const i of idx) {
+    const k = es[i].axis === 'x' ? 1 : 0;
+    pts[i][k] = r3(c); pts[(i + 1) % pts.length][k] = r3(c);
+  }
+  if (!valid(room.pts, pts)) return false;
+  room.pts = pts;
+  return true;
+}
+// Donne à la pièce une largeur (axe x) ou une profondeur (axe z) intérieure : le bord droit / bas bouge.
+export function setInnerSize(room, axis, size) {
+  const b = bbox(room.pts), lo = axis === 'x' ? b.x0 : b.z0, hi = axis === 'x' ? b.x1 : b.z1;
+  const idx = edgesOf(room).filter(e => e.axis !== axis && Math.abs(e.c - hi) < 1e-6).map(e => e.i);
+  return moveEdges(room, idx, lo + size + T);
+}
+export function moveRoom(draw, room, dx, dz) {
+  room.pts = room.pts.map(([x, z]) => [r3(x + dx), r3(z + dz)]);
+  const es = new Map(edgesOf(room).map(e => [e.id, e]));
+  for (const o of draw.openings) if (o.room === room.id) o.p = r3(o.p + (es.get(o.edge)?.axis === 'x' ? dx : dz));
+}
+export function convexCorners(room) {
+  const s = Math.sign(signedArea(room.pts)), n = room.pts.length, out = [];
+  room.pts.forEach((p, i) => {
+    const a = room.pts[(i + n - 1) % n], b = room.pts[(i + 1) % n];
+    if (Math.sign((p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0])) === s) out.push(i);
+  });
+  return out;
+}
+// Coupe un coin (pièce en L). Les deux côtés d'origine gardent leur identifiant.
+export function cutCorner(room, i) {
+  const n = room.pts.length, P = room.pts[i], A = room.pts[(i + n - 1) % n], B = room.pts[(i + 1) % n];
+  const f = q => { const L = Math.abs(q[0] - P[0]) + Math.abs(q[1] - P[1]); return Math.round(L * 0.4 / 0.05) * 0.05 / L; };
+  const at = (q, t) => [r3(P[0] + (q[0] - P[0]) * t), r3(P[1] + (q[1] - P[1]) * t)];
+  const P1 = at(A, f(A)), P2 = at(B, f(B)), C = [r3(P1[0] + P2[0] - P[0]), r3(P1[1] + P2[1] - P[1])];
+  const pts = [...room.pts], e = [...room.e];
+  pts.splice(i, 1, P1, C, P2); e.splice(i, 1, uid(), uid(), room.e[i]);
+  for (let k = 0; k < pts.length; k++) {
+    const a = pts[k], b = pts[(k + 1) % pts.length];
+    if (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) < MIN_EDGE) return false;
+  }
+  room.pts = pts; room.e = e;
+  return true;
+}
+export function makeRoom(kind, name, x, z, w, d) { // x, z = coin haut gauche (axe des murs)
+  return { id: 'r' + uid(), kind, name, pts: [[x, z], [x + w, z], [x + w, z + d], [x, z + d]].map(p => p.map(r3)), e: ['a', 'b', 'c', 'd'] };
+}
+export function toRectangle(room) {
+  const b = bbox(room.pts), old = edgesOf(room);
+  room.pts = [[b.x0, b.z0], [b.x1, b.z0], [b.x1, b.z1], [b.x0, b.z1]];
+  // on reprend l'identifiant du plus long côté déjà à cet endroit
+  const pick = (axis, c) => old.filter(e => e.axis === axis && Math.abs(e.c - c) < 1e-6).sort((p, q) => (q.hi - q.lo) - (p.hi - p.lo))[0].id;
+  room.e = [pick('x', b.z0), pick('z', b.x1), pick('x', b.z1), pick('z', b.x0)];
+}
+
+// Surface commune à deux pièces (elles se chevauchent)
+export function overlap(a, b) {
+  const cuts = k => [...new Set([...a.pts, ...b.pts].map(p => p[k]))].sort((p, q) => p - q);
+  const xs = cuts(0), zs = cuts(1);
+  let s = 0;
+  for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < zs.length; j++) {
+    const x = (xs[i] + xs[i + 1]) / 2, z = (zs[j] + zs[j + 1]) / 2;
+    if (inside(a.pts, x, z) && inside(b.pts, x, z)) s += (xs[i + 1] - xs[i]) * (zs[j + 1] - zs[j]);
+  }
+  return s;
+}
+export function overlapping(draw) {
+  const bad = new Set();
+  draw.rooms.forEach((a, i) => draw.rooms.slice(i + 1).forEach(b => { if (overlap(a, b) > 0.01) { bad.add(a.id); bad.add(b.id); } }));
+  return bad;
+}
+
+// --- Murs déduits des pièces ---
+// Chaque mur : { axis, c, lo, hi, plus, minus } ; plus / minus = côté de pièce situé de part et d'autre.
+export function wallSegments(draw) {
+  const lines = new Map();
+  for (const room of draw.rooms) for (const e of edgesOf(room)) {
+    const k = `${e.axis}${Math.round(e.c * 100)}`;
+    if (!lines.has(k)) lines.set(k, []);
+    lines.get(k).push(e);
+  }
+  const out = [];
+  for (const es of lines.values()) {
+    const cuts = [...new Set(es.flatMap(e => [e.lo, e.hi]))].sort((a, b) => a - b);
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const lo = cuts[i], hi = cuts[i + 1], mid = (lo + hi) / 2;
+      if (hi - lo < 0.01) continue;
+      const on = es.filter(e => e.lo < mid && e.hi > mid);
+      const plus = on.find(e => e.inn > 0), minus = on.find(e => e.inn < 0);
+      if (!plus && !minus) continue;
+      const pair = plus && minus ? [plus.key, minus.key].sort().join('|') : null;
+      const out2 = [plus, minus].filter(Boolean).every(e => isOutdoor(e.room));
+      out.push({ axis: es[0].axis, c: es[0].c, lo, hi, plus, minus, pair, railing: out2, open: !!pair && (out2 || draw.open.includes(pair)) });
+    }
+  }
+  return out;
+}
+const covers = (s, o) => [s.plus, s.minus].some(e => e && e.room.id === o.room && e.id === o.edge);
+// Mur qui porte une ouverture, et sa position ramenée dans ce mur (null s'il n'y a pas la place)
+export function placeOpening(segs, o, taken = []) {
+  const list = segs.filter(s => covers(s, o));
+  if (!list.length) return null;
+  const s = list.reduce((b, x) => { const d = v => Math.max(v.lo - o.p, o.p - v.hi, 0); return d(x) < d(b) ? x : b; });
+  if (s.open || s.railing) return null;
+  const m = T / 2 + 0.02, half = o.width / 2;
+  if (s.hi - s.lo < o.width + 2 * m) return null;
+  const p = r3(Math.min(s.hi - m - half, Math.max(s.lo + m + half, o.p)));
+  if (taken.some(t => t.seg === s && Math.abs(t.p - p) < (t.o.width + o.width) / 2 + 0.02)) return null;
+  return { seg: s, p, o };
+}
+export function placedOpenings(draw, segs = wallSegments(draw)) {
+  const out = [];
+  for (const o of draw.openings) { const pl = placeOpening(segs, o, out); if (pl) out.push(pl); }
+  return out;
+}
+// Position libre la plus proche de p sur un mur pour une ouverture de cette largeur (null si le mur est plein)
+export function freeSpot(draw, seg, p, width, ignore = null) {
+  const m = T / 2 + 0.02 + width / 2;
+  const busy = placedOpenings(draw).filter(t => t.o.id !== ignore && t.seg.axis === seg.axis && Math.abs(t.seg.c - seg.c) < 0.02 && t.seg.lo === seg.lo);
+  const ok = v => v >= seg.lo + m - 1e-6 && v <= seg.hi - m + 1e-6 && busy.every(t => Math.abs(t.p - v) >= (t.o.width + width) / 2 + 0.02 - 1e-6);
+  const tries = [p, seg.lo + m, seg.hi - m, ...busy.flatMap(t => [t.p - (t.o.width + width) / 2 - 0.02, t.p + (t.o.width + width) / 2 + 0.02])];
+  const free = tries.filter(ok).sort((a, b) => Math.abs(a - p) - Math.abs(b - p));
+  return free.length ? r3(free[0]) : null;
+}
+// Après la suppression d'une pièce : ses portes restent si le mur appartient aussi à la pièce voisine.
+export function removeRoom(draw, id) {
+  const pl = new Map(placedOpenings(draw).map(t => [t.o.id, t]));
+  draw.openings = draw.openings.filter(o => {
+    if (o.room !== id) return true;
+    const s = pl.get(o.id)?.seg, e = s && [s.plus, s.minus].find(x => x && x.room.id !== id);
+    if (!e) return false;
+    o.p = pl.get(o.id).p; o.room = e.room.id; o.edge = e.id;
+    return true;
+  });
+  draw.rooms = draw.rooms.filter(r => r.id !== id);
+  draw.open = draw.open.filter(k => !k.split('|').some(x => x.startsWith(id + '.')));
+}
+// Côtés disparus (pièce remise en rectangle) : leurs ouvertures disparaissent avec eux.
+export function fixOpenings(draw) {
+  draw.openings = draw.openings.filter(o => {
+    const room = draw.rooms.find(r => r.id === o.room);
+    return room && room.e.includes(o.edge);
+  });
+}
+
+// --- Plan au format de js/plan.js ---
+export function buildPlan(draw) {
+  const segs = wallSegments(draw), placed = placedOpenings(draw, segs);
+  const walls = segs.filter(s => !s.open).map(s => {
+    const x = s.axis === 'x';
+    const w = { from: x ? [s.lo, s.c] : [s.c, s.lo], to: x ? [s.hi, s.c] : [s.c, s.hi], openings: [] };
+    // face « a » : vers +z pour un mur horizontal, vers -x pour un mur vertical (voir apartment.js)
+    const face = (e, o) => e ? e.key : `${o.key}:ext`;
+    const plus = face(s.plus, s.minus), minus = face(s.minus, s.plus);
+    w.faces = x ? { a: plus, b: minus } : { a: minus, b: plus };
+    if (s.railing) Object.assign(w, { railing: true, height: 1, thickness: RAIL_T });
+    for (const t of placed) if (t.seg === s) {
+      const { id, type, width, height, sill, hinge, side } = t.o;
+      w.openings.push(JSON.parse(JSON.stringify({ id, type, at: r3(t.p - s.lo), width, height, sill, hinge, side })));
+    }
+    return w;
+  });
+  return {
+    wallHeight: draw.wallHeight || 2.5, wallThickness: T,
+    rooms: draw.rooms.map(r => ({ id: r.id, name: r.name, floor: { ...kindOf(r.kind)[5] }, polygon: r.pts.map(p => [...p]), area: r3(innerArea(r)) })),
+    walls, furniture: [], draw,
+  };
+}

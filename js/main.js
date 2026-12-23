@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { PLAN } from './plan.js';
 import { CATALOG, CATEGORIES, FIXED, buildFurniture, catalogSections, registerCustom, unregisterCustom } from './catalog.js';
 import { MATERIALS, FLOOR_MATERIALS, WALL_MATERIALS, PALETTE, makeMaterial, colorName, glossName, texturePreview } from './materials.js';
-import { buildApartment, DEFAULT_WALL, polygonArea, planBounds } from './apartment.js';
+import { buildApartment, DEFAULT_WALL, polygonArea, planBounds, openingKey } from './apartment.js';
 import { openWorkshop } from './workshop.js';
 
 const $ = s => document.querySelector(s);
@@ -454,7 +454,7 @@ function applySurfaces() {
   for (const w of apt.walls) {
     if (w.data.railing) continue;
     for (const [side, idx] of [['a', 4], ['b', 5]]) {
-      const spec = v.walls[`${w.index}:${side}`] || v.walls['*'] || DEFAULT_WALL;
+      const spec = v.walls[w.keys[side]] || v.walls['*'] || DEFAULT_WALL;
       const old = w.arr[idx];
       w.arr[idx] = makeMaterial(spec, 'wall');
       old.dispose();
@@ -600,7 +600,7 @@ function fitToWindow(item, def, s) {
   (pw?.openings || []).forEach((o, oi) => {
     if (o.type !== 'window') return;
     const d = Math.abs(o.at - s.t);
-    if (d < o.width / 2 + 0.6 && (!best || d < best.d)) best = { d, o, key: `${s.wall.index}:${oi}` };
+    if (d < o.width / 2 + 0.6 && (!best || d < best.d)) best = { d, o, key: openingKey(o, s.wall.index, oi) };
   });
   if (!best) { delete item.win; return; }
   const { o } = best, { a, u } = s.wall.data;
@@ -784,7 +784,7 @@ function firstHit(e) {
         const { a, n } = w.data;
         side = ((camera.position.x - a[0]) * n[0] + (camera.position.z - a[1]) * n[1]) >= 0 ? 'a' : 'b';
       }
-      return { type: 'wall', index: o.userData.index, side, point: h.point };
+      return { type: 'wall', key: w.keys[side], point: h.point };
     }
     while (o && !o.userData.itemId) o = o.parent;
     if (o) return { type: 'item', id: o.userData.itemId, point: h.point };
@@ -1020,7 +1020,7 @@ function handleTap(e) {
   if (hit?.type === 'item') { select(hit.id); return; }
   if (!hit || hit.type === 'floor') { const near = nearItem(e); if (near && near !== selectedId) { select(near); return; } }
   if (selectedId) { select(null); return; }
-  if (hit?.type === 'wall') openSurfaceSheet({ kind: 'wall', key: `${hit.index}:${hit.side}` });
+  if (hit?.type === 'wall') openSurfaceSheet({ kind: 'wall', key: hit.key });
   else if (hit?.type === 'floor') openSurfaceSheet({ kind: 'floor', key: hit.roomId });
   else if (sheetState.mode === 'surface') closeSheet();
 }
@@ -1399,13 +1399,14 @@ function processThumbs() {
 function focusRoom(room) {
   setView(view === 'plan' ? 'plan' : view, room);
 }
+const roomArea = r => r.area ?? polygonArea(r.polygon); // plan dessiné : surface entre les murs
 function openRooms() {
   openSheet('rooms', 'Pièces & murs', body => {
     body.innerHTML = `
       <div class="section" style="margin-top:4px"><h3>Aller dans une pièce</h3><div class="list">
-        ${PLAN.rooms.map(r => `<div class="li"><div class="grow"><div class="t">${esc(r.name)}</div><div class="s">${polygonArea(r.polygon).toFixed(1).replace('.', ',')} m²</div></div>
+        ${PLAN.rooms.map(r => `<div class="li"><div class="grow"><div class="t">${esc(r.name)}</div><div class="s">${roomArea(r).toFixed(1).replace('.', ',')} m²</div></div>
           <button class="ib" data-go="${r.id}" title="Voir">👁</button><button class="ib" data-floor="${r.id}" title="Sol">🎨</button></div>`).join('')}
-        <div class="li"><div class="grow"><div class="t">Tout l'appartement</div><div class="s">${PLAN.rooms.reduce((a, r) => a + polygonArea(r.polygon), 0).toFixed(1).replace('.', ',')} m² au total</div></div><button class="ib" data-go="*">👁</button></div>
+        <div class="li"><div class="grow"><div class="t">Tout l'appartement</div><div class="s">${PLAN.rooms.reduce((a, r) => a + roomArea(r), 0).toFixed(1).replace('.', ',')} m² au total</div></div><button class="ib" data-go="*">👁</button></div>
       </div></div>
       <div class="section"><h3>Hauteur des murs</h3><div class="row">
         ${[['auto', 'Auto'], ['high', 'Hauts'], ['low', 'Bas']].map(([k, l]) => `<button class="chip ${wallMode === k ? 'on' : ''}" data-wm="${k}">${l}</button>`).join('')}
@@ -1627,7 +1628,7 @@ function buildPrompt(style, light) {
     const key = `${def.label} (${dims})${parts.length ? ' : ' + parts.join(', ') : ''}`;
     lines.set(key, (lines.get(key) || 0) + 1);
   }
-  const floorSpec = room ? v.floors[room.id] : null;
+  const floorSpec = room ? v.floors[room.id] || room.floor : null;
   const wallSpec = v.walls['*'] || DEFAULT_WALL;
   const wallCounts = {};
   for (const [k, s] of Object.entries(v.walls)) if (k !== '*') { const d = `${WALL_MATERIALS[s.mat]?.label.toLowerCase()} ${colorName(s.color)}`; wallCounts[d] = (wallCounts[d] || 0) + 1; }
