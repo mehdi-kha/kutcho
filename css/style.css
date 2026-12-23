@@ -196,6 +196,7 @@ details > summary { cursor: pointer; font-weight: 600; font-size: 14px; padding:
 .li .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .li .s { font-size: 12px; color: var(--muted); }
 .li .ib { width: 40px; height: 40px; font-size: 18px; font-weight: 700; border-radius: 10px; background: #fff; display: grid; place-items: center; flex: none; }
+.app-version { margin-top: 8px; }
 
 /* modale */
 .modal { position: absolute; inset: 0; padding-left: calc(12px + var(--safe-l)) !important; padding-right: calc(12px + var(--safe-r)) !important; background: rgba(30, 25, 20, .45); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); place-items: center; z-index: 10; padding: 12px; padding-top: calc(12px + var(--safe-t)); padding-bottom: calc(12px + var(--safe-b)); }

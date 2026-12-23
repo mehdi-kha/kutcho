@@ -9,6 +9,7 @@ import { openWorkshop } from './workshop.js';
 import { openPlanEditor, isEditable } from './plan-editor.js';
 import { createSync } from './sync.js';
 import * as cloud from './cloud.js';
+import * as update from './update.js';
 
 const { PLAN } = projects; // le plan du projet ouvert
 const $ = s => document.querySelector(s);
@@ -85,11 +86,11 @@ function loadStore() {
   store.customTypes.forEach(registerCustom);
   if (!store.versions.find(v => v.id === store.currentId)) store.currentId = store.versions[0].id;
 }
-let saveTimer = null;
+let saveTimer = null, saveFailed = false; // saveFailed : le travail n'existe qu'à l'écran, ne pas recharger
 function writeStore() {
   saveTimer = null;
-  try { localStorage.setItem(KEY, JSON.stringify(store)); }
-  catch (e) { toast('⚠️ Sauvegarde impossible (mémoire pleine ?)'); }
+  try { localStorage.setItem(KEY, JSON.stringify(store)); saveFailed = false; }
+  catch (e) { saveFailed = true; toast('⚠️ Sauvegarde impossible (mémoire pleine ?)'); }
   sync.localChange(); projectSync.localChange();
 }
 function saveStore() {
@@ -1719,10 +1720,14 @@ const projectSync = projects.createProjectSync({
   ready: () => sync.start(),
   leave: id => goToProject(id),
 }, cloud);
-async function goToProject(id) {
+async function flushAll() {
   flushSave();
   await Promise.race([sync.flush(), new Promise(r => setTimeout(r, 4000))]); // finir l'envoi en cours, sans bloquer hors ligne
   flushSave();
+}
+update.configure({ blocked: () => isBusy() || saveFailed, flush: flushAll });
+async function goToProject(id) {
+  await flushAll();
   if (id) projects.openProject(id); else location.reload();
 }
 // Le contenu d'une version sans ses identifiants ni ses dates, pour reconnaître l'appart de départ
@@ -1769,7 +1774,7 @@ addEventListener('offline', () => { cloudStatus = 'offline'; showCloud(); });
 // --- Projets ---
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function openProjects() {
-  sheetState.menu = null;
+  sheetState.menu = null; updateState = update.available() ? 'Nouvelle version disponible' : '';
   openSheet('projects', 'Projets et réglages', body => {
     const info = p => {
       const others = (p.membres?.length || 1) - 1, a = projectSync.access(p);
@@ -1789,7 +1794,9 @@ function openProjects() {
       <p class="hint">Un projet = un appartement.</p></div>
       <div class="section"><h3>Réglages</h3>
         <label class="li switch"><span class="grow"><span class="t">🧲 Aimant</span><span class="s">Les meubles se collent aux murs et s'alignent</span></span><input type="checkbox" role="switch" data-snap ${snapOn ? 'checked' : ''}></label>
-        <button class="btn block" data-help>❓ Mode d'emploi</button></div>
+        <button class="btn block" data-help>❓ Mode d'emploi</button>
+        <div class="li app-version"><div class="grow"><div class="t">Version de l'app</div><div class="s">${esc(update.label())}</div><div class="s" data-update-state role="status">${updateState}</div></div>
+          <button class="btn small" data-update>Mettre à jour</button></div></div>
       <details class="section more-files"><summary>Sauvegarde dans un fichier</summary>
         <p class="hint">Tout est déjà enregistré en ligne. Un fichier sert à garder une copie ou à l'envoyer.</p>
         <div class="row" style="margin-top:8px"><button class="btn" style="flex:1" data-x="export">⬇️ Exporter</button><button class="btn" style="flex:1" data-x="import">⬆️ Importer</button></div>
@@ -1799,6 +1806,7 @@ function openProjects() {
     bindMenus(body); bindFiles(body);
     body.querySelector('[data-snap]').onchange = e => setSnap(e.target.checked);
     body.querySelector('[data-help]').onclick = openHelp;
+    body.querySelector('[data-update]').onclick = updateNow;
     bindAccount(body);
     body.querySelector('[data-newproj]').onclick = newProject;
     body.querySelectorAll('[data-p]').forEach(el => el.onclick = e => {
@@ -1814,6 +1822,17 @@ function openProjects() {
       else goToProject(p.id);
     });
   });
+}
+let updateState = '';
+function setUpdateState(s) { updateState = s; const el = $('[data-update-state]'); if (el) el.textContent = s; }
+async function updateNow() {
+  setUpdateState('Recherche…');
+  try {
+    if (!await update.check()) return setUpdateState('Kutcho est à jour');
+    if (saveFailed && !confirm('Tes derniers changements ne sont pas enregistrés sur ce téléphone (mémoire pleine). Mettre à jour quand même ?')) return setUpdateState('Nouvelle version disponible');
+    setUpdateState('Mise à jour…');
+    if (!await update.apply()) setUpdateState('La nouvelle version arrive, réessaie dans une minute');
+  } catch { setUpdateState('Vérification impossible, regarde ta connexion internet'); }
 }
 function newProject() {
   closeModal(); closeSheet();
@@ -2108,6 +2127,7 @@ rebuildScene();
 resetHistory();
 setView('3d', null, 0);
 startCloud();
+if (update.justUpdated()) toast('Kutcho a été mis à jour');
 if (!localStorage.getItem('sajun-home:seen2')) { localStorage.setItem('sajun-home:seen2', '1'); setTimeout(openTips, 600); }
 
 let lastFrame = 0, slowFrames = 0;
