@@ -1,4 +1,4 @@
-# Maison Safia & Junior 🏠
+# Kutcho 🏠
 
 Petite web app 3D (Three.js) pour imaginer l'aménagement de l'appartement, pensée pour le téléphone.
 Aucune installation, aucune IA dans l'app : tout tourne dans le navigateur. Se connecter est facultatif et sert à retrouver ses versions sur tous ses appareils.
