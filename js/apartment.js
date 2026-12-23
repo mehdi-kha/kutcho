@@ -26,6 +26,10 @@ export function planBounds(plan) {
   return b;
 }
 
+// Clés sous lesquelles peintures et portes sont enregistrées : identifiants stables pour un plan
+// dessiné (plan-draw.js), numéro de mur pour le plan d'origine (à ne jamais changer).
+export const openingKey = (o, wall, i) => o.id ?? `${wall}:${i}`;
+
 // Crée l'appartement. Retourne { group, walls[], floors[], update(version) }
 export function buildApartment(plan) {
   const group = new THREE.Group();
@@ -76,7 +80,7 @@ export function buildApartment(plan) {
       g.add(m);
     };
     const ext = T / 2 - 0.002;
-    const ops = (w.openings || []).map((o, oi) => ({ ...o, key: `${index}:${oi}`, s: o.at - o.width / 2, e: o.at + o.width / 2 })).sort((p, q) => p.s - q.s);
+    const ops = (w.openings || []).map((o, oi) => ({ ...o, key: openingKey(o, index, oi), s: o.at - o.width / 2, e: o.at + o.width / 2 })).sort((p, q) => p.s - q.s);
     let cur = -ext;
     for (const o of ops) {
       piece(cur, o.s, 0, H);
@@ -92,7 +96,7 @@ export function buildApartment(plan) {
       cur = o.e;
     }
     piece(cur, L + ext, 0, H);
-    walls.push({ group: g, arr: mats, index, data: g.userData });
+    walls.push({ group: g, arr: mats, index, data: g.userData, keys: { a: w.faces?.a ?? `${index}:a`, b: w.faces?.b ?? `${index}:b` } });
     group.add(g);
   });
 

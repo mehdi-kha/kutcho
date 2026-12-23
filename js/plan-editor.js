@@ -1,0 +1,591 @@
+// =============================================================================
+//  ÉDITEUR DE PLAN : poser ses pièces (sur une photo du plan ou non), puis
+//  toucher les murs pour ajouter portes et fenêtres. Aucun mur à tracer.
+//  La géométrie est dans plan-draw.js ; ici, seulement l'écran et les gestes.
+// =============================================================================
+import {
+  T, RAIL_T, KINDS, kindOf, OPENINGS, openingLabel, uid, emptyDraw, bbox, inside, innerArea, innerSize, edgesOf,
+  moveEdges, setInnerSize, moveRoom, convexCorners, cutCorner, makeRoom, toRectangle, overlap, overlapping,
+  wallSegments, placedOpenings, freeSpot, removeRoom, fixOpenings, isOutdoor, buildPlan,
+} from './plan-draw.js';
+
+const DRAFT = 'sajun-home:plan-brouillon';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const r3 = v => Math.round(v * 1000) / 1000;
+const m2 = v => v.toFixed(1).replace('.', ',') + ' m²';
+const mt = v => v.toFixed(2).replace('.', ',');
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const copy = o => JSON.parse(JSON.stringify(o));
+
+// Seuls les plans dessinés ici se modifient ici (le plan A202 d'origine a des murs en biais).
+export const isEditable = plan => !!plan?.draw;
+
+// openPlanEditor({ plan?, name?, onSave(plan, name), onCancel?(), toast(msg, ms) })
+export function openPlanEditor({ plan = null, name = 'Mon appartement', onSave, onCancel, toast: appToast = () => {} }) {
+  let draw = plan?.draw ? copy(plan.draw) : emptyDraw();
+  const base = plan?.draw ? core(draw) : 'nouveau';
+  let sel = null;   // { t: 'room', id } | { t: 'wall', edge, p } | { t: 'op', id }
+  let mode = null;  // 'scale' (régler la photo) | 'cut' (couper un coin)
+  let photoOn = true, guides = [], restored = false;
+
+  // Le brouillon survit à une fermeture de l'onglet ; il n'est repris que pour le même plan.
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT));
+    if (d && d.base === base && d.draw?.rooms) { draw = d.draw; name = d.name || name; restored = true; }
+  } catch {}
+
+  function core(d) { const { trace, ...rest } = d; return JSON.stringify(rest); }
+  let history = [], last = core(draw);
+  function saveDraft() {
+    const d = { base, name: nameIn.value, draw };
+    try { localStorage.setItem(DRAFT, JSON.stringify(d)); }
+    catch { try { localStorage.setItem(DRAFT, JSON.stringify({ ...d, draw: { ...draw, trace: undefined } })); } catch {} }
+  }
+  function commit(typed = false) {
+    const now = core(draw);
+    if (now !== last) { history.push(last); if (history.length > 80) history.shift(); last = now; }
+    saveDraft(); render(); if (typed) panelSoon(); else panel();
+  }
+  function undo() {
+    if (!history.length) return;
+    last = history.pop();
+    draw = { ...JSON.parse(last), ...(draw.trace ? { trace: draw.trace } : {}) };
+    if (!resolved()) sel = null;
+    mode = null; saveDraft(); render(); panel();
+  }
+
+  // --- DOM ---
+  const root = document.createElement('div');
+  root.className = 'pe';
+  root.innerHTML = `
+    <div class="ws-top">
+      <button class="round small" data-a="close" aria-label="Fermer">✕</button>
+      <input class="ws-name" maxlength="60" value="${esc(name)}" aria-label="Nom de l'appartement">
+      <button class="round small" data-a="undo" aria-label="Annuler" title="Annuler">↶</button>
+      <button class="btn primary" data-a="save">✓ Terminé</button>
+    </div>
+    <div class="pe-view"><img class="pe-photo" alt="" hidden><svg></svg><div class="ws-tip"></div>
+      <button class="round small pe-fit" data-a="fit" aria-label="Recentrer la vue" title="Recentrer">⤢</button></div>
+    <div class="pe-panel"></div><div class="toast"></div>`;
+  document.body.appendChild(root);
+  const $ = s => root.querySelector(s);
+  const viewEl = $('.pe-view'), svg = $('svg'), img = $('.pe-photo'), body = $('.pe-panel'), nameIn = $('.ws-name');
+  nameIn.onchange = saveDraft;
+  let toastTimer;
+  function toast(msg, ms = 2600) { // celui de l'appart est caché derrière l'éditeur
+    const t = $('.toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+  }
+
+  // --- Vue : centre (m) et échelle (pixels par mètre) ---
+  const v = { x: 2.5, z: 2, s: 60 };
+  let W = 1, H = 1;
+  const sx = x => (x - v.x) * v.s + W / 2, sy = z => (z - v.z) * v.s + H / 2;
+  const wx = px => (px - W / 2) / v.s + v.x, wz = py => (py - H / 2) / v.s + v.z;
+  function fit() {
+    const pts = draw.rooms.flatMap(r => r.pts);
+    const t = draw.trace;
+    if (t && (photoOn || !pts.length)) pts.push([t.x, t.z], [t.x + t.w * t.s, t.z + t.h * t.s]);
+    const b = pts.length ? bbox(pts) : { x0: 0, x1: 6, z0: 0, z1: 5 };
+    v.s = clamp(Math.min((W - 70) / (b.x1 - b.x0), (H - 110) / (b.z1 - b.z0)), 8, 160);
+    v.x = (b.x0 + b.x1) / 2; v.z = (b.z0 + b.z1) / 2 - 14 / v.s; // un peu plus bas, sous la bulle d'aide
+    render();
+  }
+  const ro = new ResizeObserver(() => {
+    const first = W === 1;
+    W = viewEl.clientWidth || 1; H = viewEl.clientHeight || 1;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    if (first) fit(); else render();
+  });
+  ro.observe(viewEl);
+
+  // --- Sélection ---
+  const roomById = id => draw.rooms.find(r => r.id === id);
+  const segAt = (edge, p, segs = wallSegments(draw)) => segs.find(s => (s.plus?.key === edge || s.minus?.key === edge) && s.lo <= p && s.hi >= p);
+  function resolved() {
+    if (!sel) return null;
+    if (sel.t === 'room') return roomById(sel.id);
+    if (sel.t === 'op') return draw.openings.find(o => o.id === sel.id);
+    return segAt(sel.edge, sel.p);
+  }
+  function select(s) { sel = s; if (mode === 'cut') mode = null; render(); panel(); body.scrollTop = 0; }
+  const selRoom = () => sel?.t === 'room' ? roomById(sel.id) : null;
+
+  // --- Dessin ---
+  function handlesOf(room) { // pastilles à l'extérieur de chaque côté
+    return edgesOf(room).map(e => {
+      const mid = (e.lo + e.hi) / 2, off = -e.inn * 17;
+      return e.axis === 'x' ? { e, x: sx(mid), y: sy(e.c) + off } : { e, x: sx(e.c) + off, y: sy(mid) };
+    });
+  }
+  function wallRect(s, th, cls, ends = 0) {
+    const a = s.lo - ends, b = s.hi + ends, h = Math.max(th * v.s, 2);
+    return s.axis === 'x'
+      ? `<rect class="${cls}" x="${sx(a)}" y="${sy(s.c) - h / 2}" width="${(b - a) * v.s}" height="${h}"/>`
+      : `<rect class="${cls}" x="${sx(s.c) - h / 2}" y="${sy(a)}" width="${h}" height="${(b - a) * v.s}"/>`;
+  }
+  function openingSvg({ seg, p, o }) {
+    const at = (l, n) => seg.axis === 'x' ? [sx(l), sy(seg.c + n)] : [sx(seg.c - n), sy(l)]; // n > 0 : face « a »
+    const cls = sel?.t === 'op' && sel.id === o.id ? ' on' : '';
+    const lo = p - o.width / 2, hi = p + o.width / 2;
+    let out = wallRect({ ...seg, lo, hi }, T, 'pe-op' + cls);
+    if (o.type === 'window') out += `<path class="pe-glass${cls}" d="M${at(lo, 0)}L${at(hi, 0)}"/>`;
+    if (o.type === 'door') {
+      const h = o.hinge === 'end' ? hi : lo, f = o.hinge === 'end' ? lo : hi, s = o.side ?? 1, r = o.width * v.s;
+      const c = at(h, 0), tip = at(h, s * o.width), far = at(f, 0);
+      const cross = (tip[0] - c[0]) * (far[1] - c[1]) - (tip[1] - c[1]) * (far[0] - c[0]);
+      out += `<path class="pe-door${cls}" d="M${c}L${tip}A${r},${r} 0 0 ${cross > 0 ? 1 : 0} ${far}"/>`;
+    }
+    return out;
+  }
+  function render() {
+    const t = draw.trace, showPhoto = t && (photoOn || mode === 'scale');
+    img.hidden = !showPhoto;
+    if (showPhoto) {
+      if (img.src !== t.photo) img.src = t.photo;
+      Object.assign(img.style, { width: t.w * t.s * v.s + 'px', transform: `translate(${sx(t.x)}px, ${sy(t.z)}px)`, opacity: mode === 'scale' ? 1 : 0.75 });
+    }
+    const out = [];
+    // quadrillage d'un mètre
+    if (v.s > 14 && !showPhoto) {
+      let d = '';
+      for (let x = Math.ceil(wx(0)); x <= wx(W); x++) d += `M${sx(x)},0V${H}`;
+      for (let z = Math.ceil(wz(0)); z <= wz(H); z++) d += `M0,${sy(z)}H${W}`;
+      out.push(`<path class="pe-grid" d="${d}"/>`);
+    }
+    const bad = overlapping(draw), segs = wallSegments(draw), dim = mode === 'scale';
+    out.push(`<g ${dim ? 'opacity=".35"' : ''}>`);
+    for (const r of draw.rooms) {
+      const on = sel?.t === 'room' && sel.id === r.id;
+      out.push(`<polygon class="pe-room ${on ? 'on' : ''} ${bad.has(r.id) ? 'bad' : ''} ${showPhoto ? 'clear' : ''}" ${on || bad.has(r.id) ? '' : `style="fill:${kindOf(r.kind)[5].color}"`} points="${r.pts.map(p => sx(p[0]) + ',' + sy(p[1])).join(' ')}"/>`);
+    }
+    const wsel = sel?.t === 'wall' ? segAt(sel.edge, sel.p, segs) : null;
+    for (const s of segs) {
+      if (s.open) out.push(wallRect(s, 0.04, 'pe-open'));
+      else out.push(wallRect(s, s.railing ? RAIL_T : T, s.railing ? 'pe-rail' : 'pe-wall', s.railing ? 0 : T / 2));
+    }
+    if (wsel) out.push(wallRect(wsel, T, 'pe-wall on', 0));
+    for (const pl of placedOpenings(draw, segs)) out.push(openingSvg(pl));
+    for (const r of draw.rooms) {
+      const { x, z } = labelSpot(r), { w, d } = innerSize(r), wpx = w * v.s, hpx = d * v.s;
+      const small = wpx < 74 || hpx < 34, icon = kindOf(r.kind)[1];
+      out.push(small
+        ? `<text class="pe-t" x="${sx(x)}" y="${sy(z) + 5}">${icon}</text>`
+        : `<text class="pe-t" x="${sx(x)}" y="${sy(z) - 2}">${esc(r.name.length * 7.5 > wpx ? r.name.slice(0, Math.max(3, Math.floor(wpx / 7.5) - 1)) + '…' : r.name)}</text><text class="pe-t s" x="${sx(x)}" y="${sy(z) + 14}">${mt(w)} × ${mt(d)}</text>`);
+    }
+    out.push('</g>');
+    for (const g of guides) out.push(`<path class="pe-guide" d="${g.axis === 'x' ? `M${sx(g.c)},0V${H}` : `M0,${sy(g.c)}H${W}`}"/>`);
+    const room = selRoom();
+    if (room && !mode) for (const h of handlesOf(room)) out.push(`<circle class="pe-h" cx="${h.x}" cy="${h.y}" r="9"/>`);
+    if (room && mode === 'cut') for (const i of convexCorners(room)) out.push(`<circle class="pe-h cut" cx="${sx(room.pts[i][0])}" cy="${sy(room.pts[i][1])}" r="13"/><text class="pe-x" x="${sx(room.pts[i][0])}" y="${sy(room.pts[i][1]) + 5}">✂</text>`);
+    if (mode === 'scale') {
+      const [a, b] = scalePts();
+      out.push(`<path class="pe-measure" d="M${a.x},${a.y}L${b.x},${b.y}"/>`);
+      for (const p of [a, b]) out.push(`<path class="pe-cross" d="M${p.x - 13},${p.y}h26M${p.x},${p.y - 13}v26"/><path class="pe-stem" d="M${p.x},${p.y + 13}V${p.y + 34}"/><circle class="pe-h" cx="${p.x}" cy="${p.y + KNOB}" r="13"/>`);
+    }
+    svg.innerHTML = out.join('');
+    $('[data-a=undo]').disabled = !history.length;
+    $('.ws-tip').textContent = tipText(bad);
+  }
+  function labelSpot(r) { // au centre, ou dans la plus grande partie d'une pièce en L
+    const b = bbox(r.pts), cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+    if (r.pts.length === 4) return { x: cx, z: cz };
+    const cuts = k => [...new Set(r.pts.map(p => p[k]))].sort((p, q) => p - q);
+    const xs = cuts(0), zs = cuts(1);
+    let best = { a: 0, x: cx, z: cz };
+    for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < zs.length; j++) {
+      const x = (xs[i] + xs[i + 1]) / 2, z = (zs[j] + zs[j + 1]) / 2, a = (xs[i + 1] - xs[i]) * (zs[j + 1] - zs[j]);
+      if (a > best.a && inside(r.pts, x, z)) best = { a, x, z };
+    }
+    return best;
+  }
+  function tipText(bad) {
+    if (mode === 'scale') return draw.rooms.length ? 'Glisse la photo pour la placer, et les ronds pour mesurer' : 'Glisse les deux ronds aux bouts d\'une longueur connue';
+    if (mode === 'cut') return 'Touche le coin à enlever';
+    if (bad.size) return '⚠️ Les pièces en rouge se chevauchent';
+    if (sel?.t === 'room') return 'Glisse la pièce, ou un rond pour bouger ce côté';
+    if (sel?.t === 'op') return `Glisse la ${openingLabel(resolved() || {}).toLowerCase()} le long du mur`.replace('la passage', 'le passage');
+    if (sel?.t === 'wall') return 'Choisis ce que tu veux mettre sur ce mur';
+    return draw.rooms.length ? 'Touche une pièce ou un mur pour le modifier' : 'Ajoute ta première pièce ci-dessous';
+  }
+
+  // --- Panneau du bas ---
+  const btns = list => `<div class="actions">${list.filter(Boolean).map(([a, i, l, c = '']) => `<button class="act ${c}" data-a="${a}"><b>${i}</b>${l}</button>`).join('')}</div>`;
+  const num = (label, key, val, unit = 'cm') => `<label class="field">${label} (${unit})<input type="text" inputmode="decimal" data-n="${key}" value="${val}"></label>`;
+  let panelTimer = null;
+  function panel() {
+    clearTimeout(panelTimer); panelTimer = null;
+    body.innerHTML = panelHtml();
+    body.querySelectorAll('[data-n]').forEach(i => { i.onchange = () => setValue(i.dataset.n, i.value); });
+  }
+  // Après une saisie : on attend un peu (le bouton touché juste après doit encore exister),
+  // et si un autre champ est déjà ouvert on met à jour les valeurs sans fermer le clavier.
+  function panelSoon() {
+    clearTimeout(panelTimer);
+    panelTimer = setTimeout(() => {
+      const active = document.activeElement;
+      if (!body.contains(active) || !active.dataset.n) return panel();
+      const t = document.createElement('template'); t.innerHTML = panelHtml();
+      body.querySelectorAll('[data-n]').forEach(i => { const n = t.content.querySelector(`[data-n=${i.dataset.n}]`); if (n && i !== active) i.value = n.value; });
+      const a = body.querySelector('.hint'), b = t.content.querySelector('.hint'); if (a && b) a.innerHTML = b.innerHTML;
+    }, 250);
+  }
+  function panelHtml() {
+    const o = resolved();
+    if (mode === 'scale') return `
+      <h3>Taille réelle du plan</h3>
+      <p class="hint">Choisis une longueur écrite sur ton plan (le mur d'une chambre par exemple). Place un rond à chaque bout, puis écris cette longueur.</p>
+      <div class="dims two">${num('Longueur entre les deux croix', 'scale', draw.trace.len ? mt(draw.trace.len) : '', 'm')}</div>
+      <button class="btn block primary" data-a="scaleOk">Valider</button>
+      <div class="row pe-row"><button class="btn" data-a="turn">⟳ Tourner la photo</button><button class="btn" data-a="noPhoto">Retirer la photo</button></div>`;
+    if (sel?.t === 'room' && o) {
+      const { w, d } = innerSize(o);
+      return `
+        <div class="dims two">
+          <label class="field">Nom<input maxlength="30" data-n="name" value="${esc(o.name)}"></label>
+          <label class="field">Type de pièce<select data-n="kind">${KINDS.map(([k, i, l]) => `<option value="${k}" ${k === o.kind ? 'selected' : ''}>${i} ${l}</option>`).join('')}</select></label>
+          ${num('Largeur ↔', 'w', Math.round(w * 100))}${num('Longueur ↕', 'd', Math.round(d * 100))}
+        </div>
+        <p class="hint">Mesures d'un mur à l'autre. Surface : ${m2(innerArea(o))}</p>
+        ${btns([['cut', '✂', mode === 'cut' ? 'Annuler' : 'Couper un coin'], o.pts.length > 4 && ['rect', '▭', 'En rectangle'], ['delRoom', '🗑', 'Supprimer', 'danger']])}
+        <button class="btn block" data-a="none">＋ Ajouter une autre pièce</button>`;
+    }
+    if (sel?.t === 'wall' && o) {
+      const names = [o.plus, o.minus].filter(Boolean).map(e => esc(e.room.name));
+      return `<h3>${o.railing ? 'Garde-corps' : 'Mur'} · ${mt(Math.max(0, o.hi - o.lo - T))} m <small>${names.join(' / ')}</small></h3>
+        ${o.railing ? '<p class="hint">Le bord d\'un balcon a un garde-corps automatique.</p>'
+          : o.open ? '<p class="hint">Les deux pièces sont ouvertes l\'une sur l\'autre.</p><button class="btn block primary" data-a="closeWall">Remettre le mur</button>'
+          : btns([['add:door', '🚪', 'Porte'], ['add:window', '🪟', 'Fenêtre'], ['add:bay', '🌅', 'Porte-fenêtre'], ['add:pass', '⛩️', 'Passage']])
+            + (o.pair ? '<button class="btn block" data-a="openWall">Enlever ce mur (pièces ouvertes)</button>' : '')}
+        <button class="btn block" data-a="none">＋ Ajouter une autre pièce</button>`;
+    }
+    if (sel?.t === 'op' && o) {
+      return `<h3>${openingLabel(o)}</h3>
+        <div class="dims">${num('Largeur', 'ow', Math.round(o.width * 100))}${num('Hauteur', 'oh', Math.round(o.height * 100))}${o.type === 'window' ? num('Bas à', 'os', Math.round((o.sill || 0) * 100)) : ''}</div>
+        ${btns([o.type === 'door' && ['hinge', '⇄', 'Changer les gonds'], o.type === 'door' && ['side', '⇅', 'Changer le sens'], ['delOp', '🗑', 'Supprimer', 'danger']])}
+        <button class="btn block" data-a="none">OK</button>`;
+    }
+    const total = draw.rooms.filter(r => !isOutdoor(r)).reduce((a, r) => a + innerArea(r), 0);
+    return `
+        ${restored ? '<div class="pe-draft">Ton dessin en cours a été repris. <button data-a="restart">Recommencer</button></div>' : ''}
+        ${draw.trace || draw.rooms.length ? '' : `<button class="btn block primary" data-a="photo">📷 Partir d'une photo du plan</button>
+          <p class="hint">Bien à plat, vue de dessus. Pour un PDF, fais une capture d'écran. Pas de plan ? Ajoute tes pièces et tape leurs mesures.</p>`}
+        <h3>Ajouter une pièce</h3>
+        <div class="row pe-kinds">${KINDS.map(([k, i, l]) => `<button class="chip" data-kind="${k}">${i} ${l}</button>`).join('')}</div>
+        ${draw.rooms.length ? `<p class="hint">Surface intérieure : <b>${m2(total)}</b>. Touche un mur pour ajouter une porte ou une fenêtre.</p>` : ''}
+        ${draw.trace ? `<h3>Photo du plan</h3><div class="row"><button class="chip ${photoOn ? 'on' : ''}" data-a="togglePhoto" aria-pressed="${photoOn}">${photoOn ? 'Visible' : 'Cachée'}</button><button class="chip" data-a="scale">Régler la taille</button><button class="chip" data-a="photo">Changer</button></div>`
+          : draw.rooms.length ? '<button class="btn block" data-a="photo">📷 Mettre une photo du plan en fond</button>' : ''}
+        ${draw.rooms.length ? `<div class="dims two pe-row">${num('Hauteur sous plafond', 'ceil', Math.round(draw.wallHeight * 100))}</div>` : ''}`;
+  }
+  function setValue(k, raw) {
+    const o = resolved();
+    if (k === 'name') { o.name = raw.trim().slice(0, 30) || o.name; return commit(true); }
+    if (k === 'kind') { if (kindOf(o.kind)[2] === o.name) o.name = freeName(kindOf(raw)[2]); o.kind = raw; return commit(true); }
+    const n = parseFloat(raw.replace(',', '.'));
+    if (k === 'scale') return; // lu à la validation
+    if (!(n > 0) && k !== 'os') { toast('Écris un nombre'); return panelSoon(); }
+    const m = n / 100;
+    if (k === 'w' || k === 'd') { if (m > 30 || !setInnerSize(o, k === 'w' ? 'x' : 'z', m)) toast('Cette mesure n\'est pas possible pour cette pièce'); }
+    else if (k === 'ceil') draw.wallHeight = clamp(m, 1.8, 6);
+    else if (k === 'ow') {
+      const pl = placedOpenings(draw).find(t => t.o.id === o.id), w = clamp(m, 0.3, 8);
+      const p = pl ? freeSpot(draw, pl.seg, pl.p, w, o.id) : o.p;
+      if (p === null) toast('Pas assez de place sur ce mur'); else { o.width = w; o.p = p; }
+    } else if (k === 'oh') o.height = clamp(m, 0.3, draw.wallHeight - (o.sill || 0));
+    else if (k === 'os') { o.sill = clamp(m || 0, 0, draw.wallHeight - 0.3); o.height = Math.min(o.height, r3(draw.wallHeight - o.sill)); }
+    commit(true);
+  }
+  function freeName(label) {
+    const names = new Set(draw.rooms.map(r => r.name));
+    if (!names.has(label)) return label;
+    for (let i = 2; ; i++) if (!names.has(`${label} ${i}`)) return `${label} ${i}`;
+  }
+
+  // --- Actions ---
+  function addRoom(kind) {
+    const [, , label, w, d] = kindOf(kind), room = makeRoom(kind, freeName(label), 0, 0, w + T, d + T);
+    const W0 = w + T, D0 = d + T;
+    if (draw.trace && photoOn) moveRoom(draw, room, r3(v.x - W0 / 2), r3(v.z - D0 / 2)); // sur la photo : au milieu de l'écran
+    else if (draw.rooms.length) { // sinon : collée à une pièce existante, à la première place libre
+      const spots = [...draw.rooms].reverse().flatMap(r => {
+        const b = bbox(r.pts);
+        return [[b.x1, b.z0], [b.x0, b.z1], [b.x0 - W0, b.z0], [b.x0, b.z0 - D0], [b.x1, b.z1 - D0], [b.x1 - W0, b.z1]];
+      });
+      const all = bbox(draw.rooms.flatMap(r => r.pts));
+      const grow = ([x, z]) => (Math.max(all.x1, x + W0) - Math.min(all.x0, x)) * (Math.max(all.z1, z + D0) - Math.min(all.z0, z));
+      const free = spots.filter(([x, z]) => { const t = { pts: makeRoom(kind, '', x, z, W0, D0).pts }; return draw.rooms.every(r => overlap(r, t) < 0.001); });
+      const [x, z] = free.sort((a, b) => grow(a) - grow(b))[0] || [all.x1, all.z0]; // plan le plus compact
+      moveRoom(draw, room, x, z);
+    }
+    draw.rooms.push(room); sel = { t: 'room', id: room.id }; restored = false;
+    const b = bbox(room.pts);
+    if (sx(b.x0) < 20 || sx(b.x1) > W - 20 || sy(b.z0) < 40 || sy(b.z1) > H - 20) fit();
+    commit(); body.scrollTop = 0;
+  }
+  function addOpening(kind) {
+    const s = resolved(), { label, ...def } = OPENINGS[kind];
+    let o = { id: 'o' + uid(), ...def };
+    let p = freeSpot(draw, s, sel.p, o.width);
+    if (p === null) { // mur court : on réduit un peu avant de renoncer
+      o.width = r3(Math.floor(Math.min(o.width, s.hi - s.lo - T - 0.05) * 20) / 20);
+      p = o.width >= 0.5 ? freeSpot(draw, s, sel.p, o.width) : null;
+    }
+    if (p === null) return toast('Pas assez de place sur ce mur');
+    const e = s.plus && !isOutdoor(s.plus.room) ? s.plus : s.minus && !isOutdoor(s.minus.room) ? s.minus : s.plus || s.minus;
+    Object.assign(o, { room: e.room.id, edge: e.id, p });
+    if (o.type === 'door') { // s'ouvre dans la pièce plutôt que dans le couloir ou dehors
+      const good = x => x && !isOutdoor(x.room) && !['entree', 'couloir'].includes(x.room.kind);
+      const into = good(s.plus) ? 1 : good(s.minus) ? -1 : s.plus ? 1 : -1;
+      o.side = s.axis === 'x' ? into : -into;
+    }
+    draw.openings.push(o); sel = { t: 'op', id: o.id }; commit();
+  }
+  function pickPhoto() {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+    inp.onchange = () => {
+      const f = inp.files[0]; if (!f) return;
+      const im = new Image(), url = URL.createObjectURL(f);
+      im.onload = () => { URL.revokeObjectURL(url); usePhoto(im, 0); };
+      im.onerror = () => { URL.revokeObjectURL(url); toast('Impossible de lire cette image'); };
+      im.src = url;
+    };
+    inp.click();
+  }
+  // Capture d'écran d'un PDF sur téléphone : on enlève les grandes bandes sombres autour de la feuille.
+  function paperArea(im) {
+    const W0 = im.naturalWidth, H0 = im.naturalHeight, k = Math.min(1, 300 / Math.max(W0, H0));
+    const c = document.createElement('canvas'), w = c.width = Math.max(1, Math.round(W0 * k)), h = c.height = Math.max(1, Math.round(H0 * k));
+    const g = c.getContext('2d'); g.drawImage(im, 0, 0, w, h);
+    const px = g.getImageData(0, 0, w, h).data, light = (x, y) => px[(y * w + x) * 4 + 1] > 190;
+    const run = (n, m, at) => { // plus longue suite de lignes majoritairement claires, petits trous admis
+      let best = [0, 0], from = -1, end = -1;
+      for (let i = 0; i < n; i++) {
+        let on = 0; for (let j = 0; j < m; j++) if (at(i, j)) on++;
+        if (on < m / 2) continue;
+        if (from < 0 || i - end > n * 0.03) from = i;
+        end = i + 1;
+        if (end - from > best[1] - best[0]) best = [from, end];
+      }
+      return best;
+    };
+    const [y0, y1] = run(h, w, (y, x) => light(x, y));
+    if (y1 - y0 < h * 0.15) return { x: 0, y: 0, w: W0, h: H0 };
+    const [x0, x1] = run(w, y1 - y0, (x, y) => light(x, y0 + y));
+    if (x1 - x0 < w * 0.15) return { x: 0, y: 0, w: W0, h: H0 };
+    return { x: x0 / k, y: y0 / k, w: Math.min(W0, (x1 - x0) / k), h: Math.min(H0, (y1 - y0) / k) };
+  }
+  function usePhoto(im, quarter) {
+    const crop = quarter ? { x: 0, y: 0, w: im.naturalWidth, h: im.naturalHeight } : paperArea(im);
+    const k = Math.min(1, 1400 / Math.max(crop.w, crop.h));
+    const w = Math.round(crop.w * k), h = Math.round(crop.h * k);
+    const c = document.createElement('canvas'); c.width = quarter ? h : w; c.height = quarter ? w : h;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    if (quarter) { g.translate(h, 0); g.rotate(Math.PI / 2); }
+    g.drawImage(im, crop.x, crop.y, crop.w, crop.h, 0, 0, w, h);
+    const old = quarter ? draw.trace : null;
+    const b = draw.rooms.length ? bbox(draw.rooms.flatMap(r => r.pts)) : { x0: 0, x1: 10, z0: 0, z1: 8 };
+    const s = old ? old.s : Math.max((b.x1 - b.x0) / c.width, (b.z1 - b.z0) / c.height) * 1.15;
+    const cx = old ? old.x + old.w * old.s / 2 : (b.x0 + b.x1) / 2, cz = old ? old.z + old.h * old.s / 2 : (b.z0 + b.z1) / 2;
+    draw.trace = {
+      photo: c.toDataURL('image/jpeg', 0.72), w: c.width, h: c.height, s, x: cx - c.width * s / 2, z: cz - c.height * s / 2,
+      a: [c.width * 0.25, c.height * 0.45], b: [c.width * 0.75, c.height * 0.45],
+    };
+    photoOn = true; restored = false; sel = null; mode = 'scale';
+    saveDraft(); fit(); panel(); body.scrollTop = 0;
+  }
+  const KNOB = 46; // le rond est sous la croix, pour que le doigt ne cache pas le point visé
+  const scalePts = () => [draw.trace.a, draw.trace.b].map(([px, py]) => ({ x: sx(draw.trace.x + px * draw.trace.s), y: sy(draw.trace.z + py * draw.trace.s) }));
+  function scaleOk() {
+    const len = parseFloat((body.querySelector('[data-n=scale]').value || '').replace(',', '.')), t = draw.trace;
+    const px = Math.hypot(t.a[0] - t.b[0], t.a[1] - t.b[1]);
+    if (!(len > 0.2 && len < 100)) return toast('Écris la longueur en mètres, par exemple 3,50');
+    if (px < 20) return toast('Écarte un peu plus les deux ronds');
+    const cx = (t.a[0] + t.b[0]) / 2, cz = (t.a[1] + t.b[1]) / 2, s = len / px;
+    t.x += cx * (t.s - s); t.z += cz * (t.s - s); t.s = s; t.len = len; // le milieu de la mesure ne bouge pas
+    mode = null; saveDraft(); fit(); panel();
+    if (!draw.rooms.length) toast('Pose maintenant tes pièces sur le plan', 3000);
+  }
+  const actions = {
+    close() { saveDraft(); destroy(); if (draw.rooms.length && history.length) appToast('Ton dessin est gardé en brouillon', 3000); onCancel?.(); },
+    undo, fit,
+    async save() {
+      if (document.activeElement?.matches?.('.pe input')) document.activeElement.blur();
+      if (!draw.rooms.length) return toast('Ajoute au moins une pièce');
+      if (overlapping(draw).size && !confirm('Des pièces se chevauchent (en rouge). Terminer quand même ?')) return;
+      const label = nameIn.value.trim().slice(0, 60) || 'Mon appartement';
+      try { await onSave(buildPlan(copy(draw)), label); }
+      catch (e) { console.warn('plan', e); saveDraft(); return toast('Enregistrement impossible, ton dessin est gardé en brouillon', 4000); }
+      localStorage.removeItem(DRAFT); destroy();
+    },
+    none() { select(null); },
+    restart() {
+      if (!confirm('Effacer ce dessin en cours et recommencer ?')) return;
+      draw = plan?.draw ? copy(plan.draw) : emptyDraw(); history = []; last = core(draw); restored = false; sel = null; mode = null;
+      localStorage.removeItem(DRAFT); fit(); panel();
+    },
+    cut() { mode = mode === 'cut' ? null : 'cut'; render(); panel(); },
+    rect() { toRectangle(selRoom()); fixOpenings(draw); commit(); },
+    delRoom() { removeRoom(draw, sel.id); sel = null; commit(); toast('Pièce supprimée (↶ pour annuler)'); },
+    openWall() {
+      const s = resolved(), on = placedOpenings(draw).filter(t => t.seg.pair === s.pair).map(t => t.o.id);
+      draw.openings = draw.openings.filter(o => !on.includes(o.id)); draw.open.push(s.pair); commit();
+    },
+    closeWall() { const s = resolved(); draw.open = draw.open.filter(k => k !== s.pair); commit(); },
+    hinge() { const o = resolved(); o.hinge = o.hinge === 'end' ? 'start' : 'end'; commit(); },
+    side() { const o = resolved(); o.side = -(o.side ?? 1); commit(); },
+    delOp() { draw.openings = draw.openings.filter(o => o.id !== sel.id); sel = null; commit(); },
+    photo: pickPhoto,
+    togglePhoto() { photoOn = !photoOn; render(); panel(); },
+    scale() { sel = null; mode = 'scale'; photoOn = true; fit(); panel(); },
+    scaleOk,
+    turn() { const im = new Image(); im.onload = () => usePhoto(im, 1); im.src = draw.trace.photo; },
+    noPhoto() { delete draw.trace; mode = null; saveDraft(); fit(); panel(); },
+  };
+  root.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.kind) return addRoom(b.dataset.kind);
+    const a = b.dataset.a; if (!a) return;
+    if (a.startsWith('add:')) addOpening(a.slice(4)); else actions[a]?.();
+  });
+
+  // --- Gestes ---
+  const fingers = new Map();
+  let drag = null, tap = null;
+  const pos = e => { const r = viewEl.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  function hit(p) {
+    const x = wx(p.x), z = wz(p.y), segs = wallSegments(draw);
+    let best = null;
+    for (const { seg, p: at, o } of placedOpenings(draw, segs)) {
+      const along = seg.axis === 'x' ? x : z, across = seg.axis === 'x' ? z : x;
+      const d = Math.max(Math.abs(across - seg.c), Math.abs(along - at) - o.width / 2) * v.s;
+      if (d < 15 && (!best || d < best.d)) best = { d, s: { t: 'op', id: o.id } };
+    }
+    if (best) return best.s;
+    const room = [...draw.rooms].reverse().find(r => inside(r.pts, x, z));
+    // dans une toute petite pièce, le milieu doit rester pour la pièce
+    const size = room && innerSize(room), reach = room ? Math.min(14, Math.min(size.w, size.d) * v.s * 0.28) : 16;
+    for (const s of segs) {
+      const along = s.axis === 'x' ? x : z, across = s.axis === 'x' ? z : x;
+      const d = Math.max(Math.abs(across - s.c), s.lo - along, along - s.hi) * v.s;
+      if (d < reach && (!best || d < best.d)) best = { d, s: { t: 'wall', edge: (s.plus || s.minus).key, p: clamp(along, s.lo, s.hi) } };
+    }
+    return best?.s || (room ? { t: 'room', id: room.id } : null);
+  }
+  const near = (p, q, r) => Math.hypot(p.x - q.x, p.y - q.y) < r;
+  function startDrag(p) {
+    const x = wx(p.x), z = wz(p.y);
+    if (mode === 'scale') {
+      const pts = scalePts(), t = draw.trace;
+      const i = pts.map((q, i) => [i, Math.min(Math.hypot(p.x - q.x, p.y - q.y - KNOB), Math.hypot(p.x - q.x, p.y - q.y))]).sort((a, b) => a[1] - b[1])[0];
+      if (i[1] < 30) return { t: 'pt', pt: i[0] ? t.b : t.a, x0: p.x, y0: p.y, o: [...(i[0] ? t.b : t.a)] };
+      if (draw.rooms.length) return { t: 'photo', x0: p.x, y0: p.y, o: [t.x, t.z] };
+      return { t: 'pan', x0: p.x, y0: p.y, vx: v.x, vz: v.z };
+    }
+    const room = selRoom();
+    if (room && !mode) {
+      const h = handlesOf(room).map(h => ({ h, d: Math.hypot(h.x - p.x, h.y - p.y) })).sort((a, b) => a.d - b.d)[0];
+      if (h.d < 24) return { t: 'edge', room, i: h.h.e.i, axis: h.h.e.axis, c0: h.h.e.c, x, z };
+      if (inside(room.pts, x, z)) return { t: 'room', room, x, z, pts: room.pts, dx: 0, dz: 0 };
+    }
+    if (sel?.t === 'op') {
+      const pl = placedOpenings(draw).find(t => t.o.id === sel.id);
+      if (pl) {
+        const c = pl.seg.axis === 'x' ? { x: sx(pl.p), y: sy(pl.seg.c) } : { x: sx(pl.seg.c), y: sy(pl.p) };
+        if (near(p, c, Math.max(30, pl.o.width * v.s / 2 + 10))) return { t: 'op', pl, p0: pl.p, x, z };
+      }
+    }
+    return { t: 'pan', x0: p.x, y0: p.y, vx: v.x, vz: v.z };
+  }
+  const reachM = () => clamp(13 / v.s, 0.1, 0.35); // aimantation : assez large pour refermer l'épaisseur d'un mur
+  function lines(axis, not) { // coordonnées des côtés des autres pièces
+    return draw.rooms.filter(r => r !== not).flatMap(r => edgesOf(r).filter(e => e.axis === axis).map(e => e.c));
+  }
+  function moveDrag(p) {
+    const x = wx(p.x), z = wz(p.y), d = drag;
+    if (d.t === 'pan') { v.x = d.vx - (p.x - d.x0) / v.s; v.z = d.vz - (p.y - d.y0) / v.s; }
+    else if (d.t === 'pt') {
+      const t = draw.trace, k = t.s * v.s;
+      d.pt[0] = clamp(d.o[0] + (p.x - d.x0) / k, 0, t.w); d.pt[1] = clamp(d.o[1] + (p.y - d.y0) / k, 0, t.h);
+    } else if (d.t === 'photo') { draw.trace.x = d.o[0] + (p.x - d.x0) / v.s; draw.trace.z = d.o[1] + (p.y - d.y0) / v.s; }
+    else if (d.t === 'edge') {
+      const raw = d.c0 + (d.axis === 'x' ? z - d.z : x - d.x), axis = d.axis === 'x' ? 'z' : 'x';
+      const c = lines(d.axis, d.room).filter(c => Math.abs(c - raw) < reachM()).sort((a, b) => Math.abs(a - raw) - Math.abs(b - raw))[0];
+      const b = bbox(d.room.pts), lo = axis === 'x' ? b.x0 : b.z0, hi = axis === 'x' ? b.x1 : b.z1;
+      const from = Math.abs(d.c0 - lo) > Math.abs(d.c0 - hi) ? lo : hi, dir = Math.sign(raw - from) || 1;
+      const step = from + dir * (Math.round((Math.abs(raw - from) - T) * 20) / 20 + T); // mesures intérieures par pas de 5 cm
+      guides = c !== undefined && moveEdges(d.room, [d.i], c) ? [{ axis, c }] : [];
+      if (!guides.length) moveEdges(d.room, [d.i], step);
+    } else if (d.t === 'room') {
+      guides = [];
+      const want = { x: x - d.x, z: z - d.z }, out = {};
+      for (const [k, i, axis] of [['x', 0, 'z'], ['z', 1, 'x']]) {
+        let best = null;
+        const mine = [...new Set(d.pts.map(q => q[i]))];
+        for (const c of lines(axis, d.room)) for (const m of mine) { const e = c - m - want[k]; if (Math.abs(e) < reachM() && (!best || Math.abs(e) < Math.abs(best.e))) best = { e, c }; }
+        out[k] = best ? want[k] + best.e : Math.round(want[k] * 20) / 20;
+        if (best) guides.push({ axis: k, c: best.c });
+      }
+      moveRoom(draw, d.room, out.x - d.dx, out.z - d.dz); d.dx = out.x; d.dz = out.z;
+    } else if (d.t === 'op') {
+      const { seg, o } = d.pl, q = freeSpot(draw, seg, Math.round((d.p0 + (seg.axis === 'x' ? x - d.x : z - d.z)) * 20) / 20, o.width, o.id);
+      if (q !== null) o.p = q;
+    }
+    render();
+  }
+  let pinch = null;
+  const two = () => { const [a, b] = [...fingers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; };
+  function zoomAt(p, s) { const x = wx(p.x), z = wz(p.y); v.s = clamp(s, 6, 400); v.x = x - (p.x - W / 2) / v.s; v.z = z - (p.y - H / 2) / v.s; }
+  viewEl.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    e.preventDefault();
+    if (document.activeElement?.matches?.('.pe input, .pe select')) document.activeElement.blur();
+    try { viewEl.setPointerCapture(e.pointerId); } catch {}
+    fingers.set(e.pointerId, pos(e));
+    if (fingers.size === 1) { tap = { ...pos(e), t: performance.now() }; drag = startDrag(tap); drag.moved = false; }
+    else if (fingers.size === 2) { endDrag(); tap = null; const q = two(); pinch = { x: wx(q.x), z: wz(q.y), d: q.d, s: v.s }; }
+  });
+  viewEl.addEventListener('pointermove', e => {
+    if (!fingers.has(e.pointerId)) return;
+    const p = pos(e); fingers.set(e.pointerId, p);
+    if (pinch && fingers.size === 2) {
+      const q = two(); v.s = clamp(pinch.s * q.d / pinch.d, 6, 400);
+      v.x = pinch.x - (q.x - W / 2) / v.s; v.z = pinch.z - (q.y - H / 2) / v.s; return render();
+    }
+    if (!drag) return;
+    if (!drag.moved && near(p, tap, 7)) return;
+    drag.moved = true; moveDrag(p);
+  });
+  function endDrag() {
+    const d = drag; drag = null; guides = [];
+    if (d?.moved && d.t !== 'pan') { restored = false; commit(); }
+    return d;
+  }
+  function up(e) {
+    if (!fingers.delete(e.pointerId)) return;
+    if (pinch) { if (fingers.size < 2) pinch = null; return; } // le doigt restant ne fait rien
+    const d = endDrag();
+    if (e.type === 'pointercancel' || !d || d.moved || mode === 'scale' || d.t === 'edge') return render();
+    if (mode === 'cut') {
+      const room = selRoom(), i = convexCorners(room).find(i => near(tap, { x: sx(room.pts[i][0]), y: sy(room.pts[i][1]) }, 28));
+      if (i === undefined) return;
+      if (!cutCorner(room, i)) return toast('Ce coin est trop petit pour être coupé');
+      mode = null; return commit();
+    }
+    select(hit(tap));
+  }
+  viewEl.addEventListener('pointerup', up);
+  viewEl.addEventListener('pointercancel', up);
+  viewEl.addEventListener('wheel', e => { e.preventDefault(); zoomAt(pos(e), v.s * Math.exp(-e.deltaY * 0.0015)); render(); }, { passive: false });
+  const onKey = e => {
+    e.stopPropagation(); // les raccourcis de l'appart ne doivent pas agir derrière
+    if (e.target.matches('input, select')) return;
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
+    if (e.key === 'Escape') select(null);
+    if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { if (sel.t === 'room') actions.delRoom(); else if (sel.t === 'op') actions.delOp(); }
+  };
+  document.addEventListener('keydown', onKey, true);
+  function destroy() { ro.disconnect(); document.removeEventListener('keydown', onKey, true); root.remove(); }
+
+  panel(); render();
+}
