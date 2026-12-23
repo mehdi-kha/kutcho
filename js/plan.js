@@ -96,6 +96,11 @@ export const PLAN = {
     { from: [-2.54, 4.36], to: [-2.78, 5.76], railing: true, height: 1.0, thickness: 0.05, openings: [] },
     { from: [-2.78, 5.76], to: [-2.06, 9.76], railing: true, height: 1.0, thickness: 0.05, openings: [] },
     { from: [-2.06, 9.76], to: [-0.06, 9.76], railing: true, height: 1.0, thickness: 0.05, openings: [] },
+
+    // --- Ajouts : toujours À LA FIN (peintures et portes sont enregistrées par numéro de mur) ---
+    { from: [3.5, 3.14], to: [3.5, 4.6], openings: [] },                // séjour | chambre 2
+    { from: [5.28, 5.84], to: [5.28, 8.08], openings: [] },             // cuisine | placard de l'entrée
+    { from: [5.28, 5.84], to: [5.94, 5.84], openings: [] },             // côté du placard de l'entrée
   ],
 
   // Meubles actuels (d'après les photos de décembre 2026, positions approximatives)
@@ -109,7 +114,7 @@ export const PLAN = {
     { type: 'coffeeRound', x: 1.45, z: 4.75, rot: 0, w: 0.7, d: 0.7, parts: { main: { mat: 'bois', color: '#dcc39f', gloss: 0.2 }, second: { mat: 'bois', color: '#dcc39f' } } },
     { type: 'coffeeRound', x: 2.0, z: 5.0, rot: 0, w: 0.5, d: 0.5, h: 0.45, parts: { main: { mat: 'bois', color: '#dcc39f', gloss: 0.2 }, second: { mat: 'bois', color: '#dcc39f' } } },
     { type: 'sofa3', x: 1.6, z: 6.05, rot: 180, parts: { main: { color: '#f1eee8' }, second: { color: '#d8b98f' } } },
-    { type: 'sofa2', x: 3.15, z: 4.75, rot: -90, parts: { main: { color: '#f1eee8' }, second: { color: '#d8b98f' } } },
+    { type: 'sofa2', x: 2.98, z: 4.75, rot: -90, parts: { main: { color: '#f1eee8' }, second: { color: '#d8b98f' } } },
     { type: 'arcLamp', x: 0.55, z: 5.2, rot: 0, parts: { main: { mat: 'laque', color: '#f4f2ee' }, second: { color: '#ffffff' } } },
     { type: 'pouf', x: 0.55, z: 6.6, rot: 0, parts: { main: { mat: 'rotin', color: '#f3efe6' } } },
     // --- Coin repas ---
@@ -131,7 +136,7 @@ export const PLAN = {
     { type: 'kitchenWall', x: 3.1, z: 7.85, y: 1.45, rot: 180, parts: { main: { color: '#ffffff', gloss: 0.8 } } },
     { type: 'kitchenWall', x: 3.7, z: 7.85, y: 1.45, rot: 180, parts: { main: { color: '#ffffff', gloss: 0.8 } } },
     { type: 'kitchenWall', x: 4.3, z: 7.85, y: 1.45, rot: 180, parts: { main: { color: '#ffffff', gloss: 0.8 } } },
-    { type: 'hood', x: 5.0, z: 7.1, y: 1.55, rot: -90 },
+    { type: 'hoodCombo', x: 4.98, z: 7.1, y: 1.55, rot: -90 },
     // --- Placards intégrés ---
     { type: 'wardrobe', x: 5.56, z: 6.94, rot: 90, w: 2.2, d: 0.66, h: 2.45, parts: { main: { color: '#ffffff', gloss: 0.4 } } },
     { type: 'wardrobe', x: 4.4, z: 4.22, rot: 180, w: 1.8, d: 0.66, h: 2.45, parts: { main: { color: '#ffffff', gloss: 0.4 } } },

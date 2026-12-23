@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { makeKit, buildShapes, shapeParts, CATALOG, CATEGORIES, FIXED } from './catalog.js';
+import { makeKit, buildShapes, catalogSections, shapeParts, CATALOG, CATEGORIES, FIXED } from './catalog.js';
 import { makeMaterial, MATERIALS } from './materials.js';
 
 const PART_KEYS = ['main', 'second', 'third'];
@@ -350,12 +350,11 @@ export function openWorkshop(existing, api) {
   function openPicker() {
     const ov = document.createElement('div'); ov.className = 'ws-pick';
     const draw = () => {
-      const types = Object.entries(CATALOG).filter(([, d]) => d.cat === pickCat && !d.custom);
       ov.innerHTML = `<div class="ws-pick-in">
         <div class="ws-head"><h3>Partir d'un meuble</h3><button class="round small" data-x aria-label="Fermer">✕</button></div>
         <p class="hint">Il arrive comme une pièce : tu peux le redimensionner, le recolorer et lui ajouter des formes.</p>
         <div class="row scroll">${CATEGORIES.filter(([k]) => k !== 'perso').map(([k, l]) => `<button class="chip ${k === pickCat ? 'on' : ''}" data-c="${k}">${l}</button>`).join('')}</div>
-        <div class="grid">${types.map(([t, d]) => `<button class="card" data-t="${esc(t)}"><img alt="" data-thumb="${esc(t)}"><span>${esc(d.label)}</span></button>`).join('')}</div></div>`;
+        <div class="grid">${catalogSections(pickCat).map(([title, types]) => (title ? `<h3 class="grid-title">${esc(title)}</h3>` : '') + types.map(([t, d]) => `<button class="card" data-t="${esc(t)}"><img alt="" data-thumb="${esc(t)}"><span>${esc(d.label)}</span></button>`).join('')).join('')}</div></div>`;
       ov.querySelector('[data-x]').onclick = () => ov.remove();
       ov.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { pickCat = b.dataset.c; draw(); });
       ov.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { ov.remove(); addCatalog(b.dataset.t); });
@@ -400,6 +399,7 @@ export function openWorkshop(existing, api) {
           ${isCat ? '' : '<button class="act" data-a="legs"><b>╥</b>4 pieds</button>'}
           <button class="act danger" data-a="del"><b>🗑</b>Supprimer</button>
         </div>
+        ${isCat && objs[sel]?.userData.catHandles ? `<h4>Poignées</h4><div class="row"><button class="chip ${s.noHandles ? '' : 'on'}" data-handles="1">Avec</button><button class="chip ${s.noHandles ? 'on' : ''}" data-handles="0">Sans</button></div>` : ''}
         ${isCat ? `<h4>Couleurs de ce meuble</h4><div class="row scroll">${catParts.map(k => partChip(k, ep, 'edit')).join('')}</div>`
           : `<h4>Forme</h4><div class="row">${['box', 'cyl', 'sph'].map(k => `<button class="chip ${s.k === k ? 'on' : ''}" data-kind="${k}">${KINDS[k]}</button>`).join('')}</div>
         ${s.k === 'box' ? `<div class="slider"><span>Angles vifs</span><input type="range" min="0" max="10" value="${Math.round((s.r || 0) * 100)}" data-round><span>Arrondis</span></div>` : ''}
@@ -434,6 +434,7 @@ export function openWorkshop(existing, api) {
     const s = ct.shapes[sel];
     panel.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { snapshot(); s.k = b.dataset.kind; rebuild(); drawPanelKeepScroll(); });
     panel.querySelectorAll('[data-part]').forEach(b => b.onclick = () => { snapshot(); s.p = b.dataset.part; editPart = null; rebuild(); drawPanelKeepScroll(); });
+    panel.querySelectorAll('[data-handles]').forEach(b => b.onclick = () => { snapshot(); if (b.dataset.handles === '1') delete s.noHandles; else s.noHandles = true; rebuild(); drawPanelKeepScroll(); });
     panel.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { editPart = b.dataset.edit; drawPanelKeepScroll(); });
     panel.querySelectorAll('[data-mount]').forEach(b => b.onclick = () => { ct.mount = b.dataset.mount; changed = true; drawPanelKeepScroll(); });
     const more = panel.querySelector('.ws-more'); if (more) more.ontoggle = () => { panel.dataset.more = more.open ? '1' : ''; };
