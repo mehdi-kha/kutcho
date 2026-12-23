@@ -526,6 +526,19 @@ function rebuildScene() {
   if (selectedId && !itemById(selectedId)) selectedId = null;
   showOutline();
   $('#version-name').textContent = cur().name;
+  checkMissing();
+}
+// Des meubles inconnus de cette copie de l'app : le navigateur a gardé une ancienne version en mémoire.
+// On va chercher la nouvelle, une seule fois, puis on prévient au lieu de les cacher en silence.
+const REFRESHED = 'sajun-home:refreshed';
+async function checkMissing() {
+  const n = cur().items.filter(i => !CATALOG[i.type] && !i.type.startsWith('custom:')).length;
+  if (!n) { sessionStorage.removeItem(REFRESHED); return; }
+  if (!sessionStorage.getItem(REFRESHED)) {
+    sessionStorage.setItem(REFRESHED, '1');
+    try { await fetch(location.href, { cache: 'reload' }); if (!isBusy()) return location.reload(); } catch {} // hors ligne
+  }
+  toast(n > 1 ? `${n} meubles ne s'affichent pas encore : recharge Kutcho dans quelques minutes` : "Un meuble ne s'affiche pas encore : recharge Kutcho dans quelques minutes", 6000);
 }
 
 // --- Sélection ---

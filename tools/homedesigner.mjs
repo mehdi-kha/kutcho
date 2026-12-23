@@ -211,12 +211,13 @@ function convert(o, all, version) {
 }
 
 // Une version de homedesigner ne redonne que les pièces modifiées : les autres viennent de la première.
-const roomOf = o => o.room ?? 'bureau';
+// Un objet posé sur un meuble est dans la pièce de ce meuble.
+const roomOf = (o, all) => o.parent ? roomOf(all.find(q => q.id === o.parent), all) : o.room ?? 'bureau';
 const NAMES = { actuel: 'État actuel', direction: 'Direction « Le bureau »' };
 const now = Date.now();
 const versions = scene.versions.map((v, i) => {
-  const own = new Set(v.objects.map(roomOf));
-  const all = i ? [...v.objects, ...scene.versions[0].objects.filter(o => !own.has(roomOf(o)) && !(o.parent && v.objects.some(p => p.id === o.id)))] : v.objects;
+  const own = new Set(v.objects.map(o => roomOf(o, v.objects)));
+  const all = i ? [...v.objects, ...scene.versions[0].objects.filter((o, _, base) => !own.has(roomOf(o, base)))] : v.objects;
   return {
     id: shortId(`homedesigner/${v.id}`), name: NAMES[v.id] ?? v.label, created: now + i, updated: now + i,
     items: all.flatMap(o => convert(o, all, v.id)), walls: {}, doors: {},
