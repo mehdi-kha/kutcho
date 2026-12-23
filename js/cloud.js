@@ -1,9 +1,8 @@
 // Connexion avec un compte Google et accès à la base en ligne (Firebase).
-// La bibliothèque n'est chargée que si on s'en sert, pour ne pas ralentir l'ouverture de l'app.
+// La bibliothèque est chargée à part, pour ne pas ralentir l'ouverture de l'app.
 import { FIREBASE_CONFIG } from './firebase-config.js';
 
 const config = () => window.__firebaseTest?.config || FIREBASE_CONFIG;
-export const cloudAvailable = () => !!config();
 
 let loading = null;
 function load() {
@@ -26,9 +25,7 @@ function load() {
   })().catch(e => { loading = null; throw e; });
 }
 
-// À appeler avant d'afficher le bouton : Safari bloque la fenêtre Google si elle s'ouvre après un chargement.
-export const prepareCloud = () => load().then(() => {});
-
+// À attendre avant d'afficher le bouton : Safari bloque la fenêtre Google si elle s'ouvre après un chargement.
 export async function watchUser(cb) {
   const { A, auth } = await load();
   return A.onAuthStateChanged(auth, u => cb(u && { name: u.displayName || u.email, email: (u.email || '').toLowerCase() }));

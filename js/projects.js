@@ -4,27 +4,36 @@
 //   sajun-home:projets  = { currentId, list: [projet] }
 //   projet.key          = clé localStorage des versions du projet (« sajun-home:v1 » pour le tout premier :
 //                         ce sont les données d'avant les projets, ne jamais déplacer ni renommer cette clé)
-//   projet.plan         = null pour le plan intégré (plan.js), sinon un objet au même format
-//   projet.exemple      = projet créé tout seul ; tant que personne n'y touche, il n'est pas mis en ligne
+//   projet.plan         = le plan (format : voir apartment.js). null = projet d'avant les comptes, dont le plan
+//                         était fourni avec l'app : il est maintenant en ligne, dans le compte à qui il appartient
+//   projet.compte       = compte qui a créé un projet pas encore en ligne
 //   projet.rev          = dernière révision connue en ligne (0 : seulement sur cet appareil)
 //   projet.pending      = champs modifiés ici et pas encore envoyés (nom, plan)
+//   sajun-home:compte   = adresse du compte connecté ; sans elle, rien ne s'ouvre
 // En ligne : projets/{id} = { nom, plan (JSON), proprietaire, membres, rev, deleted? }
 //
 // Ouvrir un projet recharge la page : PLAN et storeKey ne changent pas pendant une session.
-import { PLAN as BUILTIN } from './plan.js';
-
-const INDEX = 'sajun-home:projets', FIRST_KEY = 'sajun-home:v1';
+// Si aucun projet ne peut s'ouvrir avec ce compte, PLAN est indéfini et l'accueil s'affiche (welcome.js).
+// Format des données : à augmenter quand il change, avec une étape dans migrate() (main.js)
+export const SCHEMA = 2;
+const INDEX = 'sajun-home:projets', FIRST_KEY = 'sajun-home:v1', ACCOUNT = 'sajun-home:compte', FIRST_NAME = 'Mon appartement';
 export const newId = () => [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join('');
+
+export let account = localStorage.getItem(ACCOUNT);
+export function setAccount(mail) {
+  account = mail;
+  if (mail) localStorage.setItem(ACCOUNT, mail); else localStorage.removeItem(ACCOUNT);
+}
 
 function read() {
   let x = null;
   try {
     x = JSON.parse(localStorage.getItem(INDEX));
-    if (x && Array.isArray(x.list) && x.list.length) return x;
+    if (x && Array.isArray(x.list)) return x;
   } catch {}
-  const id = newId();
-  const first = { id, nom: 'Mon appartement', plan: null, key: FIRST_KEY, rev: 0, exemple: true };
-  return { currentId: id, list: [first], trash: x?.trash };
+  // un appareil utilisé avant les projets : ses versions forment le premier
+  const list = localStorage.getItem(FIRST_KEY) ? [{ id: newId(), nom: FIRST_NAME, plan: null, key: FIRST_KEY, rev: 0 }] : [];
+  return { currentId: list[0]?.id, list, trash: x?.trash };
 }
 const write = x => localStorage.setItem(INDEX, JSON.stringify(x));
 // Relit toujours avant d'écrire : un autre onglet a pu ajouter un projet.
@@ -32,22 +41,33 @@ function mutate(fn) { const x = read(); const r = fn(x); write(x); return r; }
 
 const initial = read();
 for (const k of initial.trash || []) if (!initial.list.some(p => p.key === k)) dropStore(k);
+export const isMine = p => p.rev ? !!p.membres?.includes(account) : !p.compte || p.compte === account;
+const openable = p => !!account && !!p.plan && isMine(p);
+const opened = initial.list.find(p => p.id === initial.currentId && openable(p)) || initial.list.find(openable);
+if (opened) initial.currentId = opened.id;
 delete initial.trash; write(initial);
-const opened = initial.list.find(p => p.id === initial.currentId) || initial.list[0];
-export const currentId = opened.id;
-export const storeKey = opened.key;
-export const PLAN = opened.plan || BUILTIN;
+export const currentId = opened?.id;
+export const storeKey = opened?.key;
+export const PLAN = opened?.plan;
 export const allProjects = () => read().list;
 export const project = id => read().list.find(p => p.id === id);
 export const current = () => project(currentId) || opened;
+// Des versions d'avant les comptes attendent sur cet appareil le compte à qui elles appartiennent
+export const hasOrphans = () => allProjects().some(p => !p.plan && hasWork(p));
+function hasWork(p) {
+  try {
+    const { versions, customTypes } = JSON.parse(localStorage.getItem(p.key));
+    return versions.length > 1 || !!customTypes?.length || versions.some(v => v.updated - v.created > 50);
+  } catch { return !!localStorage.getItem(p.key); } // illisible : on le signale plutôt que de l'ignorer
+}
 
 export function openProject(id) {
   mutate(x => { x.currentId = id; });
   location.reload();
 }
-export function createProject({ name, plan = null }) {
+export function createProject({ name, plan }) {
   const id = newId();
-  mutate(x => x.list.push({ id, nom: name, plan, key: `sajun-home:p:${id}`, rev: 0 }));
+  mutate(x => x.list.push({ id, nom: name, plan, key: `sajun-home:p:${id}`, rev: 0, compte: account }));
   return id;
 }
 // Si le plan du projet ouvert change, il faut recharger la page ensuite (openProject).
@@ -56,7 +76,6 @@ export function updateProject(id, { name, plan }) {
     const p = x.list.find(q => q.id === id); if (!p) return;
     p.pending ||= [];
     for (const [k, v] of [['nom', name], ['plan', plan]]) if (v !== undefined) { p[k] = v; if (!p.pending.includes(k)) p.pending.push(k); }
-    if (plan !== undefined) delete p.exemple;
   });
 }
 // Retire un projet de l'appareil, avec ses versions.
@@ -72,12 +91,12 @@ export function forgetProject(id) {
 function dropStore(key) { for (const k of [key, backupKey(key)]) localStorage.removeItem(k); }
 export function backupKey(key = storeKey) { return key === FIRST_KEY ? 'sajun-home:backup' : `${key}:backup`; }
 
-// app : { schema, isBusy(), untouched(), leave(id), changed(), status(s), ready() }
+// app : { schema, isBusy(), leave(id), changed(), status(s), ready() }
 //   ready()  : le projet ouvert est en ligne, on peut synchroniser ses versions
-//   leave(id): ouvrir un autre projet (celui-ci n'existe plus, ou n'était que l'exemple)
+//   leave(id): ouvrir un autre projet (celui-ci n'existe plus, ou l'accueil en a trouvé un)
 export function createProjectSync(app, cloud, { retry = 15000 } = {}) {
   let session = 0, unsub = null, remote = null, running = false, again = false, timer = null, email = null, isReady = false;
-  const access = p => !p.rev ? 'local' : !p.membres?.includes(email) ? 'other' : remote && !remote.has(p.id) ? 'lost' : 'ok';
+  const access = p => !isMine(p) ? 'other' : !p.rev ? 'local' : remote && !remote.has(p.id) ? 'lost' : 'ok';
 
   function apply(p, doc) {
     let planChanged = false;
@@ -88,6 +107,25 @@ export function createProjectSync(app, cloud, { retry = 15000 } = {}) {
     }
     Object.assign(p, { membres: doc.membres, proprietaire: doc.proprietaire, rev: doc.rev });
     return planChanged;
+  }
+  // Les projets d'avant les comptes n'ont pas leur plan : il arrive avec le projet en ligne marqué `integre`.
+  // Chez sa propriétaire, les versions de l'appareil rejoignent ce projet ; ailleurs elles restent à part.
+  function adoptOrphans() {
+    if (allProjects().every(p => p.plan)) return;
+    mutate(x => {
+      const home = x.list.find(p => p.plan?.integre && access(p) === 'ok');
+      if (!home) return;
+      const { integre, ...plan } = home.plan;
+      for (const p of x.list.filter(p => !p.plan)) {
+        if (p.rev) {
+          if (access(p) === 'ok') { p.plan = plan; p.pending = [...new Set([...p.pending || [], 'plan'])]; }
+        } else if (home.proprietaire === email && home.id !== currentId && !localStorage.getItem(home.key)) {
+          home.key = p.key; // la clé ne change pas : les versions restent où elles sont
+          if (p.nom !== FIRST_NAME) { home.nom = p.nom; home.pending = [...new Set([...home.pending || [], 'nom'])]; }
+          x.list = x.list.filter(q => q !== p);
+        } else if (hasWork(p)) Object.assign(p, { plan, compte: email, nom: `${home.nom} (cet appareil)` });
+      }
+    });
   }
   async function pass(mine) {
     const stop = () => mine !== session;
@@ -106,11 +144,11 @@ export function createProjectSync(app, cloud, { retry = 15000 } = {}) {
     for (const id of removed) if (id !== currentId) forgetProject(id);
     app.changed();
     if (removed.includes(currentId)) { forgetProject(currentId); return app.leave(); }
+    adoptOrphans();
     const here = current();
-    if (here.exemple && !here.rev && app.untouched()) {
-      const other = allProjects().find(p => p.rev && remote.has(p.id));
-      if (!other) return app.status('exemple');
-      forgetProject(currentId); return app.leave(other.id);
+    if (!here) { // accueil
+      const p = allProjects().find(openable);
+      return p ? app.leave(p.id) : app.status('empty');
     }
     if (reload) return app.leave(currentId);
     // 2. ce qui part : le projet ouvert s'il n'est pas encore en ligne, et les changements de nom ou de plan
@@ -119,7 +157,7 @@ export function createProjectSync(app, cloud, { retry = 15000 } = {}) {
       const r = await cloud.pushProject(here.id, 0, fields);
       if (stop()) return;
       if (r.current) remote.set(here.id, r.current);
-      mutate(x => { const p = x.list.find(q => q.id === here.id); if (p) { delete p.exemple; delete p.pending; apply(p, r.current); } });
+      mutate(x => { const p = x.list.find(q => q.id === here.id); if (p) { delete p.pending; apply(p, r.current); } });
       if (JSON.stringify([here.nom, here.plan]) !== JSON.stringify([project(here.id)?.nom, project(here.id)?.plan])) again = true;
     }
     for (const p of allProjects()) if (p.rev && p.pending?.length && access(p) === 'ok') {

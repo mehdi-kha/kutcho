@@ -151,6 +151,8 @@ textarea { min-height: 150px; font-size: 16px; resize: vertical; }
 /* listes */
 .list { display: flex; flex-direction: column; gap: 6px; }
 .li { display: flex; align-items: center; gap: 8px; background: #f7f4ef; border-radius: 12px; padding: 10px 12px; }
+.li .btn.small { flex: none; min-height: 34px; padding: 0 10px; font-size: 13px; background: #fff; }
+.btn.share { margin: -4px 0 12px; }
 .li.on { outline: 2px solid var(--ink); }
 .li .grow { flex: 1; min-width: 0; }
 .li .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -261,3 +263,13 @@ textarea { min-height: 150px; font-size: 16px; resize: vertical; }
   .pe .toast { bottom: 20px; }
   .pe-panel { border-radius: 20px 0 0 0; }
 }
+
+/* --- Accueil : connexion et premier projet --- */
+.starting #app { visibility: hidden; }
+.welcome { position: fixed; inset: 0; z-index: 25; overflow-y: auto; background: var(--bg); display: grid; place-items: center; padding: calc(20px + var(--safe-t)) calc(20px + var(--safe-r)) calc(20px + var(--safe-b)) calc(20px + var(--safe-l)); }
+.welcome-card { width: 100%; max-width: 360px; text-align: center; }
+.welcome-card h1 { margin: 12px 0 8px; font-size: 30px; }
+.welcome-card p { margin: 0 0 18px; line-height: 1.45; overflow-wrap: anywhere; }
+.welcome-card .btn { margin-bottom: 14px; }
+.welcome-card .welcome-note { padding: 12px; border-radius: 12px; background: #fff; font-size: 14px; }
+.welcome-card .welcome-problem { margin: 6px 0 0; color: #a33b22; font-size: 14px; }

@@ -1,7 +1,7 @@
 # Kutcho 🏠
 
 Petite web app 3D (Three.js) pour imaginer l'aménagement de l'appartement, pensée pour le téléphone.
-Aucune installation, aucune IA dans l'app : tout tourne dans le navigateur. Se connecter est facultatif et sert à retrouver ses versions sur tous ses appareils.
+Aucune installation, aucune IA dans l'app : tout tourne dans le navigateur. Il faut se connecter avec un compte Google : chacun a ses projets et les retrouve sur tous ses appareils.
 
 ## Ce qu'on peut faire
 
@@ -18,15 +18,15 @@ Aucune installation, aucune IA dans l'app : tout tourne dans le navigateur. Se c
 - **Plusieurs versions** de l'aménagement (« Salon v2 »…), qu'on peut copier, renommer, exporter dans un fichier et importer sur un autre téléphone.
 - **Capture pour l'IA** : génère une image propre de la vue + un prompt tout prêt à coller dans l'app **Gemini** (gratuite) pour obtenir un rendu photoréaliste.
 
-Les versions sont enregistrées automatiquement dans le navigateur du téléphone (localStorage), et en ligne si on est connecté.
+Les versions sont enregistrées automatiquement dans le navigateur du téléphone (localStorage), et en ligne dans le compte Google.
 
 ## Projets et enregistrement en ligne (Firebase)
 
 - Un **projet** = un plan d'appartement et ses versions. Toute personne avec un compte Google peut créer les siens et les partager avec d'autres adresses Google (« Version » → « Mes projets »).
-- Le téléphone reste la référence : l'app marche hors ligne et envoie les changements au retour du réseau.
+- Le téléphone reste la référence : une fois connecté, l'app marche hors ligne et envoie les changements au retour du réseau.
 - Si une même version est modifiée à deux endroits en même temps, les deux sont gardées (« … – ma copie »).
 - Une version ou un projet supprimé est seulement marqué `deleted` dans la base : son contenu reste récupérable dans la console Firebase (`projets/…`).
-- La configuration est dans `js/firebase-config.js` (valeurs publiques). Avec `null`, l'app fonctionne sans compte.
+- La configuration est dans `js/firebase-config.js` (valeurs publiques).
 - Les règles d'accès sont dans `firebase/firestore.rules`, à publier avec `npx firebase-tools deploy --only firestore:rules` (ou à copier dans Firestore → Règles).
 
 Test de la synchronisation : `node --experimental-default-type=module tests/sync.test.mjs`
@@ -53,12 +53,13 @@ Chaque push sur `main` déploie automatiquement le site sur GitHub Pages (workfl
 
 | Fichier | Contenu |
 |---|---|
-| `js/plan.js` | Le plan de l'appart (pièces, murs, portes, fenêtres) et les meubles actuels. Tout est en mètres et commenté. |
+| `js/start.js` | Le démarrage : ouvre l'app si on est connecté, sinon l'accueil. |
+| `js/welcome.js` | L'accueil : connexion obligatoire et premier projet. |
 | `js/plan-editor.js` | L'éditeur de plan (écran et gestes). |
 | `js/plan-draw.js` | La géométrie des plans dessinés : pièces → murs. Tests : `node tests/plan-draw.test.mjs`. |
 | `js/catalog.js` | Le catalogue de meubles (formes générées par code). |
 | `js/materials.js` | Matières, textures procédurales et nuancier. |
-| `js/apartment.js` | Construction 3D des murs, sols, portes et fenêtres. |
+| `js/apartment.js` | Construction 3D des murs, sols, portes et fenêtres, et format d'un plan. |
 | `js/main.js` | L'application (interactions, panneaux, versions, capture IA). |
 | `js/workshop.js` | L'atelier de création de meubles. |
 | `js/projects.js` | Les projets : plan ouvert, liste, partage. |
