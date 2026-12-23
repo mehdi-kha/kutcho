@@ -17,7 +17,7 @@ const mt = v => v.toFixed(2).replace('.', ',');
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const copy = o => JSON.parse(JSON.stringify(o));
 
-// Seuls les plans dessinés ici se modifient ici (le plan A202 d'origine a des murs en biais).
+// Seuls les plans dessinés ici se modifient ici (un plan fait à la main peut avoir des murs en biais).
 export const isEditable = plan => !!plan?.draw;
 
 // openPlanEditor({ plan?, name?, onSave(plan, name), onCancel?(), toast(msg, ms) })

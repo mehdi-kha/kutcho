@@ -1,4 +1,25 @@
 // Construction 3D de l'appartement (sols, murs, portes, fenêtres) à partir de PLAN.
+//
+// Format d'un plan (fabriqué par plan-draw.js, enregistré dans le projet) :
+//  Tout est en MÈTRES. Repère : x vers la droite (est), z vers le bas (sud)
+//  quand on regarde le plan d'en haut. x = 0 et z = 0 : où l'on veut.
+//
+//  rooms : les pièces (pour le sol). polygon = liste des coins [x, z].
+//  walls : les murs. from / to = extrémités [x, z].
+//          height / thickness (optionnels) ; railing: true = garde-corps.
+//          openings = portes et fenêtres posées sur ce mur :
+//            at     = distance (m) entre le début du mur (from) et le CENTRE de l'ouverture
+//            width  = largeur de l'ouverture
+//            type   = 'door' (porte), 'window' (fenêtre) ou 'opening' (passage sans porte)
+//            height = hauteur (par défaut 2.04 pour une porte, 1.35 pour une fenêtre)
+//            sill   = hauteur de l'allège pour une fenêtre (0 = porte-fenêtre)
+//            hinge  = 'start' | 'end' : côté des gonds de la porte
+//            side   = 1 | -1 : côté vers lequel la porte s'ouvre
+//  furniture : les meubles déjà présents (repris dans la version « Appart actuel »).
+//          type = identifiant du catalogue (voir js/catalog.js)
+//          x, z = position du centre, y = hauteur du sol, rot = rotation en degrés
+//          w, d, h = largeur / profondeur / hauteur (sinon taille par défaut)
+//          parts = couleurs/matières, ex. { main: { mat: 'tissu', color: '#8a9a7b' } }
 import * as THREE from 'three';
 import { makeMaterial, meterUV } from './materials.js';
 

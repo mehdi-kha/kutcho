@@ -12,7 +12,7 @@
 //    open     : ['r1.a|r2.c'…] murs enlevés entre deux pièces.
 //    trace    : { photo, w, h, x, z, s } photo du plan en fond (s = mètres par pixel).
 //
-//  buildPlan(draw) donne le même format que js/plan.js, avec en plus des identifiants
+//  buildPlan(draw) donne le format décrit dans apartment.js, avec en plus des identifiants
 //  stables (wall.faces, opening.id) : les peintures et les portes enregistrées restent
 //  au bon endroit quand on modifie le plan.
 // =============================================================================
@@ -253,7 +253,7 @@ export function fixOpenings(draw) {
   });
 }
 
-// --- Plan au format de js/plan.js ---
+// --- Plan au format décrit dans apartment.js ---
 export function buildPlan(draw) {
   const segs = wallSegments(draw), placed = placedOpenings(draw, segs);
   const walls = segs.filter(s => !s.open).map(s => {

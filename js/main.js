@@ -48,7 +48,7 @@ function newVersion(name, withFurniture = true) {
 // Format des données enregistrées. Chaque nouvelle version de l'app doit savoir
 // relire les anciens formats : on ne supprime jamais de données inconnues, et on
 // garde une copie de secours avant toute conversion.
-const SCHEMA = 2;
+const { SCHEMA } = projects;
 const BACKUP_KEY = projects.backupKey();
 function migrate(st) {
   const from = st.schema || 1;
@@ -1473,7 +1473,7 @@ function openVersions() {
       </div>
       <div class="section"><h3>Sauvegarde & partage</h3>
         <div class="row"><button class="btn" data-x="export">⬇️ Tout exporter</button><button class="btn" data-x="import">⬆️ Importer</button></div>
-        <p class="hint">Les versions sont enregistrées dans ce téléphone${cloudUser ? ' et en ligne' : ''}. « Exporter » crée un fichier à garder ou à envoyer (WhatsApp, Mail, AirDrop…). Le bouton ⬇️ d'une ligne n'exporte que cette version. « Importer » ajoute les versions du fichier sans rien effacer.</p>
+        <p class="hint">Les versions sont enregistrées dans ce téléphone et en ligne. « Exporter » crée un fichier à garder ou à envoyer (WhatsApp, Mail, AirDrop…). Le bouton ⬇️ d'une ligne n'exporte que cette version. « Importer » ajoute les versions du fichier sans rien effacer.</p>
         ${localStorage.getItem(BACKUP_KEY) ? '<button class="btn block" data-x="restore" style="margin-top:6px">🛟 Récupérer la sauvegarde automatique</button><p class="hint">L\'app garde une copie de ta dernière session. La récupérer ajoute ses versions, sans rien effacer.</p>' : ''}
       </div>`;
     bindAccount(body);
@@ -1571,9 +1571,8 @@ $('#file-import').addEventListener('change', async e => {
 });
 
 // --- Compte & sauvegarde en ligne ---
-let cloudUser = null, cloudStatus = 'off', cloudReady = false;
-const CLOUD_FLAG = 'sajun-home:cloud'; // « 1 » si quelqu'un s'est connecté sur cet appareil
-const wasConnected = () => localStorage.getItem(CLOUD_FLAG) === '1';
+// main.js ne s'ouvre qu'avec un compte (voir start.js). La connexion est revérifiée ici, sans attendre : hors ligne on continue.
+let cloudUser = null, cloudStatus = navigator.onLine === false ? 'offline' : 'syncing';
 const STATUS = {
   syncing: ['☁️ …', '🔄 Enregistrement en ligne…'],
   ok: ['☁️ ✓', '✓ Tout est enregistré en ligne'],
@@ -1581,7 +1580,6 @@ const STATUS = {
   denied: ['⚠️', '⚠️ Ce compte n\'a plus accès à ce projet. Il reste dans ce téléphone.'],
   lost: ['⚠️', '⚠️ Ce projet n\'est plus partagé avec toi. Il reste dans ce téléphone, sans être enregistré en ligne.'],
   other: ['⚠️', '⚠️ Ce projet appartient à un autre compte. Il n\'est pas enregistré en ligne avec celui-ci.'],
-  exemple: ['☁️', 'Cet exemple sera enregistré en ligne dès que tu le modifies'],
   tooNew: ['⚠️', '⚠️ L\'app a été mise à jour : ferme-la et rouvre-la pour continuer à enregistrer en ligne'],
   error: ['⚠️', '⚠️ Problème d\'enregistrement en ligne. Tout est gardé dans le téléphone, nouvel essai bientôt.'],
 };
@@ -1624,8 +1622,6 @@ const sync = createSync({
 }, cloud.projectSpace(projects.currentId));
 const projectSync = projects.createProjectSync({
   schema: SCHEMA, isBusy,
-  untouched: () => store.versions.length === 1 && !store.customTypes.length
-    && bareVersion(store.versions[0]) === bareVersion(newVersion('')),
   status(s) { cloudStatus = s; if (['lost', 'other'].includes(s)) sync.stop(); showCloud(); },
   changed() { if (['projects', 'share'].includes(sheetState.mode)) refreshSheet(); },
   ready: () => sync.start(),
@@ -1642,64 +1638,52 @@ function bareVersion(v) {
   return JSON.stringify([v.items.map(({ id, ...it }) => it), v.walls, v.floors, v.doors]);
 }
 function showCloud() {
-  $('#cloud-state').textContent = cloudUser ? ` · ${STATUS[cloudStatus]?.[0] || ''}` : wasConnected() && cloudReady ? ' · ⚠️' : '';
+  $('#cloud-state').textContent = ` · ${STATUS[cloudStatus]?.[0] || ''}`;
   const el = $('#sheet-body .account');
   if (el && ['versions', 'projects'].includes(sheetState.mode)) { el.outerHTML = accountHtml(); bindAccount($('#sheet-body')); }
 }
 function accountHtml() {
-  if (!cloud.cloudAvailable()) return '';
-  if (cloudUser) return `<div class="account"><div class="grow"><div class="t">☁️ ${esc(cloudUser.name)}</div>
-    <div class="s">${STATUS[cloudStatus]?.[1] || ''}</div>${['denied', 'lost', 'other'].includes(cloudStatus) ? `<div class="s">${esc(cloudUser.email)}</div>` : ''}</div>
+  return `<div class="account"><div class="grow"><div class="t">☁️ ${esc(cloudUser?.name || projects.account)}</div>
+    <div class="s">${STATUS[cloudStatus]?.[1] || ''}</div>${['denied', 'lost', 'other'].includes(cloudStatus) ? `<div class="s">${esc(projects.account)}</div>` : ''}</div>
     <button class="btn" data-cloud="out">Se déconnecter</button></div>`;
-  return `<div class="account col"><div class="t">☁️ ${wasConnected() && cloudReady ? 'Reconnecte-toi pour continuer à enregistrer en ligne' : 'Enregistrer en ligne'}</div>
-    <div class="s">Retrouve tes projets sur tous tes appareils et partage-les. Ce qui est déjà dans ce téléphone est conservé.</div>
-    <button class="btn block primary" data-cloud="in" ${cloudReady ? '' : 'disabled'}>${cloudReady ? 'Se connecter avec Google' : 'Un instant…'}</button></div>`;
 }
 function bindAccount(body) {
-  if (!cloud.cloudAvailable()) return;
-  if (!cloudReady) startCloud();
-  const inn = body.querySelector('[data-cloud=in]'), out = body.querySelector('[data-cloud=out]');
-  if (inn) inn.onclick = () => cloud.signIn().catch(e => {
-    console.warn('connexion', e);
-    if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'].includes(e.code)) return;
-    toast(e.code === 'auth/popup-blocked' ? 'La fenêtre Google a été bloquée. Réessaie, ou autorise les pop-ups pour ce site.'
-      : e.code === 'auth/network-request-failed' ? 'Pas de connexion internet'
-      : `Connexion impossible (${e.code || 'erreur'})`, 5000);
-  });
-  if (out) out.onclick = () => {
-    if (!confirm('Se déconnecter ? Les versions restent dans ce téléphone, mais ne seront plus enregistrées en ligne.')) return;
-    localStorage.removeItem(CLOUD_FLAG);
-    cloud.signOut().catch(() => toast('Déconnexion impossible, réessaie'));
+  body.querySelector('[data-cloud=out]').onclick = async () => {
+    if (!confirm('Se déconnecter ? Il faudra te reconnecter pour utiliser Kutcho. Tes projets sont conservés.')) return;
+    flushSave();
+    await Promise.race([sync.flush(), new Promise(r => setTimeout(r, 4000))]);
+    cloud.signOut().catch(() => toast('Déconnexion impossible, vérifie ta connexion', 3500));
   };
 }
 let cloudStarting = false;
 async function startCloud() {
-  if (cloudStarting || cloudReady) return;
+  if (cloudStarting || cloudUser) return;
   cloudStarting = true;
   try {
     await cloud.watchUser(u => {
-      cloudUser = u; cloudReady = true;
       sync.stop(); projectSync.stop();
-      if (u) { localStorage.setItem(CLOUD_FLAG, '1'); projectSync.start(u.email); } else cloudStatus = 'off';
-      showCloud();
+      if (u?.email !== projects.account) { // déconnecté, ou autre compte : on repasse par l'accueil
+        flushSave(); projects.setAccount(u?.email); location.reload(); return;
+      }
+      cloudUser = u; projectSync.start(u.email); showCloud();
     });
-  } catch (e) { console.warn('connexion', e); setTimeout(startCloud, 15000); } // hors ligne au démarrage
+  } catch (e) { console.warn('connexion', e); cloudStatus = 'offline'; showCloud(); setTimeout(startCloud, 15000); }
   cloudStarting = false;
 }
-addEventListener('online', () => { if (cloudUser) { sync.stop(); projectSync.start(cloudUser.email); } else if (wasConnected()) startCloud(); });
-addEventListener('offline', () => { if (cloudUser) { cloudStatus = 'offline'; showCloud(); } });
+addEventListener('online', () => { if (cloudUser) { sync.stop(); projectSync.start(cloudUser.email); } else startCloud(); });
+addEventListener('offline', () => { cloudStatus = 'offline'; showCloud(); });
 
 // --- Projets ---
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function openProjects() {
   openSheet('projects', 'Mes projets', body => {
     const info = p => {
-      const others = (p.membres?.length || 1) - 1, a = cloudUser ? projectSync.access(p) : p.rev ? 'ok' : 'local';
-      return a === 'local' ? 'Sur ce téléphone seulement' : a === 'other' ? 'Lié à un autre compte' : a === 'lost' ? 'N\'est plus partagé avec toi'
+      const others = (p.membres?.length || 1) - 1, a = projectSync.access(p);
+      return a === 'local' ? 'Sur ce téléphone seulement' : a === 'lost' ? 'N\'est plus partagé avec toi'
         : others ? `Partagé · ${others + 1} personnes` : 'Enregistré en ligne';
     };
     body.innerHTML = `${accountHtml()}
-      <div class="list">${projects.allProjects().map(p => `
+      <div class="list">${projects.allProjects().filter(p => p.plan && projects.isMine(p)).map(p => `
         <div class="li ${p.id === projects.currentId ? 'on' : ''}" data-p="${esc(p.id)}">
           <div class="grow"><div class="t">${esc(p.nom)}</div><div class="s">${info(p)}</div></div>
           ${cloudUser ? '<button class="ib" data-act="share" title="Partager">👥</button>' : ''}
@@ -1737,9 +1721,8 @@ function editPlan() {
   });
 }
 function removeProject(p) {
-  if (projects.allProjects().length === 1) return toast('Il faut garder au moins un projet');
   const online = cloudUser && projectSync.access(p) === 'ok';
-  if (p.rev && !cloudUser) return toast('Connecte-toi pour supprimer un projet enregistré en ligne', 3500);
+  if (p.rev && !cloudUser) return toast('Il faut internet pour supprimer un projet enregistré en ligne', 3500);
   const others = online && p.membres.length > 1;
   if (!confirm(!online ? `Supprimer « ${p.nom} » et toutes ses versions de ce téléphone ?`
     : !projectSync.isOwner(p) ? `Quitter le projet « ${p.nom} » ? Les autres personnes le gardent.`
@@ -1959,7 +1942,7 @@ function openHelp() {
     <p><b>Couleurs & matières</b> : quand un meuble est sélectionné, ouvre « Couleurs, matière, taille ». Touche un mur ou un sol pour le repeindre.</p>
     <p><b>Vues</b> : « 3D » pour voir l'ensemble, « Plan » pour placer précisément, « À hauteur » pour se mettre dans la pièce.</p>
     <p><b>Versions</b> : le bouton « Version » en haut à gauche permet de créer plusieurs aménagements (« Salon v2 »…), de les copier et de les partager. Tout est enregistré automatiquement dans le téléphone.</p>
-    ${cloud.cloudAvailable() ? '<p><b>☁️ En ligne</b> : dans « Version », connecte-toi avec ton compte Google pour retrouver les mêmes versions sur tous vos appareils.</p>' : ''}
+    <p><b>☁️ En ligne</b> : tes projets sont enregistrés dans ton compte Google. Connecte-toi sur un autre appareil pour les retrouver.</p>
     <p><b>Meuble introuvable ?</b> « Meubles » → « Mes créations » → « Créer un meuble » : assemble des formes simples.</p>
     <p><b>Rendu réaliste</b> : « Capture IA » crée une image et un texte à coller dans l'app Gemini (gratuite).</p>
     <p><b>↶</b> annule la dernière action.</p>
@@ -1999,7 +1982,7 @@ resize();
 rebuildScene();
 resetHistory();
 setView('3d');
-if (cloud.cloudAvailable() && wasConnected()) startCloud();
+startCloud();
 if (!localStorage.getItem('sajun-home:seen')) { localStorage.setItem('sajun-home:seen', '1'); setTimeout(openHelp, 600); }
 
 let lastFrame = 0, slowFrames = 0;
