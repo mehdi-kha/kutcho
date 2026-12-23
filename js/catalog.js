@@ -1768,6 +1768,284 @@ Object.assign(CATALOG, {
     parts: { main: P.tissu('#d6a23a', 'Toile'), second: P.bois(TEAK, 'Bois') }, build(k, w, d, h) { for (const s of [-1, 1]) { const x = s * (w / 2 - 0.02); k.rod('second', 0.016, [x, 0.02, d / 2 - 0.02], [x, h - 0.02, -d / 2 + 0.03]); k.rod('second', 0.016, [x * 0.92, 0.02, -d / 2 + 0.06], [x * 0.92, 0.42, d * 0.36]); } for (const [y, z] of [[h - 0.02, -d / 2 + 0.03], [0.4, d * 0.34]]) k.rod('second', 0.014, [-w / 2 + 0.02, y, z], [w / 2 - 0.02, y, z]); const c = new THREE.QuadraticBezierCurve(new THREE.Vector2(-d / 2 + 0.03, h - 0.02), new THREE.Vector2(d * 0.05, 0.02), new THREE.Vector2(d * 0.34, 0.41)), p = c.getPoints(16), s = new THREE.Shape([...p, ...p.slice().reverse().map(q => new THREE.Vector2(q.x + 0.006, q.y + 0.01))]); const g = new THREE.ExtrudeGeometry(s, { depth: w - 0.1, bevelEnabled: false }); g.rotateY(-Math.PI / 2); g.translate((w - 0.1) / 2, 0, 0); k.add(g, 'main'); } },
 });
 
+// =============================================================================
+//  Musique, informatique, linge… : objets du quotidien ajoutés avec l'appartement
+//  de Mehdi (repris de son projet homedesigner).
+// =============================================================================
+const NOIR = (label, color = '#1c1c1c') => ({ label, mat: 'plastique', color, gloss: 0.3 });
+const seededRandom = (s = 7) => () => (s = (s * 16807) % 2147483647) / 2147483647;
+
+// Guitare électrique, bas du corps en y0, dos contre z = zb
+function guitarShape(k, w, h, y0, zb) {
+  const r = w / 2, s = new THREE.Shape(), t = 0.04;
+  s.moveTo(0, 0);
+  s.bezierCurveTo(r * 1.15, 0, r * 1.05, r * 0.9, r * 0.62, r * 1.05);
+  s.bezierCurveTo(r * 0.85, r * 1.35, r * 0.75, r * 1.75, r * 0.42, r * 2.05);
+  s.bezierCurveTo(r * 0.3, r * 1.7, r * 0.2, r * 1.55, 0, r * 1.55);
+  s.bezierCurveTo(-r * 0.25, r * 1.55, -r * 0.3, r * 1.75, -r * 0.5, r * 1.85);
+  s.bezierCurveTo(-r * 0.8, r * 1.5, -r * 0.8, r * 1.2, -r * 0.62, r * 1.05);
+  s.bezierCurveTo(-r * 1.05, r * 0.9, -r * 1.15, 0, 0, 0);
+  const geo = new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.006, bevelSegments: 2 });
+  geo.translate(0, y0 + 0.006, zb + 0.006);
+  k.add(geo, 'main');
+  const zf = zb + t + 0.012, neck = Math.max(0.1, h - r * 1.5 - 0.16);
+  k.box('second', 0.048, neck, 0.02, 0, y0 + r * 1.5, zf - 0.02);
+  k.box('main', 0.075, 0.17, 0.016, 0.01, y0 + h - 0.17, zf - 0.02, 0.006);
+  for (const py of [0.55, 0.95]) k.box('black', 0.08, 0.032, 0.008, 0, y0 + r * py, zf);
+  k.box('chrome', 0.07, 0.02, 0.01, 0, y0 + r * 0.3, zf);
+  for (const i of [0, 1]) k.disc('chrome', 0.011, 0.014, r * 0.55, y0 + r * (0.25 + i * 0.28), zf + 0.005);
+}
+function pianoKeys(n) { return Array.from({ length: n }, (_, i) => [1, 3, 6, 8, 10].includes(i % 12)); }
+// Motif de tapis posé en relief léger sur le fond
+function rugBase(k, w, d, h) { k.box('main', w, h, d, 0, 0.001, 0, 0.004); }
+
+Object.assign(CATALOG, {
+  // -------------------------------- MUSIQUE ---------------------------------
+  guitarStand: { label: 'Guitare sur son pied', cat: 'salon', dims: [0.32, 0.36, 1.05],
+    parts: { main: { label: 'Corps', mat: 'laque', color: '#161616', gloss: 0.7 }, second: P.bois('#2a1c14', 'Manche') },
+    build(k, w, d, h) {
+      guitarShape(k, w, h - 0.1, 0.1, -0.02);
+      for (const s of [-1, 1]) { k.rod('black', 0.009, [0, 0.12, -d * 0.2], [s * w * 0.42, 0.01, d * 0.42]); k.rod('black', 0.008, [0, 0.12, -d * 0.2], [s * w * 0.28, 0.1, d * 0.12]); }
+      k.rod('black', 0.009, [0, 0.12, -d * 0.2], [0, 0.01, -d * 0.45]);
+      k.rod('black', 0.009, [0, 0.12, -d * 0.2], [0, h * 0.72, -0.035]);
+    } },
+  guitarWall: { label: 'Guitare accrochée au mur', cat: 'salon', mount: 'wall', y: 0.9, dims: [0.32, 0.08, 1.0],
+    parts: { main: { label: 'Corps', mat: 'laque', color: '#161616', gloss: 0.7 }, second: P.bois('#2a1c14', 'Manche') },
+    build(k, w, d, h) { guitarShape(k, w, h, 0, -d / 2 + 0.01); k.box('black', 0.06, 0.06, 0.03, 0, h - 0.24, -d / 2 + 0.015); } },
+  gigBag: { label: 'Housse de guitare', cat: 'salon', dims: [0.38, 0.13, 1.08],
+    parts: { main: P.tissu('#1a1a1a', 'Housse'), second: P.tissu('#b5642e', 'Liseré') },
+    build(k, w, d, h) {
+      k.sph('main', 1, 0, h * 0.24, 0, w / 2, h * 0.24, d / 2);
+      k.cyl('main', w * 0.16, w * 0.3, h * 0.55, 0, h * 0.42, 0, 20, d / (w * 0.6));
+      k.sph('main', 1, 0, h * 0.96, 0, w * 0.16, h * 0.04, d * 0.26);
+      const zip = k.torus('second', 1, 0.012, 0, 0, 0, 0); zip.scale.set(w * 0.485, h * 0.232, 1); zip.position.set(0, h * 0.24, d * 0.08);
+    } },
+  guitarAmp: { label: 'Ampli', cat: 'salon', dims: [0.5, 0.27, 0.45],
+    parts: { main: { label: 'Caisson', mat: 'cuir', color: '#1c1c1c', gloss: 0.3 }, second: P.tissu('#3a3a3a', 'Grille') },
+    build(k, w, d, h) {
+      const b = h - 0.02;
+      k.box('main', w, b, d, 0, 0, 0, 0.012);
+      k.box('second', w - 0.06, b * 0.62, 0.006, 0, b * 0.07, d / 2);
+      k.box('black', w - 0.06, b * 0.16, 0.006, 0, b * 0.76, d / 2);
+      for (let i = 0; i < 6; i++) k.disc('chrome', 0.009, 0.014, -w * 0.3 + i * w * 0.12, b * 0.84, d / 2 + 0.008);
+      k.box('black', w * 0.35, 0.02, 0.03, 0, b, 0, 0.008);
+    } },
+  midiKeyboard: { label: 'Clavier / synthé', cat: 'salon', mount: 'surface', dims: [0.82, 0.22, 0.07],
+    parts: { main: NOIR('Coque', '#161616') },
+    build(k, w, d, h) {
+      const n = Math.max(12, Math.round((w - 0.16) / 0.0135)), kw = (w - 0.16) / n, b = h - 0.014;
+      k.box('main', w, b, d, 0, 0, 0, 0.006);
+      pianoKeys(n).forEach((dark, i) => {
+        k.box('white', kw - 0.002, 0.007, d * 0.55, -w / 2 + 0.12 + kw * (i + 0.5), b, d * 0.21);
+        if (dark) k.box('black', kw * 0.6, 0.014, d * 0.33, -w / 2 + 0.12 + kw * i, b, d * 0.11);
+      });
+      for (let i = 0; i < 4; i++) k.cyl('chrome', 0.009, 0.009, 0.012, -w / 2 + 0.03 + (i % 2) * 0.04, b, -d / 2 + 0.04 + (i >> 1) * 0.04, 12);
+    } },
+  midiKeyboardUp: { label: 'Clavier rangé debout', cat: 'salon', dims: [0.22, 0.07, 0.82],
+    parts: { main: NOIR('Coque', '#161616') },
+    build(k, w, d, h) {
+      const n = Math.max(12, Math.round((h - 0.16) / 0.0135)), kw = (h - 0.16) / n, b = d - 0.014, z = -d / 2 + b;
+      k.box('main', w, h, b, 0, 0, -d / 2 + b / 2, 0.006);
+      pianoKeys(n).forEach((dark, i) => {
+        k.box('white', w * 0.55, kw - 0.002, 0.007, w * 0.21, 0.12 + kw * i, z + 0.0035);
+        if (dark) k.box('black', w * 0.33, kw * 0.6, 0.014, w * 0.11, 0.12 + kw * (i - 0.3), z + 0.007);
+      });
+    } },
+
+  // -------------------------------- BUREAU ----------------------------------
+  monitorArm: { label: "Bras pour 2 écrans", cat: 'bureau', mount: 'surface', dims: [1.0, 0.1, 0.5],
+    parts: { main: P.metal('#2a2a2a', 'Bras') },
+    build(k, w, d, h) { k.box('main', 0.08, 0.02, d, 0, 0, 0); k.cyl('main', 0.018, 0.018, h, 0, 0, 0, 16); for (const s of [-1, 1]) k.box('main', w / 2 - 0.05, 0.025, 0.03, s * (w / 4 + 0.01), h * 0.55, 0, 0.006); } },
+  monitorOnArm: { label: "Écran sans pied (pour un bras)", cat: 'bureau', mount: 'surface', dims: [0.61, 0.06, 0.37],
+    parts: { main: NOIR('Cadre', '#1a1a1a') },
+    build(k, w, d, h) { k.box('main', w, h, d * 0.45, 0, 0, d * 0.27, 0.005); k.box('screen', w - 0.014, h - 0.022, 0.003, 0, 0.014, d / 2); k.box('black', 0.1, 0.1, d * 0.5, 0, h / 2 - 0.05, -d * 0.22); } },
+  printer3d: { label: 'Imprimante 3D', cat: 'bureau', mount: 'surface', dims: [0.38, 0.36, 0.42],
+    parts: { main: NOIR('Châssis', '#1e1e1e'), second: NOIR('Bobine', '#c2693f') },
+    build(k, w, d, h) {
+      const z = -d / 2 + 0.05;
+      k.box('main', w, 0.06, d, 0, 0, 0, 0.008);
+      k.box('black', w * 0.75, 0.01, d * 0.75, 0, 0.075, 0.02); k.box('chrome', w * 0.3, 0.015, d * 0.3, 0, 0.06, 0.02);
+      for (const s of [-1, 1]) k.box('main', 0.035, h - 0.14, 0.035, s * (w / 2 - 0.03), 0.06, z);
+      k.box('main', w - 0.025, 0.03, 0.035, 0, h - 0.1, z);
+      k.box('chrome', w * 0.85, 0.025, 0.025, 0, h * 0.5, z + 0.01); k.box('main', 0.06, 0.07, 0.06, w * 0.1, h * 0.46, z + 0.04, 0.006);
+      k.disc('second', 0.075, 0.05, 0, h - 0.075, z - 0.005).castShadow = true; k.disc('black', 0.025, 0.054, 0, h - 0.075, z - 0.005);
+    } },
+  laserPrinter: { label: 'Imprimante', cat: 'bureau', mount: 'surface', dims: [0.4, 0.32, 0.24],
+    parts: { main: NOIR('Coque', '#ecebe7') },
+    build(k, w, d, h) { k.box('main', w, h * 0.7, d, 0, 0, 0, 0.01); k.box('main', w, h * 0.3, d * 0.6, 0, h * 0.7, -d * 0.2, 0.01); k.box('white', w * 0.6, 0.004, d * 0.3, 0, h * 0.7, d * 0.24); k.box('black', w * 0.8, 0.02, 0.004, 0, h * 0.22, d / 2); k.box('black', w * 0.25, 0.006, 0.04, w * 0.28, h * 0.7, d * 0.4); } },
+  projector: { label: 'Vidéoprojecteur', cat: 'bureau', mount: 'surface', dims: [0.22, 0.18, 0.09],
+    parts: { main: NOIR('Coque', '#2b2b2b') },
+    build(k, w, d, h) { k.box('main', w, h, d - 0.015, 0, 0, -0.007, 0.012); k.disc('black', h * 0.36, 0.015, w * 0.22, h / 2, d / 2 - 0.008); k.disc('screen', h * 0.28, 0.004, w * 0.22, h / 2, d / 2); } },
+  projectorTripod: { label: 'Vidéoprojecteur sur trépied', cat: 'bureau', dims: [0.5, 0.5, 1.13],
+    parts: { main: NOIR('Coque', '#2b2b2b') },
+    build(k, w, d, h) {
+      const y = h - 0.09;
+      ringOf(3, a => k.rod('black', 0.01, [0, y * 0.55, 0], [Math.sin(a) * w * 0.45, 0.01, Math.cos(a) * d * 0.45]));
+      k.cyl('black', 0.012, 0.012, y * 0.5, 0, y * 0.5, 0, 12);
+      k.box('main', 0.22, 0.09, 0.17, 0, y, 0, 0.012); k.disc('black', 0.032, 0.015, 0.05, y + 0.045, 0.087); k.disc('screen', 0.025, 0.004, 0.05, y + 0.045, 0.095);
+    } },
+  pegboard: { label: 'Panneau perforé', cat: 'bureau', mount: 'wall', y: 1.1, dims: [0.56, 0.12, 0.56],
+    parts: { main: P.metal('#1b1b1b', 'Panneau'), second: NOIR('Bacs', '#d9d6cf') },
+    build(k, w, d, h) {
+      const zb = -d / 2, nx = Math.max(3, Math.round(w / 0.07)), ny = Math.max(3, Math.round(h / 0.07));
+      k.box('main', w, h, 0.015, 0, 0, zb + 0.0075, 0.004);
+      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) k.box('soil', 0.007, 0.018, 0.002, -w / 2 + w * (i + 0.5) / nx, h * (j + 0.5) / ny - 0.009, zb + 0.016);
+      for (let i = 0; i < 3; i++) k.box('second', w * 0.26, h * 0.13, d * 0.7, -w / 2 + w * 0.18, h * (0.08 + i * 0.3), zb + 0.015 + d * 0.35, 0.006);
+      for (const [x, y] of [[0.12, 0.72], [0.32, 0.72], [0.05, 0.36], [0.22, 0.36], [0.39, 0.36]]) { k.rod('chrome', 0.003, [w * x, h * y, zb + 0.015], [w * x, h * y, zb + 0.06], 6); k.rod('chrome', 0.003, [w * x, h * y, zb + 0.06], [w * x, h * y + 0.02, zb + 0.065], 6); }
+    } },
+
+  // --------------------------- SALON ET RANGEMENT ---------------------------
+  cubeShelfBooks: { label: 'Grande étagère 25 cases garnie', cat: 'salon', dims: [1.82, 0.39, 1.82],
+    parts: { main: P.laque('#f4f4f2', 'Structure'), second: P.tissu('#1b1b1b', 'Boîtes') },
+    build(k, w, d, h) {
+      const nx = Math.max(1, Math.round((w - 0.04) / 0.355)), ny = Math.max(1, Math.round((h - 0.04) / 0.355)), T = 0.038, t = 0.016;
+      for (const s of [-1, 1]) k.box('main', T, h, d, s * (w / 2 - T / 2), 0, 0);
+      for (const y of [0, h - T]) k.box('main', w - 2 * T, T, d, 0, y, 0);
+      const cw = (w - 2 * T) / nx, ch = (h - 2 * T) / ny;
+      for (let i = 1; i < nx; i++) k.box('main', t, h - 2 * T, d - 0.005, -w / 2 + T + cw * i, T, 0);
+      for (let j = 1; j < ny; j++) k.box('main', w - 2 * T, t, d - 0.005, 0, T + ch * j - t / 2, 0);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        const x0 = -w / 2 + T + cw * i + t / 2, y = T + ch * j + (j ? t / 2 : 0), iw = cw - t, ih = ch - t;
+        const boxes = j === 0 || (j === 1 && ny > 3 && i % 2 === 0); // boîtes en bas, livres au-dessus
+        if (boxes) { k.box('second', iw - 0.015, ih - 0.012, d - 0.04, x0 + iw / 2, y, 0.005, 0.01); k.box('black', 0.08, 0.02, 0.003, x0 + iw / 2, y + ih * 0.76, d / 2 - 0.014); }
+        else bookRow(k, x0 + 0.005, x0 + iw * ((i * 3 + j) % 7 === 0 ? 0.6 : 1) + 0.02, y, ih, d, 11 + i * 31 + j * 97);
+      }
+    } },
+  ladderShelfMetal: { label: 'Étagère échelle bois et métal', cat: 'salon', dims: [0.6, 0.35, 1.88],
+    parts: { main: P.bois('#4a2f1e', 'Tablettes'), second: P.metal('#1a1a1a', 'Montants') },
+    build(k, w, d, h) {
+      const n = Math.max(3, Math.round(h / 0.4)), u = 0.03, top = Math.max(0.12, d * 0.35);
+      for (const s of [-1, 1]) k.rod('second', u / 2, [s * (w / 2 - u / 2), 0, d / 2 - u / 2], [s * (w / 2 - u / 2), h, -d / 2 + top], 4);
+      for (let i = 0; i < n; i++) { const y = 0.04 + (h - 0.14) * i / (n - 1), depth = d - (d - top) * y / h; k.box('main', w - 2 * u, 0.022, depth, 0, y, -d / 2 + depth / 2); }
+    } },
+  rugChecker: { label: 'Tapis damier', cat: 'salon', dims: [1.4, 2.0, 0.012],
+    parts: { main: P.tissu('#ece4d4', 'Fond'), second: P.tissu('#2c3520', 'Carreaux') },
+    build(k, w, d, h) {
+      rugBase(k, w, d, h);
+      const nx = Math.max(3, Math.round(w / 0.2)), nz = Math.max(3, Math.round(d / 0.2)), cw = (w - 0.02) / nx, cd = (d - 0.02) / nz;
+      for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) if ((i + j) % 2) k.box('second', cw, 0.002, cd, -w / 2 + 0.01 + cw * (i + 0.5), h, -d / 2 + 0.01 + cd * (j + 0.5));
+    } },
+  rugArches: { label: 'Tapis à arches', cat: 'salon', dims: [2.0, 2.9, 0.015],
+    parts: { main: P.tissu('#ebe6dc', 'Fond'), second: P.tissu('#d9d2c4', 'Motif') },
+    build(k, w, d, h) {
+      rugBase(k, w, d, h);
+      const nx = Math.max(2, Math.round(w / 0.5)), nz = Math.max(2, Math.round(d / 0.5)), cw = w / nx, cd = d / nz;
+      for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) for (const f of [0.92, 0.6, 0.28]) {
+        const geo = new THREE.RingGeometry(Math.max(0.01, f - 0.13), f, 24, 1, 0, Math.PI);
+        geo.rotateX(-Math.PI / 2); geo.scale(cw / 2, 1, cd * 0.92); geo.translate(-w / 2 + cw * (i + 0.5), h + 0.002, -d / 2 + cd * (j + 0.97));
+        k.add(geo, 'second').castShadow = false;
+      }
+    } },
+  figurineShelves: { label: 'Étagères à figurines', cat: 'bureau', mount: 'wall', y: 1.5, dims: [0.8, 0.15, 0.7],
+    parts: { main: P.metal('#161616', 'Étagères'), second: NOIR('Figurines', '#c9c3b8') },
+    build(k, w, d, h) {
+      const n = Math.max(2, Math.round(h / 0.25)), step = (h - 0.16) / (n - 1);
+      for (let i = 0; i < n; i++) {
+        k.box('main', w, 0.02, d, 0, step * i, 0);
+        for (let j = 0; j < 4; j++) { const fh = 0.09 + ((i * 7 + j * 3) % 5) * 0.01, x = -w / 2 + 0.1 + j * (w - 0.2) / 3, y = step * i + 0.02; k.cyl((i + j) % 3 ? 'second' : 'black', 0.014, 0.026, fh * 0.75, x, y, 0, 12); k.sph((i + j) % 3 ? 'second' : 'black', 0.018, x, y + fh * 0.85, 0); }
+      }
+    } },
+  shoppingBag: { label: 'Sac de courses', cat: 'rangement', dims: [0.38, 0.2, 0.42],
+    parts: { main: { label: 'Sac', mat: 'tissu', color: '#d9cfc2', gloss: 0 } },
+    build(k, w, d, h) { const b = h * 0.78; k.box('main', w, b, d, 0, 0, 0, 0.015); for (const s of [-1, 1]) { const t = k.torus('main', 1, 0.05, 0, 0, 0, 0); t.scale.set(w * 0.2, h - b - 0.01, 0.08); t.position.set(0, b, s * (d / 2 - 0.01)); } } },
+  shoppingTrolley: { label: 'Chariot de courses', cat: 'rangement', dims: [0.4, 0.35, 0.95],
+    parts: { main: P.tissu('#5a5c60', 'Sac'), second: P.metal('#2b2b2c', 'Armature') },
+    build(k, w, d, h) {
+      k.box('main', w * 0.88, h * 0.62, d * 0.68, 0, 0.09, d * 0.08, 0.03); k.box('main', w * 0.9, 0.06, d * 0.7, 0, 0.09 + h * 0.6, d * 0.08, 0.025);
+      for (const s of [-1, 1]) { k.rod('second', 0.009, [s * w * 0.32, 0.06, -d * 0.3], [s * w * 0.32, h - 0.01, -d * 0.42]); const r = k.cyl('black', 0.075, 0.075, 0.03, 0, -0.015, 0, 24); r.rotation.z = Math.PI / 2; r.position.set(s * w * 0.46, 0.075, -d * 0.24); }
+      k.rod('second', 0.012, [-w * 0.32, h - 0.012, -d * 0.42], [w * 0.32, h - 0.012, -d * 0.42]);
+    } },
+  dryingRack: { label: 'Étendoir à linge', cat: 'rangement', dims: [0.7, 0.6, 1.7],
+    parts: { main: P.metal('#e9e9e9', 'Armature'), second: P.tissu('#2f8a83', 'Linge') },
+    build(k, w, d, h) {
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.cyl('main', 0.01, 0.01, h, sx * (w / 2 - 0.01), 0, sz * (d / 2 - 0.01), 8);
+      for (let i = 1; i <= 4; i++) { const y = h * i / 4.3; for (let j = 0; j < 6; j++) { const z = -d / 2 + 0.03 + (d - 0.06) * j / 5; k.rod('main', 0.004, [-w / 2 + 0.01, y, z], [w / 2 - 0.01, y, z], 6); } }
+      for (const [i, z, len] of [[3, 0.1, 0.36], [3, -0.3, 0.3], [2, 0.3, 0.32]]) k.box('second', w * 0.8, h * len * 0.6, 0.012, 0, h * i / 4.3 - h * len * 0.6, z * d, 0.004);
+    } },
+  ironingBoard: { label: 'Table à repasser pliée', cat: 'rangement', dims: [0.36, 0.1, 1.3],
+    parts: { main: P.tissu('#c46b9b', 'Housse'), second: P.metal('#d9dadc', 'Pieds') },
+    build(k, w, d, h) {
+      const geo = new THREE.ExtrudeGeometry(archShape(w, h - 0.05), { depth: 0.03, bevelEnabled: false });
+      geo.translate(0, 0.05, d / 2 - 0.03); k.add(geo, 'main');
+      for (const s of [-1, 1]) k.rod('second', 0.01, [s * w * 0.3, 0, -d * 0.3], [-s * w * 0.2, h * 0.8, 0]);
+      k.rod('second', 0.01, [-w * 0.4, 0.012, -d * 0.3], [w * 0.4, 0.012, -d * 0.3]);
+    } },
+  foldedChairs: { label: 'Chaises pliantes rangées', cat: 'rangement', dims: [0.45, 0.16, 0.85],
+    parts: { main: P.metal('#1d1d1d', 'Chaises') },
+    build(k, w, d, h) { const n = Math.max(1, Math.round(d / 0.05)); for (let i = 0; i < n; i++) { const z = -d / 2 + d * (i + 0.5) / n; for (const s of [-1, 1]) k.cyl('main', 0.011, 0.011, h, s * (w / 2 - 0.012), 0, z, 10); k.box('main', w - 0.05, 0.2, 0.015, 0, h - 0.24, z, 0.004); k.box('main', w - 0.06, 0.38, 0.02, 0, 0.16, z, 0.006); } } },
+
+  // -------------------------- CUISINE, BAIN, BALCON -------------------------
+  hoodSlanted: { label: 'Hotte inclinée en verre', cat: 'cuisine', mount: 'wall', y: 1.5, dims: [0.6, 0.4, 0.9],
+    parts: { main: { label: 'Hotte', mat: 'laque', color: '#121214', gloss: 0.9 } },
+    build(k, w, d, h) { k.box('main', 0.26, h - 0.25, 0.22, 0, 0.25, -d / 2 + 0.11); const g = k.box('main', w, 0.42, 0.035, 0, -0.21, 0, 0.006); g.rotation.x = -0.65; g.position.set(0, 0.2, -d / 2 + 0.23); k.box('black', w * 0.7, 0.05, d * 0.5, 0, 0.06, -d * 0.12); } },
+  showerCurtain: { label: 'Rideau de douche', cat: 'sdb', mount: 'wall', y: 0.25, dims: [1.7, 0.08, 1.78],
+    parts: { main: P.tissu('#e9efe6', 'Rideau'), second: P.metal('#d9dadc', 'Tringle') },
+    build(k, w, d, h) { drape(k, 'main', -w / 2 + 0.01, w / 2 - 0.01, h - 0.04, 0, 0, d * 0.35, 0.14); k.rod('second', 0.01, [-w / 2, h - 0.012, 0], [w / 2, h - 0.012, 0]); } },
+  deckTiles: { label: 'Dalles de bois (caillebotis)', cat: 'exterieur', dims: [1.8, 1.2, 0.025],
+    parts: { main: P.bois('#5e4535', 'Lattes') },
+    build(k, w, d, h) {
+      const nx = Math.max(1, Math.round(w / 0.3)), nz = Math.max(1, Math.round(d / 0.3)), cw = w / nx, cd = d / nz;
+      k.box('black', w - 0.01, h * 0.4, d - 0.01, 0, 0, 0);
+      for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) for (let q = 0; q < 4; q++) {
+        const x = -w / 2 + cw * (i + 0.5), z = -d / 2 + cd * (j + 0.5), o = (q - 1.5) / 4;
+        if ((i + j) % 2) k.box('main', cw - 0.006, h * 0.6, cd / 4 - 0.008, x, h * 0.4, z + o * cd); else k.box('main', cw / 4 - 0.008, h * 0.6, cd - 0.006, x + o * cw, h * 0.4, z);
+      }
+    } },
+
+  // --------------------------- DÉCO ET PLANTES ------------------------------
+  christmasTree: { label: 'Sapin de Noël', cat: 'deco', dims: [0.8, 0.8, 1.6],
+    parts: { main: { label: 'Sapin', mat: 'velours', color: '#2f4a32', gloss: 0 }, second: { label: 'Boules', mat: 'laque', color: '#b8322a', gloss: 0.9 } },
+    build(k, w, d, h) {
+      k.cyl('soil', 0.025, 0.03, 0.18, 0, 0, 0, 12); k.cyl('black', w * 0.18, w * 0.15, 0.08, 0, 0, 0, 24);
+      for (let i = 0; i < 4; i++) {
+        const r = w / 2 * (1 - i * 0.22), ch = (h - 0.2) * 0.4, y = 0.14 + i * (h - 0.2 - ch) / 3;
+        k.cyl('main', 0.004, r, ch, 0, y, 0, 24, d / w);
+        for (let j = 0; j < 7 - i; j++) { const a = j * Math.PI * 2 / (7 - i) + i; k.sph(j % 3 ? 'second' : 'chrome', 0.024, Math.cos(a) * r * 0.86, y + ch * 0.13, Math.sin(a) * r * 0.86 * d / w); }
+      }
+      k.sph('light', 0.03, 0, h - 0.035, 0);
+    } },
+  wireSculpture: { label: 'Sculpture à facettes', cat: 'deco', mount: 'surface', dims: [0.2, 0.14, 0.2],
+    parts: { main: P.metal('#c9a24a', 'Sculpture') },
+    build(k, w, d, h) { const g = new THREE.IcosahedronGeometry(0.5, 0); g.scale(w, h, d); g.translate(0, h / 2, 0); k.add(g, 'main'); } },
+  bareBulb: { label: 'Ampoule nue', cat: 'deco', mount: 'ceiling', dims: [0.1, 0.1, 0.16],
+    parts: { main: NOIR('Douille', '#f2f2f2') },
+    build(k, w, d, h) { k.sph('light', 0.035, 0, 0.045, 0, 1, 1.3, 1); k.cyl('main', 0.016, 0.016, 0.04, 0, 0.085, 0, 16); k.cyl('main', 0.004, 0.004, Math.max(0.01, h - 0.13), 0, 0.12, 0, 8); k.cyl('main', w / 2, w / 2, 0.01, 0, h - 0.01, 0, 24); } },
+  domePendant: { label: 'Suspension dôme en métal', cat: 'deco', mount: 'ceiling', dims: [0.36, 0.36, 0.6],
+    parts: { main: P.metal('#161616', 'Abat-jour') },
+    build(k, w, d, h) { const r = w / 2, s = Math.min(0.22, h * 0.45); k.lathe('main', [[r, 0], [r * 0.96, s * 0.3], [r * 0.75, s * 0.65], [r * 0.35, s * 0.93], [0.02, s], [0.02, s - 0.006], [r * 0.34, s * 0.93 - 0.006], [r * 0.73, s * 0.63], [r * 0.93, s * 0.3], [r * 0.97, 0], [r, 0]]); k.sph('light', 0.04, 0, s * 0.35, 0); k.cyl('black', 0.004, 0.004, h - s, 0, s, 0, 8); k.cyl('main', 0.05, 0.05, 0.02, 0, h - 0.02, 0, 24); } },
+  globeLamp: { label: 'Lampe globe à poser', cat: 'deco', mount: 'surface', dims: [0.2, 0.2, 0.24],
+    parts: { main: { label: 'Globe', mat: 'verre', color: '#f2a019', gloss: 1 }, second: P.metal('#161616', 'Socle') },
+    build(k, w, d, h) { const r = Math.min(w / 2, h * 0.45), b = Math.max(0.02, h - 2 * r + 0.01); k.cyl('second', r * 0.45, r * 0.55, b, 0, 0, 0, 24); k.sph('main', r, 0, h - r, 0); k.sph('light', r * 0.4, 0, h - r, 0); } },
+  ovalMirror: { label: 'Miroir ovale', cat: 'deco', mount: 'wall', y: 1.1, dims: [0.45, 0.03, 0.7],
+    parts: { main: P.bois('#c9a26b', 'Cadre') },
+    build(k, w, d, h) { const f = k.disc('main', 1, d * 0.8, 0, 0, 0); f.scale.set(w / 2, h / 2, 1); f.position.set(0, h / 2, -d * 0.1); const g = k.disc('mirror', 1, 0.004, 0, 0, 0); g.scale.set(w / 2 - 0.025, h / 2 - 0.025, 1); g.position.set(0, h / 2, d / 2 - 0.004); } },
+  driedFlowers: { label: 'Vase et herbes séchées', cat: 'plantes', mount: 'surface', dims: [0.25, 0.25, 0.7],
+    parts: { main: P.cera('#9c968c', 'Vase'), second: P.tissu('#e6d6b8', 'Herbes') },
+    build(k, w, d, h) {
+      const vh = h * 0.36, r = w * 0.26;
+      k.lathe('main', [[r * 0.7, 0], [r, vh * 0.35], [r * 0.85, vh * 0.7], [r * 0.45, vh * 0.92], [r * 0.55, vh], [r * 0.4, vh], [r * 0.3, vh * 0.9]]);
+      for (let i = 0; i < 7; i++) {
+        const a = i * 2.4, sp = w * 0.4 * (0.4 + 0.3 * (i % 3)), tip = [Math.cos(a) * sp, h - 0.09 - (i % 4) * 0.05, Math.sin(a) * sp * d / w];
+        k.rod('second', 0.003, [0, vh * 0.8, 0], tip, 5);
+        const p = k.sph('second', 1, 0, 0, 0, 0.024, 0.08, 0.024); p.position.set(...tip); p.rotation.set(tip[2] * 1.2, 0, -tip[0] * 1.2);
+      }
+    } },
+  trailingPlant: { label: 'Plante retombante (pothos)', cat: 'plantes', mount: 'surface', dims: [0.28, 0.28, 0.3],
+    parts: { main: P.cera('#b4603a', 'Pot'), second: { label: 'Feuillage', mat: 'plastique', color: '#4f7a35', gloss: 0.3 } },
+    build(k, w, d, h) { // les lianes tombent devant le meuble, sous le niveau du pot
+      const pr = w * 0.29, ph = h * 0.47, r = seededRandom(5), z0 = d * 0.52, trail = h * 2.2;
+      k.cyl('main', pr, pr * 0.76, ph, 0, 0, 0, 24); k.cyl('soil', pr * 0.9, pr * 0.9, 0.01, 0, ph - 0.008, 0, 20);
+      const leaf = (x, y, z, s) => { const m = k.sph('second', 1, 0, 0, 0, s * 0.8, s, s * 0.12); m.position.set(x, y, z); m.rotation.set(r() * 1.2 - 0.6, r() * 3, r() * 2 - 1); };
+      for (let i = 0; i < 16; i++) leaf((r() - 0.5) * w * 0.7, ph + r() * (h - ph) * 0.8, (r() - 0.5) * d * 0.7, 0.035);
+      for (let v = 0; v < 4; v++) {
+        const x = (v - 1.5) * w / 4, end = -trail * (0.6 + 0.4 * r()), pts = [[x * 0.4, ph, pr * 0.7], [x, ph + 0.02, z0 * 0.8], [x * 1.2, end * 0.45, z0 + 0.02], [x * 1.3, end, z0 + 0.03]];
+        const curve = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)));
+        k.add(new THREE.TubeGeometry(curve, 20, 0.003, 4), 'second');
+        for (let i = 1; i <= 10; i++) { const p = curve.getPoint(i / 10); leaf(p.x + (i % 2 ? 0.02 : -0.02), p.y, p.z + 0.01, 0.03); }
+      }
+    } },
+});
+
 // Sous-rubriques du catalogue : [titre, types]. Un meuble absent d'ici s'affiche sous « Autres ».
 const SECTIONS = {
   salon: [
@@ -1775,8 +2053,9 @@ const SECTIONS = {
     ['Fauteuils & poufs', 'armchair loungeChair boucleArmchair wingChair reclinerChair rockingChair rattanArmchair eggChair footstool pouf jutePouf beanBag floorCushion'],
     ['Tables basses', 'coffeeTable coffeeSquare coffeeRound coffeeOval liftCoffee nestingTables sideTable tulipSideTable'],
     ['Télé & meubles TV', 'tvUnitSmall tvUnit caneTvUnit tvUnitLong tvUnitWall tvWallUnit tv43 tv tv75 tvWall'],
-    ['Bibliothèques & rangements', 'shelfNarrow bookshelf shelfWide shelfLow ladderShelf cubeShelf cubeShelfTall cubeShelfBig caneSideboard displayCabinet'],
-    ['Tapis', 'rug rugLarge rugRunner rugRound'], ['Autres', 'woodStove piano'],
+    ['Bibliothèques & rangements', 'shelfNarrow bookshelf shelfWide shelfLow ladderShelf ladderShelfMetal cubeShelf cubeShelfTall cubeShelfBig cubeShelfBooks caneSideboard displayCabinet'],
+    ['Tapis', 'rug rugLarge rugRunner rugRound rugChecker rugArches'],
+    ['Musique', 'piano midiKeyboard midiKeyboardUp guitarStand guitarWall gigBag guitarAmp'], ['Autres', 'woodStove'],
   ],
   repas: [
     ['Tables', 'tableSquare table4 diningTable tableExtend oakTable table10 tableOval diningRound tulipTable compassTable tableWall highTable'],
@@ -1792,23 +2071,25 @@ const SECTIONS = {
   ],
   bureau: [
     ['Bureaux', 'deskSmall desk trestleDesk deskLarge deskCorner deskStanding secretary'], ['Sièges', 'officeChair gamingChair rattanDeskChair'],
-    ['Rangements', 'drawerPedestal officeCabinet wallShelf shelfTrio'], ['À poser', 'monitor laptop deskLamp'],
+    ['Rangements', 'drawerPedestal officeCabinet wallShelf shelfTrio figurineShelves pegboard'],
+    ['À poser', 'monitor monitorArm monitorOnArm laptop deskLamp laserPrinter printer3d projector'], ['Autres', 'projectorTripod'],
   ],
   cuisine: [
     ['Meubles bas', 'kitchenNarrow kitchenBase kitchenDrawers kitchenDoors kitchenCorner kitchenSink'],
     ['Hauts & colonnes', 'kitchenWall kitchenWall80 kitchenShelf kitchenOvenTower kitchenPantry'],
     ['Gros électroménager', 'kitchenCooktop ovenBase rangeCooker hobOnly dishwasher dishwasherSlim fridgeSmall fridge fridgeUS freezerUpright freezerChest wineFridge'],
-    ['Hottes', 'hoodCombo hoodFlat hoodCabinet hood hoodIsland'],
+    ['Hottes', 'hoodCombo hoodFlat hoodCabinet hood hoodSlanted hoodIsland'],
     ['Petits appareils', 'microwave miniOven airFryer coffeeMaker kettle toaster standMixer'],
     ['Îlots & bar', 'islandSmall island dinette'], ['Autres', 'kitchenBin'],
   ],
   sdb: [
-    ['Lavabos', 'handBasin sinkUnit sinkDouble'], ['Baignoires & douches', 'bathtub bathFree shower showerWalkIn'], ['WC', 'toilet toiletWall'],
+    ['Lavabos', 'handBasin sinkUnit sinkDouble'], ['Baignoires & douches', 'bathtub bathFree shower showerWalkIn showerCurtain'], ['WC', 'toilet toiletWall'],
     ['Rangements', 'bathColumn mirrorCabinet laundryBasket'], ['Linge & chauffage', 'washer washerTop dryer washerDryer waterHeater towelRadiator'],
   ],
   rangement: [
     ['Entrée', 'console halfMoonConsole hallUnit coatRack wallHooks'], ['Chaussures', 'shoeCabinet shoeSlim shoeBench'],
     ['Placards & étagères', 'storageLow storageUnit storageTall metalShelf wallCube wineRack clothesRail vacuum'],
+    ['Linge & courses', 'dryingRack ironingBoard shoppingTrolley shoppingBag foldedChairs'],
   ],
 };
 // Meubles d'une catégorie, regroupés : [[titre, [[type, def], …]], …] (titre vide = pas de sous-rubrique)
