@@ -1,0 +1,43 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Toute personne avec un compte Google peut créer ses projets.
+    // Un projet n'est visible que par ses membres (adresses Google en minuscules).
+    function connecte() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function adresse() { return request.auth.token.email.lower(); }
+    // Chaque enregistrement doit suivre le précédent ; rien n'est jamais effacé pour de bon.
+    function suite() { return request.resource.data.rev == resource.data.rev + 1; }
+
+    match /projets/{projet} {
+      allow read: if connecte() && adresse() in resource.data.membres;
+      allow create: if connecte() && request.resource.data.rev == 1
+        && request.resource.data.proprietaire == adresse()
+        && request.resource.data.membres == [adresse()];
+      allow update: if connecte() && adresse() in resource.data.membres && suite()
+        && request.resource.data.proprietaire == resource.data.proprietaire
+        && (
+          // le propriétaire gère les membres et la suppression
+          (adresse() == resource.data.proprietaire
+            && adresse() in request.resource.data.membres
+            && request.resource.data.membres.size() <= 10)
+          // les autres changent le nom et le plan…
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rev', 'at', 'schema', 'nom', 'plan'])
+          // … ou quittent le projet
+          || (adresse() != resource.data.proprietaire
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rev', 'at', 'membres'])
+            && request.resource.data.membres == resource.data.membres.removeAll([adresse()]))
+        );
+
+      match /{type}/{id} {
+        function membre() {
+          return connecte() && adresse() in get(/databases/$(database)/documents/projets/$(projet)).data.membres;
+        }
+        allow read: if membre();
+        allow create: if membre() && type in ['versions', 'creations'] && request.resource.data.rev == 1;
+        allow update: if membre() && suite();
+      }
+    }
+  }
+}

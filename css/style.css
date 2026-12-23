@@ -137,6 +137,17 @@ textarea { min-height: 150px; font-size: 16px; resize: vertical; }
 .part-mode { margin-top: 12px; }
 .part-mode h3 { margin: 0 0 8px; font-size: 15px; }
 
+/* compte et sauvegarde en ligne */
+.account { display: flex; align-items: center; gap: 10px; background: #eef3ee; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+.account.col { flex-direction: column; align-items: stretch; gap: 4px; }
+.account .grow { flex: 1; min-width: 0; }
+.account .t { font-weight: 700; }
+.account .s { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.account .btn:not(.primary) { background: var(--card); font-size: 13px; flex: none; }
+
+.li.proj { width: 100%; text-align: left; margin-bottom: 12px; min-height: 44px; }
+.li.proj .grow { display: flex; flex-direction: column; }
+
 /* listes */
 .list { display: flex; flex-direction: column; gap: 6px; }
 .li { display: flex; align-items: center; gap: 8px; background: #f7f4ef; border-radius: 12px; padding: 10px 12px; }
