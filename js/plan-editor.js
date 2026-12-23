@@ -60,7 +60,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', onSave, 
   root.innerHTML = `
     <div class="ws-top">
       <button class="round small" data-a="close" aria-label="Fermer">✕</button>
-      <input class="ws-name" maxlength="40" value="${esc(name)}" aria-label="Nom de l'appartement">
+      <input class="ws-name" maxlength="60" value="${esc(name)}" aria-label="Nom de l'appartement">
       <button class="round small" data-a="undo" aria-label="Annuler" title="Annuler">↶</button>
       <button class="btn primary" data-a="save">✓ Terminé</button>
     </div>
@@ -413,7 +413,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', onSave, 
       if (document.activeElement?.matches?.('.pe input')) document.activeElement.blur();
       if (!draw.rooms.length) return toast('Ajoute au moins une pièce');
       if (overlapping(draw).size && !confirm('Des pièces se chevauchent (en rouge). Terminer quand même ?')) return;
-      const label = nameIn.value.trim().slice(0, 40) || 'Mon appartement';
+      const label = nameIn.value.trim().slice(0, 60) || 'Mon appartement';
       try { await onSave(buildPlan(copy(draw)), label); }
       catch (e) { console.warn('plan', e); saveDraft(); return toast('Enregistrement impossible, ton dessin est gardé en brouillon', 4000); }
       localStorage.removeItem(DRAFT); destroy();
