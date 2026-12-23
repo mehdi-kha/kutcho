@@ -8,7 +8,7 @@ Aucune installation, aucune IA dans l'app : tout tourne dans le navigateur. Il f
 - **Voir l'appart en 3D** (vue d'ensemble « maison de poupée », plan vu de dessus, ou « Visite » à hauteur d'yeux).
 - **Bouger la vue comme une carte** (Google Earth, Apple Plans) : un doigt déplace, deux doigts zooment, tournent et inclinent. En visite, on regarde en glissant et on avance avec le bouton « Avancer » ou en touchant le sol.
 - **Toucher ce qu'on veut changer** : un meuble, un mur, un sol ou une porte. Rien ne bouge par erreur : un meuble ne se déplace que si on a choisi « Déplacer », et chaque action s'annule.
-- **Ajouter des meubles** depuis un catalogue d'environ 270 modèles génériques, du petit au grand gabarit, rangés par catégories en images, avec une recherche par nom (« frigo » trouve le réfrigérateur).
+- **Ajouter des meubles** depuis un catalogue d'environ 310 modèles génériques, du petit au grand gabarit, rangés par catégories en images, avec une recherche par nom (« frigo » trouve le réfrigérateur).
 - **Déplacer, tourner, changer la taille et les couleurs** : quatre boutons quand un meuble est choisi. Avec « Déplacer », deux doigts le font tourner. La vue se décale pour que le panneau ne cache pas le meuble.
 - **Pensée pour l'iPhone** : ajoutable à l'écran d'accueil (Safari → Partager → « Sur l'écran d'accueil »), respecte l'encoche, pas de zoom intempestif, plan présenté « debout » en portrait, résolution 3D qui s'adapte si le téléphone rame.
 - **Personnaliser** chaque meuble : matière (tissu, velours, cuir, bois, laqué, métal, verre, marbre, rotin…), couleur et curseur « mat ↔ brillant », dimensions au centimètre.
@@ -59,6 +59,7 @@ Chaque push sur `main` déploie automatiquement le site sur GitHub Pages (workfl
 | `js/welcome.js` | L'accueil : connexion obligatoire et premier projet. |
 | `js/plan-editor.js` | L'éditeur de plan (écran et gestes). |
 | `js/plan-draw.js` | La géométrie des plans dessinés : pièces → murs. Tests : `node tests/plan-draw.test.mjs`. |
+| `tools/homedesigner.mjs` | Convertit l’appartement du projet homedesigner au format de Kutcho : `node tools/homedesigner.mjs > appartement.json`. |
 | `js/catalog.js` | Le catalogue de meubles (formes générées par code). |
 | `js/materials.js` | Matières, textures procédurales et nuancier. |
 | `js/apartment.js` | Construction 3D des murs, sols, portes et fenêtres, et format d'un plan. |
