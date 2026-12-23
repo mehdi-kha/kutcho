@@ -4,8 +4,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as projects from './projects.js';
 import { CATALOG, CATEGORIES, FIXED, buildFurniture, catalogSections, registerCustom, unregisterCustom } from './catalog.js';
 import { MATERIALS, FLOOR_MATERIALS, WALL_MATERIALS, PALETTE, makeMaterial, colorName, glossName, texturePreview } from './materials.js';
-import { buildApartment, DEFAULT_WALL, polygonArea, planBounds } from './apartment.js';
+import { buildApartment, DEFAULT_WALL, polygonArea, planBounds, openingKey } from './apartment.js';
 import { openWorkshop } from './workshop.js';
+import { openPlanEditor, isEditable } from './plan-editor.js';
 import { createSync } from './sync.js';
 import * as cloud from './cloud.js';
 
@@ -461,7 +462,7 @@ function applySurfaces() {
   for (const w of apt.walls) {
     if (w.data.railing) continue;
     for (const [side, idx] of [['a', 4], ['b', 5]]) {
-      const spec = v.walls[`${w.index}:${side}`] || v.walls['*'] || DEFAULT_WALL;
+      const spec = v.walls[w.keys[side]] || v.walls['*'] || DEFAULT_WALL;
       const old = w.arr[idx];
       w.arr[idx] = makeMaterial(spec, 'wall');
       old.dispose();
@@ -607,7 +608,7 @@ function fitToWindow(item, def, s) {
   (pw?.openings || []).forEach((o, oi) => {
     if (o.type !== 'window') return;
     const d = Math.abs(o.at - s.t);
-    if (d < o.width / 2 + 0.6 && (!best || d < best.d)) best = { d, o, key: `${s.wall.index}:${oi}` };
+    if (d < o.width / 2 + 0.6 && (!best || d < best.d)) best = { d, o, key: openingKey(o, s.wall.index, oi) };
   });
   if (!best) { delete item.win; return; }
   const { o } = best, { a, u } = s.wall.data;
@@ -791,7 +792,7 @@ function firstHit(e) {
         const { a, n } = w.data;
         side = ((camera.position.x - a[0]) * n[0] + (camera.position.z - a[1]) * n[1]) >= 0 ? 'a' : 'b';
       }
-      return { type: 'wall', index: o.userData.index, side, point: h.point };
+      return { type: 'wall', key: w.keys[side], point: h.point };
     }
     while (o && !o.userData.itemId) o = o.parent;
     if (o) return { type: 'item', id: o.userData.itemId, point: h.point };
@@ -1027,7 +1028,7 @@ function handleTap(e) {
   if (hit?.type === 'item') { select(hit.id); return; }
   if (!hit || hit.type === 'floor') { const near = nearItem(e); if (near && near !== selectedId) { select(near); return; } }
   if (selectedId) { select(null); return; }
-  if (hit?.type === 'wall') openSurfaceSheet({ kind: 'wall', key: `${hit.index}:${hit.side}` });
+  if (hit?.type === 'wall') openSurfaceSheet({ kind: 'wall', key: hit.key });
   else if (hit?.type === 'floor') openSurfaceSheet({ kind: 'floor', key: hit.roomId });
   else if (sheetState.mode === 'surface') closeSheet();
 }
@@ -1406,14 +1407,16 @@ function processThumbs() {
 function focusRoom(room) {
   setView(view === 'plan' ? 'plan' : view, room);
 }
+const roomArea = r => r.area ?? polygonArea(r.polygon); // plan dessiné : surface entre les murs
 function openRooms() {
   openSheet('rooms', 'Pièces & murs', body => {
     body.innerHTML = `
       <div class="section" style="margin-top:4px"><h3>Aller dans une pièce</h3><div class="list">
-        ${PLAN.rooms.map(r => `<div class="li"><div class="grow"><div class="t">${esc(r.name)}</div><div class="s">${polygonArea(r.polygon).toFixed(1).replace('.', ',')} m²</div></div>
+        ${PLAN.rooms.map(r => `<div class="li"><div class="grow"><div class="t">${esc(r.name)}</div><div class="s">${roomArea(r).toFixed(1).replace('.', ',')} m²</div></div>
           <button class="ib" data-go="${r.id}" title="Voir">👁</button><button class="ib" data-floor="${r.id}" title="Sol">🎨</button></div>`).join('')}
-        <div class="li"><div class="grow"><div class="t">Tout l'appartement</div><div class="s">${PLAN.rooms.reduce((a, r) => a + polygonArea(r.polygon), 0).toFixed(1).replace('.', ',')} m² au total</div></div><button class="ib" data-go="*">👁</button></div>
+        <div class="li"><div class="grow"><div class="t">Tout l'appartement</div><div class="s">${PLAN.rooms.reduce((a, r) => a + roomArea(r), 0).toFixed(1).replace('.', ',')} m² au total</div></div><button class="ib" data-go="*">👁</button></div>
       </div></div>
+      ${isEditable(PLAN) ? '<button class="btn block" data-editplan>📐 Modifier le plan</button><p class="hint">Pièces, portes et fenêtres. Tes meubles et tes couleurs sont conservés.</p>' : ''}
       <div class="section"><h3>Hauteur des murs</h3><div class="row">
         ${[['auto', 'Auto'], ['high', 'Hauts'], ['low', 'Bas']].map(([k, l]) => `<button class="chip ${wallMode === k ? 'on' : ''}" data-wm="${k}">${l}</button>`).join('')}
       </div><p class="hint">« Auto » efface les murs qui se trouvent entre toi et la pièce.</p></div>
@@ -1426,6 +1429,7 @@ function openRooms() {
         <p class="hint">Touche une porte dans la vue 3D pour l'ouvrir ou la fermer.</p>
         <p class="hint">Astuce : touche directement un mur ou un sol dans la vue 3D pour changer sa couleur ou sa matière.</p>
       </div>`;
+    const ep = body.querySelector('[data-editplan]'); if (ep) ep.onclick = editPlan;
     body.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
       const r = PLAN.rooms.find(x => x.id === b.dataset.go);
       if (view === 'eye' && !r) setView('3d'); else focusRoom(r || null);
@@ -1701,8 +1705,11 @@ function openProjects() {
           ${cloudUser ? '<button class="ib" data-act="share" title="Partager">👥</button>' : ''}
           <button class="ib" data-act="rename" title="Renommer">✏️</button>
           <button class="ib" data-act="del" title="Supprimer">🗑</button>
-        </div>`).join('')}</div>`;
+        </div>`).join('')}</div>
+      <button class="btn block primary" data-newproj>＋ Nouveau projet</button>
+      <p class="hint">Dessine le plan d'un autre appartement, à partir d'une photo du plan ou de ses mesures.</p>`;
     bindAccount(body);
+    body.querySelector('[data-newproj]').onclick = newProject;
     body.querySelectorAll('[data-p]').forEach(el => el.onclick = e => {
       const p = projects.project(el.dataset.p), act = e.target.closest('button')?.dataset.act;
       if (act === 'rename') {
@@ -1716,6 +1723,17 @@ function openProjects() {
       } else if (p.id === projects.currentId) closeSheet();
       else goToProject(p.id);
     });
+  });
+}
+function newProject() {
+  closeModal(); closeSheet();
+  openPlanEditor({ toast, onSave: (plan, name) => goToProject(projects.createProject({ name, plan })) });
+}
+function editPlan() {
+  closeSheet();
+  openPlanEditor({
+    plan: PLAN, name: projects.current().nom, toast,
+    onSave(plan, name) { projects.updateProject(projects.currentId, { plan, name }); return goToProject(projects.currentId); },
   });
 }
 function removeProject(p) {
@@ -1831,7 +1849,7 @@ function buildPrompt(style, light) {
     const key = `${def.label} (${dims})${parts.length ? ' : ' + parts.join(', ') : ''}`;
     lines.set(key, (lines.get(key) || 0) + 1);
   }
-  const floorSpec = room ? v.floors[room.id] : null;
+  const floorSpec = room ? v.floors[room.id] || room.floor : null;
   const wallSpec = v.walls['*'] || DEFAULT_WALL;
   const wallCounts = {};
   for (const [k, s] of Object.entries(v.walls)) if (k !== '*') { const d = `${WALL_MATERIALS[s.mat]?.label.toLowerCase()} ${colorName(s.color)}`; wallCounts[d] = (wallCounts[d] || 0) + 1; }
@@ -1930,6 +1948,7 @@ function openCapture() {
 // =============================================================================
 function openHelp() {
   openModal('Mode d\'emploi', `<div class="help">
+    <button class="btn block primary" data-newproj>📐 Créer le plan de mon appartement</button>
     <p><b>Bouger la vue</b> : glisse un doigt pour tourner, pince pour zoomer, deux doigts pour te déplacer.</p>
     <p><b>👁️ Voir / ✏️ Modifier</b> (en bas) : en mode <b>Voir</b>, tu te promènes sans risque de bouger un meuble par erreur. Passe en <b>Modifier</b> pour changer l'aménagement.</p>
     <p><b>Bouger un meuble</b> (mode Modifier) : touche-le pour le choisir (il s'entoure en orange), puis choisis l'outil dans le panneau : <b>✥ Déplacer</b> (fais-le glisser), <b>⟳ Tourner</b> (fais tourner ton doigt autour) ou <b>⤢ Taille</b> (tire les pastilles). Raccourci : garde le doigt appuyé sur un meuble une demi-seconde puis glisse-le.</p>
@@ -1944,7 +1963,7 @@ function openHelp() {
     <p><b>Meuble introuvable ?</b> « Meubles » → « Mes créations » → « Créer un meuble » : assemble des formes simples.</p>
     <p><b>Rendu réaliste</b> : « Capture IA » crée une image et un texte à coller dans l'app Gemini (gratuite).</p>
     <p><b>↶</b> annule la dernière action.</p>
-  </div>`);
+  </div>`, body => { body.querySelector('[data-newproj]').onclick = newProject; });
 }
 
 // =============================================================================
