@@ -191,6 +191,7 @@ function resize() {
   const oldAspect = camera.aspect;
   renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.updateProjectionMatrix();
+  if (camera.view?.enabled) applyShift();
   dirty = true;
   // téléphone tourné : on recadre si la vue n'a pas été touchée
   if (viewFresh && view !== 'eye' && (oldAspect < 1) !== (camera.aspect < 1)) setView(view);
@@ -278,6 +279,7 @@ function setView(mode, room = null) {
   controls.update();
   viewFresh = mode !== 'eye';
   dirty = true;
+  if (sheetState.mode) keepInView();
 }
 
 // --- Murs qui s'effacent devant la caméra ---
@@ -485,7 +487,7 @@ function toggleDoor(key) {
   const v = cur(); v.doors ||= {};
   if (v.doors[key]) delete v.doors[key]; else v.doors[key] = true;
   applyDoors(); commit();
-  toast(v.doors[key] ? 'Porte fermée' : 'Porte ouverte', 1200);
+  toast(v.doors[key] ? 'Porte fermée' : 'Porte ouverte', 2500, true);
 }
 function setAllDoors(closed) {
   const v = cur(); v.doors = {};
@@ -577,7 +579,8 @@ function pickHandle(e) {
   const hit = raycaster.intersectObjects(meshes, false)[0];
   return hit ? { ...hit.object.userData.handle, point: hit.point } : null;
 }
-function select(id) {
+function select(id, withTool = null) {
+  if (id !== selectedId) tool = withTool || (id && tool === 'color' ? 'color' : null); // colorier plusieurs meubles à la suite
   selectedId = id;
   showOutline();
   if (id) openItemSheet(); else if (sheetState.mode === 'item') closeSheet();
@@ -718,12 +721,7 @@ function snapEdge(axis, item, coord) {
   const faces = wallFaces(axis, lo, hi).map(w => item[axis] < (w.lo + w.hi) / 2 ? w.lo : w.hi);
   return nearest(faces, SNAP) ?? nearest(neighbourTargets(axis, item, lo, hi).edges, SNAP) ?? Math.round(coord * 20) / 20;
 }
-function setSnap(on) {
-  snapOn = on; localStorage.setItem('sajun-home:snap', on ? '1' : '0');
-  $('#btn-snap').classList.toggle('on', on);
-  $('#btn-snap').setAttribute('aria-pressed', on);
-  toast(on ? '🧲 Aimantation activée' : 'Aimantation désactivée', 1400);
-}
+function setSnap(on) { snapOn = on; localStorage.setItem('sajun-home:snap', on ? '1' : '0'); }
 
 function placeItem(item, x, z, snap = false) {
   const def = CATALOG[item.type];
@@ -752,7 +750,6 @@ function viewCenterPoint() {
   return p;
 }
 function addItem(type) {
-  if (!editMode) setEditMode(true, true);
   tool = 'move';
   const item = newItem(type);
   const p = viewCenterPoint();
@@ -760,8 +757,8 @@ function addItem(type) {
   createItemObj(item);
   placeItem(item, p.x, p.z);
   commit();
-  select(item.id);
-  toast(`${CATALOG[type].label} ajouté — touche-le et fais-le glisser`);
+  select(item.id, 'move');
+  toast(`${CATALOG[type].label} : fais-le glisser pour le placer`);
 }
 
 // =============================================================================
@@ -814,15 +811,13 @@ function nearItem(e, maxPx = 34) {
   }
   return best?.id ?? null;
 }
-// Ce que le doigt vise : un meuble touché directement, sinon un meuble tout proche (si on vise le sol / le vide)
-function itemUnder(e) {
-  const hit = firstHit(e);
-  if (hit?.type === 'item') return hit;
-  if (hit && hit.type !== 'floor') return null;
-  const id = nearItem(e);
-  if (!id) return null;
-  const obj = itemObjs.get(id);
-  return { type: 'item', id, point: new THREE.Vector3(obj.position.x, obj.position.y, obj.position.z) };
+// Le meuble choisi est-il sous le doigt ? Même un peu caché derrière un autre, c'est lui qu'on attrape.
+function selectedUnder(e) {
+  const obj = itemObjs.get(selectedId); if (!obj) return null;
+  setRay(e);
+  const point = raycaster.ray.intersectBox(_box.setFromObject(obj.children[0]), new THREE.Vector3());
+  if (point) return { id: selectedId, point };
+  return nearItem(e) === selectedId ? { id: selectedId, point: obj.position.clone() } : null;
 }
 function startDrag(hit, e) {
   setRay(e);
@@ -836,21 +831,13 @@ function startDrag(hit, e) {
   return true;
 }
 
-// Mode « Voir » : on se promène sans rien pouvoir modifier par erreur. Mode « Modifier » : on touche les meubles.
-let editMode = localStorage.getItem('sajun-home:mode') === 'edit';
-// Outil pour le meuble sélectionné : 'move' (déplacer), 'rotate' (tourner), 'scale' (taille)
-let tool = 'move';
-let viewHintAt = 0;
-function setEditMode(on, quiet = false) {
-  editMode = on; localStorage.setItem('sajun-home:mode', on ? 'edit' : 'view');
-  document.querySelectorAll('.modes button').forEach(b => b.classList.toggle('on', (b.dataset.mode === 'edit') === on));
-  if (!on) { if (selectedId) select(null); if (sheetState.mode === 'surface') closeSheet(); }
-  if (!quiet) toast(on ? '✏️ Modifier : touche un meuble pour le choisir' : '👁️ Voir : promène-toi, rien ne bouge', 1800);
-}
+// Toucher un meuble le choisit, sans rien changer. Il ne bouge que si on a choisi un outil dans son panneau :
+// null (aucun : le doigt fait tourner la vue), 'move' (déplacer), 'rotate' (tourner), 'scale' (taille), 'color' (couleurs)
+let tool = null;
 function setTool(t) {
   tool = t;
   updateHandleScale(); dirty = true;
-  if (sheetState.mode === 'item') refreshSheet();
+  if (sheetState.mode === 'item') { refreshSheet(); $('#sheet-body').scrollTop = 0; }
 }
 // Tourner au doigt : l'angle du doigt autour du centre du meuble (comme un bouton qu'on tourne)
 function itemScreenCenter(id) {
@@ -866,11 +853,9 @@ function startSpin(id, e) {
 }
 
 const pointers = new Map();
-let drag = null, tap = null, longPress = null;
-function cancelLongPress() { clearTimeout(longPress); longPress = null; }
+let drag = null, tap = null;
 canvas.addEventListener('pointerdown', e => {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  cancelLongPress();
   if (pointers.size > 1) {
     tap = null;
     if (drag && !drag.twist && !drag.resize) {
@@ -881,7 +866,6 @@ canvas.addEventListener('pointerdown', e => {
     return;
   }
   tap = { x: e.clientX, y: e.clientY, t: performance.now() };
-  if (!editMode) return; // mode « Voir » : seule la caméra bouge
   const hh = selectedId && tool === 'scale' && pickHandle(e);
   if (hh) {
     const item = itemById(selectedId);
@@ -899,23 +883,11 @@ canvas.addEventListener('pointerdown', e => {
     canvas.setPointerCapture(e.pointerId);
     return;
   }
-  const hit = itemUnder(e);
-  if (hit && hit.id === selectedId) {
-    if (tool === 'move') startDrag(hit, e);
-    else if (tool === 'rotate') startSpin(hit.id, e);
-    return; // en mode « taille », le corps du meuble ne bouge pas : on tire les pastilles
-  }
-  // appui long sur un meuble non sélectionné : on le sélectionne et on peut le glisser sans lever le doigt
-  if (hit) {
-    const down = { clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId };
-    longPress = setTimeout(() => {
-      longPress = null;
-      if (!tap || pointers.size !== 1 || drag) return;
-      tap = null;
-      tool = 'move'; selectedId = hit.id; showOutline(); openItemSheet();
-      if (startDrag(hit, down)) { navigator.vibrate?.(12); toast('Fais glisser pour déplacer', 1300); }
-    }, 380);
-  }
+  // sans outil choisi, le doigt fait tourner la vue : un meuble ne bouge jamais par erreur
+  if (!selectedId || (tool !== 'move' && tool !== 'rotate')) return;
+  const hit = selectedUnder(e);
+  if (hit && tool === 'move') startDrag(hit, e);
+  else if (hit) startSpin(hit.id, e);
 }, { capture: true });
 
 function localAlong(R, p) {
@@ -959,7 +931,6 @@ function applyResize(e, item) {
 }
 canvas.addEventListener('pointermove', e => {
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (longPress && tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 10) cancelLongPress();
   if (!drag) return;
   const item = itemById(drag.id); if (!item) return;
   if (drag.resize) { if (e.pointerId === drag.pointerId) applyResize(e, item); return; }
@@ -997,14 +968,14 @@ canvas.addEventListener('pointermove', e => {
 });
 
 function pointerEnd(e) {
-  cancelLongPress();
   const wasTap = tap && pointers.size === 1 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12 && performance.now() - tap.t < 600;
   pointers.delete(e.pointerId);
   if (drag) {
     if (pointers.size === 0) {
       controls.enabled = true;
-      if (drag.moved) { commit(); refreshSheet(); }
+      const { moved, resize, spin, twist } = drag;
       drag = null;
+      if (moved) { commit(); refreshSheet(); toast(resize ? 'Taille changée' : spin || twist ? 'Meuble tourné' : 'Meuble déplacé', 3000, true); }
       tap = null;
     }
     return;
@@ -1017,19 +988,12 @@ canvas.addEventListener('pointercancel', pointerEnd);
 
 function handleTap(e) {
   const hit = firstHit(e);
-  if (!editMode) {
-    // petit rappel (pas trop souvent) si on touche un meuble en mode « Voir »
-    if ((hit?.type === 'item' || hit?.type === 'door') && performance.now() - viewHintAt > 8000) {
-      viewHintAt = performance.now(); toast('Pour modifier, passe en mode ✏️ Modifier (en bas)', 2200);
-    }
-    return;
-  }
   if (hit?.type === 'door') { toggleDoor(hit.key); return; }
   if (hit?.type === 'item') { select(hit.id); return; }
   if (!hit || hit.type === 'floor') { const near = nearItem(e); if (near && near !== selectedId) { select(near); return; } }
   if (selectedId) { select(null); return; }
-  if (hit?.type === 'wall') openSurfaceSheet({ kind: 'wall', key: hit.key });
-  else if (hit?.type === 'floor') openSurfaceSheet({ kind: 'floor', key: hit.roomId });
+  if (hit?.type === 'wall') openSurfaceSheet({ kind: 'wall', key: hit.key, point: hit.point });
+  else if (hit?.type === 'floor') openSurfaceSheet({ kind: 'floor', key: hit.roomId, point: hit.point });
   else if (sheetState.mode === 'surface') closeSheet();
 }
 
@@ -1037,19 +1001,28 @@ function handleTap(e) {
 //  INTERFACE
 // =============================================================================
 let toastTimer;
-function toast(msg, ms = 2400) {
-  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+// undoable : ajoute un bouton « Annuler » dans le message
+function toast(msg, ms = 2400, undoable = false) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show'); t.classList.toggle('act', undoable);
+  if (undoable) {
+    const b = document.createElement('button'); b.textContent = 'Annuler'; b.onclick = undo; t.append(b);
+  }
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show', 'act'), ms);
 }
 
-const sheetState = { mode: null, render: null, collapsed: true, part: 'main', cat: 'salon', surface: null };
-function openSheet(mode, title, render) {
-  sheetState.mode = mode; sheetState.render = render;
-  $('#sheet').classList.remove('hidden');
-  $('#sheet').classList.toggle('collapsed', mode === 'item' && sheetState.collapsed);
-  $('.bottombar').classList.add('hide'); $('.modes').classList.add('hide');
+const sheetState = { mode: null, render: null, subject: null, part: 'main', cat: null, query: '', surface: null };
+// subject : ce que montre le panneau (un meuble, un mur…) ; un autre panneau s'ouvre toujours en haut
+function openSheet(mode, title, render, subject = mode) {
+  const fresh = sheetState.mode !== mode || sheetState.subject !== subject;
+  Object.assign(sheetState, { mode, render, subject });
+  const sh = $('#sheet'), body = $('#sheet-body');
+  sh.dataset.mode = mode;
+  sh.classList.remove('hidden');
+  $('.bottombar').classList.add('hide');
   $('#sheet-title').textContent = title;
-  render($('#sheet-body'));
+  render(body);
+  if (fresh) body.scrollTop = 0;
+  keepInView();
 }
 function refreshSheet() {
   if (!sheetState.mode) return;
@@ -1061,12 +1034,14 @@ function closeSheet() {
   const wasItem = sheetState.mode === 'item';
   sheetState.mode = null;
   $('#sheet').classList.add('hidden');
-  $('.bottombar').classList.remove('hide'); $('.modes').classList.remove('hide');
-  if (wasItem && selectedId) { selectedId = null; showOutline(); }
+  if ($('#sheet').contains(document.activeElement)) document.activeElement.blur(); // ferme le clavier
+  $('.bottombar').classList.remove('hide');
+  if (wasItem && selectedId) { selectedId = null; tool = null; showOutline(); }
+  keepInView();
 }
 $('#sheet-close').addEventListener('click', e => { e.stopPropagation(); closeSheet(); });
-// Glisser le haut du panneau vers le bas pour le réduire / le fermer (comme les panneaux d'iOS)
-let sheetSwipe = null, sheetSwiped = false;
+// Glisser le haut du panneau vers le bas pour le fermer (comme les panneaux d'iOS)
+let sheetSwipe = null;
 const sheetHead = $('#sheet .sheet-head');
 sheetHead.addEventListener('pointerdown', e => {
   if (e.target.closest('button')) return;
@@ -1079,28 +1054,53 @@ sheetHead.addEventListener('pointermove', e => {
   sheetSwipe.dy = Math.max(0, e.clientY - sheetSwipe.y);
   $('#sheet').style.transform = sheetSwipe.dy ? `translateY(${sheetSwipe.dy}px)` : '';
 });
-const moreLabel = () => itemObjs.get(selectedId)?.userData.hasHandles ? 'Couleurs, poignées, taille ▾' : 'Couleurs, matière, taille ▾';
 function endSheetSwipe() {
   if (!sheetSwipe) return;
   const { dy } = sheetSwipe; sheetSwipe = null;
   const sh = $('#sheet'); sh.style.transition = ''; sh.style.transform = '';
-  sheetSwiped = dy > 12;
-  if (dy < 60) return;
-  if (sheetState.mode === 'item' && !sheetState.collapsed) {
-    sheetState.collapsed = true; sh.classList.add('collapsed');
-    const t = $('#sheet-body .more-toggle'); if (t) t.textContent = moreLabel();
-  } else closeSheet();
+  if (dy >= 60) closeSheet();
 }
 sheetHead.addEventListener('pointerup', endSheetSwipe);
 sheetHead.addEventListener('pointercancel', endSheetSwipe);
 
-$('#sheet .sheet-head').addEventListener('click', () => {
-  if (sheetSwiped) { sheetSwiped = false; return; }
-  if (sheetState.mode !== 'item') return;
-  sheetState.collapsed = !sheetState.collapsed;
-  $('#sheet').classList.toggle('collapsed', sheetState.collapsed);
-  const t = $('#sheet-body .more-toggle'); if (t) t.textContent = sheetState.collapsed ? moreLabel() : 'Réduire ▴';
-});
+// Le panneau ne doit pas cacher ce qu'on modifie : on décale l'image (sans toucher à la caméra)
+// pour ramener le meuble ou la surface dans la partie visible de l'écran.
+const shift = { x: 0, y: 0, tx: 0, ty: 0 };
+function applyShift() {
+  if (shift.x || shift.y) camera.setViewOffset(canvas.clientWidth, canvas.clientHeight, shift.x, shift.y, canvas.clientWidth, canvas.clientHeight);
+  else if (camera.view?.enabled) camera.clearViewOffset();
+  dirty = true;
+}
+function keepInView() {
+  if (drag) return; // rien ne doit glisser sous le doigt ; on recadre quand il se lève
+  const W = canvas.clientWidth, H = canvas.clientHeight, p = new THREE.Vector3();
+  const obj = sheetState.mode === 'item' && itemObjs.get(selectedId), surf = sheetState.mode === 'surface' && sheetState.surface;
+  shift.tx = shift.ty = 0;
+  if ((obj || surf) && W && H) {
+    if (obj) new THREE.Box3().setFromObject(obj.children[0]).getCenter(p);
+    else p.copy(surf.point || controls.target);
+    camera.updateMatrixWorld();
+    if (p.clone().applyMatrix4(camera.matrixWorldInverse).z < 0) { // devant la caméra
+      p.project(camera);
+      const px = (p.x + 1) / 2 * W + shift.x, py = (1 - p.y) / 2 * H + shift.y; // position sans décalage
+      const sh = $('#sheet'), side = sh.offsetWidth < W * 0.7;
+      const x1 = side ? sh.offsetLeft : W, y1 = side ? H : sh.offsetTop, y0 = side ? 0 : 110; // sous les boutons du haut
+      if (px < 40 || px > x1 - 40) shift.tx = px - x1 / 2;
+      if (py < y0 + 30 || py > y1 - 50) shift.ty = py - (y0 + y1) / 2;
+    }
+  }
+  dirty = true;
+}
+let shiftAt = 0;
+function moveShift() { // une étape de l'animation, appelée à chaque image
+  const now = performance.now(), k = 1 - Math.exp(-Math.min(now - shiftAt, 200) / 70); // même durée sur un téléphone lent
+  shiftAt = now;
+  const dx = shift.tx - shift.x, dy = shift.ty - shift.y;
+  if (!dx && !dy) return;
+  const end = Math.abs(dx) + Math.abs(dy) < 1;
+  shift.x = end ? shift.tx : shift.x + dx * k; shift.y = end ? shift.ty : shift.y + dy * k;
+  applyShift();
+}
 
 function openModal(title, html, onMount) {
   $('#modal-title').textContent = title;
@@ -1118,12 +1118,12 @@ function materialEditor(spec, table, onChange, onCommit) {
   const draw = () => {
     const isPal = PALETTE.some(([h]) => h.toLowerCase() === (spec.color || '').toLowerCase());
     wrap.innerHTML = `
-      <div class="section"><h3>Matière</h3><div class="row ${table === WALL_MATERIALS ? '' : 'scroll'}">${Object.entries(table).map(([k, m]) =>
-        `<button class="chip ${spec.mat === k ? 'on' : ''}" data-mat="${k}"><span class="tex" style="background-color:${spec.color};${m.tex ? `background-image:url(${texturePreview(m.tex)})` : ''}"></span>${m.label}</button>`).join('')}</div></div>
       <div class="section"><h3>Couleur <span style="text-transform:none;letter-spacing:0">· ${esc(colorName(spec.color))}</span></h3><div class="swatches">
         ${PALETTE.map(([h, n]) => `<button class="sw ${h.toLowerCase() === (spec.color || '').toLowerCase() ? 'on' : ''}" style="background:${h}" data-color="${h}" title="${n}" aria-label="${n}"></button>`).join('')}
         <label class="sw custom ${isPal ? '' : 'on'}" title="Autre couleur"><input type="color" value="${spec.color}"></label>
       </div></div>
+      <div class="section"><h3>Matière</h3><div class="row ${table === WALL_MATERIALS ? '' : 'scroll'}">${Object.entries(table).map(([k, m]) =>
+        `<button class="chip ${spec.mat === k ? 'on' : ''}" data-mat="${k}"><span class="tex" style="background-color:${spec.color};${m.tex ? `background-image:url(${texturePreview(m.tex)})` : ''}"></span>${m.label}</button>`).join('')}</div></div>
       <div class="section"><h3>Reflets</h3><div class="slider"><span>Mat</span><input type="range" min="0" max="100" value="${Math.round((spec.gloss ?? 0.3) * 100)}"><span>Brillant</span></div></div>`;
     wrap.querySelectorAll('[data-mat]').forEach(b => b.onclick = () => { spec.mat = b.dataset.mat; onChange(); onCommit(); draw(); });
     wrap.querySelectorAll('[data-color]').forEach(b => b.onclick = () => { spec.color = b.dataset.color; onChange(); onCommit(); draw(); });
@@ -1149,69 +1149,63 @@ function openItemSheet() {
     const base = basePart(def);
     if (!parts.includes(sheetState.part)) sheetState.part = base;
     const same = cur().items.filter(i => i.type === item.type).length;
-    const toolHint = {
-      move: 'Fais glisser le meuble avec le doigt.',
-      rotate: 'Fais tourner ton doigt autour du meuble, ou utilise les boutons.',
-      scale: 'Tire les pastilles orange (la bleue règle la hauteur).',
-    }[tool];
-    body.innerHTML = `
-      <div class="tools" role="group" aria-label="Outil">
-        <button data-tool="move" class="${tool === 'move' ? 'on' : ''}"><b>✥</b>Déplacer</button>
-        <button data-tool="rotate" class="${tool === 'rotate' ? 'on' : ''}"><b>⟳</b>Tourner</button>
-        <button data-tool="scale" class="${tool === 'scale' ? 'on' : ''}"><b>⤢</b>Taille</button>
-      </div>
-      <p class="hint tool-hint">${toolHint}</p>
-      ${tool === 'rotate' ? `<div class="actions">
-        <button class="act" data-a="rotL"><b>⟲</b>15°</button>
-        <button class="act" data-a="rotR"><b>⟳</b>15°</button>
-        <button class="act" data-a="rot90"><b>↻</b>90°</button>
-      </div>` : ''}
-      <div class="actions">
-        <button class="act" data-a="dup"><b>⧉</b>Dupliquer</button>
-        <button class="act" data-a="${def.custom ? 'workshop' : 'copyWorkshop'}"><b>🛠️</b>Atelier</button>
-        <button class="act danger" data-a="del"><b>🗑</b>Supprimer</button>
-      </div>
-      ${def.photo ? `<div class="row" style="margin:2px 0 6px"><button class="btn" style="flex:1" data-a="photo">🖼️ ${item.photo ? 'Changer la photo' : 'Mettre ma photo'}</button>${item.photo ? '<button class="btn" data-a="nophoto">Retirer</button>' : ''}</div>` : ''}
-      <button class="more-toggle">${sheetState.collapsed ? moreLabel() : 'Réduire ▴'}</button>
-      <div class="more">
-        ${hasHandles ? `<div class="section"><h3>Poignées</h3><div class="row" role="group" aria-label="Poignées">
-          <button class="chip ${item.noHandles ? '' : 'on'}" data-handles="1" aria-pressed="${!item.noHandles}">Avec</button>
-          <button class="chip ${item.noHandles ? 'on' : ''}" data-handles="0" aria-pressed="${!!item.noHandles}">Sans</button>
-          ${others ? `<button class="chip" data-a="sameHandles">Pareil sur les ${same} « ${esc(def.label)} »</button>` : ''}
-        </div></div>` : ''}
-        ${parts.length > 1 ? `<div class="section"><h3>Couleurs du meuble</h3><div class="part-list">${parts.map(p => {
+    const TOOLS = [['move', '✥', 'Déplacer'], ['rotate', '⟳', 'Tourner'], ['scale', '⤢', 'Taille'], ['color', '🎨', 'Couleurs']];
+    const custom = !!def.custom;
+    const panels = {
+      none: '',
+      move: `<p class="hint tool-hint">Fais glisser le meuble avec le doigt.${def.mount === 'wall' ? ' Il se colle tout seul au mur le plus proche.' : def.mount === 'surface' ? ' Il se pose tout seul sur le meuble en dessous.' : ''}</p>`,
+      rotate: `<p class="hint tool-hint">Fais tourner ton doigt autour du meuble, ou utilise les boutons.</p>
+        <div class="actions">
+          <button class="act" data-a="rotL"><b>⟲</b>Un peu</button>
+          <button class="act" data-a="rotR"><b>⟳</b>Un peu</button>
+          <button class="act" data-a="rot90"><b>↻</b>Quart de tour</button>
+        </div>
+        <label class="slider"><span id="rot-val">${Math.round(item.rot || 0)}°</span><input type="range" min="-180" max="180" step="5" data-pos="rot" value="${Math.round(item.rot || 0)}" aria-label="Rotation"></label>`,
+      scale: `<p class="hint tool-hint">Tire les ronds orange (le bleu règle la hauteur), ou écris les mesures.</p>
+        <div class="dims">
+          <label class="field">Largeur (cm)<input type="number" inputmode="numeric" data-dim="w" value="${Math.round(item.w * 100)}"></label>
+          <label class="field">Profondeur (cm)<input type="number" inputmode="numeric" data-dim="d" value="${Math.round(item.d * 100)}"></label>
+          <label class="field">Hauteur (cm)<input type="number" inputmode="numeric" data-dim="h" value="${Math.round(item.h * 100)}"></label>
+          <label class="field" style="grid-column: 1 / -1">Distance du sol (cm)<input type="number" inputmode="numeric" data-pos="y" value="${Math.round((item.y || 0) * 100)}"></label>
+        </div>
+        <button class="btn block" data-a="resetSize">↺ Taille d'origine</button>`,
+      color: `
+        ${parts.length > 1 ? `<div class="section"><h3>Quelle partie ?</h3><div class="part-list">${parts.map(p => {
           const spec = partSpec(item, p), isBase = p === base;
           return `<button class="part ${p === sheetState.part ? 'on' : ''}" data-part="${p}" aria-pressed="${p === sheetState.part}">
             <span class="dot" style="background:${spec.color}"></span>
             <span class="pname">${isBase ? 'Couleur de base' : esc(partLabel(item, p))}<small>${isBase ? esc(partLabel(item, p)) : followsBase(item, p) ? 'Comme la couleur de base' : `Couleur différente · ${esc(colorName(spec.color))}`}</small></span></button>`;
         }).join('')}</div></div>` : ''}
-        <div id="mat-ed"></div>
+        <div id="mat-ed">${parts.length ? '' : '<p class="hint">Les couleurs de ce meuble ne se changent pas.</p>'}</div>
         ${same > 1 && parts.length ? `<button class="btn block" data-a="applySame">Mettre ces couleurs sur les ${same} « ${esc(def.label)} »</button>` : ''}
-        <div class="section"><h3>Dimensions (cm)</h3><div class="dims">
-          <label class="field">Largeur<input type="number" inputmode="numeric" data-dim="w" value="${Math.round(item.w * 100)}"></label>
-          <label class="field">Profondeur<input type="number" inputmode="numeric" data-dim="d" value="${Math.round(item.d * 100)}"></label>
-          <label class="field">Hauteur<input type="number" inputmode="numeric" data-dim="h" value="${Math.round(item.h * 100)}"></label>
-        </div></div>
-        <div class="section"><h3>Position</h3>
-          <div class="dims">
-            <label class="field">Hauteur du sol<input type="number" inputmode="numeric" data-pos="y" value="${Math.round((item.y || 0) * 100)}"></label>
-            <label class="field" style="grid-column: span 2">Rotation : <b id="rot-val">${Math.round(item.rot || 0)}°</b><input type="range" min="-180" max="180" step="5" data-pos="rot" value="${Math.round(item.rot || 0)}" style="padding:0;border:0;background:none;accent-color:var(--accent)"></label>
-          </div>
-          ${def.mount === 'wall' ? '<p class="hint">Ce meuble se colle automatiquement au mur le plus proche quand tu le déplaces.</p>' : ''}
-          ${def.mount === 'surface' ? '<p class="hint">Se pose automatiquement sur le meuble en dessous (table, commode…).</p>' : ''}
-        </div>
-        ${def.custom ? '<button class="btn block" data-a="workshop">🛠️ Modifier ce meuble dans l\'atelier</button>' : '<button class="btn block" data-a="copyWorkshop">🛠️ Modifier une copie dans l\'atelier</button>'}
-        <button class="btn block" data-a="reset">Remettre la taille et les couleurs d'origine</button>
-      </div>`;
+        ${hasHandles ? `<div class="section"><h3>Poignées</h3><div class="row" role="group" aria-label="Poignées">
+          <button class="chip ${item.noHandles ? '' : 'on'}" data-handles="1" aria-pressed="${!item.noHandles}">Avec</button>
+          <button class="chip ${item.noHandles ? 'on' : ''}" data-handles="0" aria-pressed="${!!item.noHandles}">Sans</button>
+          ${others ? `<button class="chip" data-a="sameHandles">Pareil sur les ${same} « ${esc(def.label)} »</button>` : ''}
+        </div></div>` : ''}`,
+    };
+    body.innerHTML = `
+      <div class="tools" role="group" aria-label="Que veux-tu faire ?">${TOOLS.map(([k, i, l]) =>
+        `<button data-tool="${k}" class="${tool === k ? 'on' : ''}" aria-pressed="${tool === k}"><b>${i}</b>${l}</button>`).join('')}</div>
+      ${panels[tool || 'none']}
+      ${tool && tool !== 'move' ? '' : `
+        ${def.photo ? `<div class="row photo-row"><button class="btn" style="flex:1" data-a="photo">🖼️ ${item.photo ? 'Changer la photo' : 'Mettre ma photo'}</button>${item.photo ? '<button class="btn" data-a="nophoto">Retirer</button>' : ''}</div>` : ''}
+        <div class="actions main">
+          <button class="act" data-a="dup"><b>⧉</b>Dupliquer</button>
+          <button class="act" data-a="${custom ? 'workshop' : 'copyWorkshop'}"><b>🛠️</b>${custom ? 'Atelier' : 'Personnaliser'}</button>
+          <button class="act danger" data-a="del"><b>🗑</b>Supprimer</button>
+        </div>`}`;
+    const strip = body.querySelector('.part-list'), chosen = strip?.querySelector('.on');
+    if (chosen) strip.scrollLeft = chosen.offsetLeft - strip.offsetLeft - 40;
     const ed = body.querySelector('#mat-ed');
-    if (parts.length) {
+    if (ed && parts.length) {
       const part = sheetState.part, spec = item.parts[part] ||= { ...partSpec(item, part) };
       const follows = followsBase(item, part), o = def.parts[part];
       if (parts.length > 1) {
         const name = esc(partLabel(item, part));
         const intro = document.createElement('div'); intro.className = 'part-mode';
         intro.innerHTML = part === base
-          ? '<p class="hint">Elle colore le meuble, sauf les parties qui ont une couleur différente.</p>'
+          ? ''
           : `<h3>${name}</h3><div class="row" role="group" aria-label="${name}">
               <button class="chip ${follows ? 'on' : ''}" data-base="1" aria-pressed="${follows}">Comme la couleur de base</button>
               <button class="chip ${follows ? '' : 'on'}" data-base="0" aria-pressed="${!follows}">Couleur différente</button></div>
@@ -1231,8 +1225,7 @@ function openItemSheet() {
         refreshPartList(item);
       }
     }
-    body.querySelector('.more-toggle').onclick = () => $('#sheet .sheet-head').click();
-    body.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+    body.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(tool === b.dataset.tool ? null : b.dataset.tool));
     body.querySelectorAll('[data-part]').forEach(b => b.onclick = () => { sheetState.part = b.dataset.part; refreshSheet(); });
     body.querySelectorAll('[data-handles]').forEach(b => b.onclick = () => {
       setHandles(item, b.dataset.handles === '1'); commit(); refreshSheet();
@@ -1243,11 +1236,11 @@ function openItemSheet() {
       item[inp.dataset.dim] = v; rebuildItem(item); commit();
     });
     const yIn = body.querySelector('[data-pos=y]');
-    yIn.onchange = () => { item.y = Math.max(0, +yIn.value || 0) / 100; placeObj(itemObjs.get(item.id), item); commit(); };
+    if (yIn) yIn.onchange = () => { item.y = Math.max(0, +yIn.value || 0) / 100; placeObj(itemObjs.get(item.id), item); commit(); };
     const rIn = body.querySelector('[data-pos=rot]');
-    rIn.oninput = () => { item.rot = +rIn.value; body.querySelector('#rot-val').textContent = item.rot + '°'; placeObj(itemObjs.get(item.id), item); };
-    rIn.onchange = () => commit();
-  });
+    if (rIn) rIn.oninput = () => { item.rot = +rIn.value; body.querySelector('#rot-val').textContent = item.rot + '°'; placeObj(itemObjs.get(item.id), item); };
+    if (rIn) rIn.onchange = () => commit();
+  }, selectedId);
 }
 // Met à jour les pastilles et les noms de couleur sans redessiner (ni faire défiler) le panneau.
 function refreshPartList(item) {
@@ -1279,25 +1272,24 @@ function itemAction(item, a) {
   else if (a === 'dup') {
     const copy = JSON.parse(JSON.stringify(item)); copy.id = uid();
     const off = 0.3; copy.x += off; copy.z += off;
-    v.items.push(copy); createItemObj(copy); placeItem(copy, copy.x, copy.z); commit(); select(copy.id);
-    toast('Copie créée');
+    v.items.push(copy); createItemObj(copy); placeItem(copy, copy.x, copy.z); commit(); select(copy.id, 'move');
+    toast('Copie créée : fais-la glisser pour la placer');
   } else if (a === 'del') {
     v.items = v.items.filter(i => i.id !== item.id);
     const obj = itemObjs.get(item.id); itemsGroup.remove(obj); disposeObj(obj); itemObjs.delete(item.id);
-    commit(); select(null); toast('Supprimé (↶ pour annuler)');
+    commit(); select(null); toast('Meuble supprimé', 5000, true);
   } else if (a === 'applySame') {
     for (const o of v.items) if (o.type === item.type && o !== item) {
       o.parts = JSON.parse(JSON.stringify(item.parts));
       for (const p of Object.keys(o.parts)) setPartMaterial(o, p);
     }
-    commit(); toast('Couleurs appliquées');
+    commit(); toast('Couleurs appliquées', 3000, true);
   } else if (a === 'sameHandles') {
     for (const o of v.items) if (o.type === item.type && o !== item) setHandles(o, !item.noHandles);
     commit(); refreshSheet(); toast(item.noHandles ? 'Poignées enlevées partout' : 'Poignées remises partout');
-  } else if (a === 'reset') {
-    delete item.noHandles;
-    const fresh = newItem(item.type);
-    Object.assign(item, { w: fresh.w, d: fresh.d, h: fresh.h, parts: fresh.parts });
+  } else if (a === 'resetSize') {
+    const [w, d, h] = CATALOG[item.type].dims;
+    Object.assign(item, { w, d, h });
     rebuildItem(item); commit(); refreshSheet();
   } else if (a === 'workshop') {
     const ct = store.customTypes.find(c => 'custom:' + c.id === item.type);
@@ -1332,37 +1324,91 @@ function openSurfaceSheet(s) {
     const b = document.createElement('button');
     b.className = 'btn block';
     if (isWall && s.key !== '*') {
-      b.textContent = 'Appliquer à tous les murs';
-      b.onclick = () => { v.walls = { '*': { ...spec } }; applySurfaces(); commit(); toast('Tous les murs sont modifiés'); };
+      b.textContent = 'Mettre sur tous les murs';
+      b.onclick = () => { v.walls = { '*': { ...spec } }; applySurfaces(); commit(); toast('Tous les murs sont modifiés', 4000, true); };
     } else if (!isWall) {
-      b.textContent = 'Appliquer à tous les sols';
-      b.onclick = () => { for (const r of PLAN.rooms) v.floors[r.id] = { ...spec }; applySurfaces(); commit(); toast('Tous les sols sont modifiés'); };
+      b.textContent = 'Mettre sur tous les sols';
+      b.onclick = () => { for (const r of PLAN.rooms) v.floors[r.id] = { ...spec }; applySurfaces(); commit(); toast('Tous les sols sont modifiés', 4000, true); };
     }
     if (b.textContent) body.appendChild(b);
     const hint = document.createElement('p'); hint.className = 'hint';
     hint.textContent = isWall ? 'Chaque face de mur se peint séparément : touche le mur depuis la pièce voulue.' : 'Touche un autre sol pour le modifier.';
     body.appendChild(hint);
-  });
+  }, `${s.kind}:${s.key}`);
 }
 
 // --- Catalogue ---
 function openCatalog() {
+  sheetState.cat = null; sheetState.query = '';
   openSheet('catalog', 'Ajouter un meuble', body => {
-    const cats = CATEGORIES.filter(([k]) => k !== 'perso' || true);
-    const sections = catalogSections(sheetState.cat);
     body.innerHTML = `
-      <div class="row scroll">${cats.map(([k, l]) => `<button class="chip ${k === sheetState.cat ? 'on' : ''}" data-cat="${k}">${l}</button>`).join('')}</div>
-      <div class="grid">
-        ${sheetState.cat === 'perso' ? `<button class="card" data-new="1"><div class="ph" style="display:grid;place-items:center;font-size:36px">🛠️</div><span>Créer un meuble</span></button>` : ''}
-        ${sections.map(([title, types]) => (title ? `<h3 class="grid-title">${esc(title)}</h3>` : '') + types.map(([t, d]) => `<button class="card" data-type="${esc(t)}"><img alt="" data-thumb="${esc(t)}"><span>${esc(d.label)}<small>${Math.round(d.dims[0] * 100)} × ${Math.round(d.dims[1] * 100)} × ${Math.round(d.dims[2] * 100)} cm</small></span></button>`).join('')).join('')}
-      </div>
-      ${sheetState.cat === 'perso' ? '<p class="hint">Assemble des blocs, cylindres et boules pour créer un meuble qui n\'est pas dans le catalogue.</p>' : ''}`;
-    body.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { sheetState.cat = b.dataset.cat; refreshSheet(); body.scrollTop = 0; });
-    body.querySelectorAll('[data-type]').forEach(b => b.onclick = () => { closeSheet(); addItem(b.dataset.type); });
-    body.querySelector('[data-new]')?.addEventListener('click', () => startWorkshop(null));
-    body.querySelectorAll('img[data-thumb]').forEach(img => requestThumb(img.dataset.thumb, url => { img.src = url; }));
+      <div class="search"><span aria-hidden="true">🔍</span><input type="search" id="cat-q" placeholder="Canapé, lampe, frigo…" aria-label="Chercher un meuble" autocomplete="off" autocorrect="off" enterkeyhint="search" value="${esc(sheetState.query)}"></div>
+      <div id="cat-list"></div>`;
+    const list = body.querySelector('#cat-list'), q = body.querySelector('#cat-q');
+    const card = ([t, d]) => `<button class="card" data-type="${esc(t)}"><img alt="" data-thumb="${esc(t)}"><span>${esc(d.label)}<small>${d.dims.map(x => Math.round(x * 100)).join(' × ')} cm</small></span></button>`;
+    const draw = () => {
+      const cat = sheetState.cat, query = sheetState.query.trim();
+      thumbQueue = []; // les vignettes de la page d'avant ne servent plus
+      if (query) {
+        const found = searchCatalog(query);
+        list.innerHTML = found.length ? `<div class="grid">${found.map(card).join('')}</div>`
+          : `<p class="hint">Rien trouvé pour « ${esc(query)} ». Essaie un mot plus simple, ou fabrique-le toi-même.</p><button class="btn block" data-new="1">🛠️ Créer un meuble</button>`;
+      } else if (!cat) {
+        list.innerHTML = `<div class="grid cats">${[...CATEGORIES.slice(1), CATEGORIES[0]].map(([k, l]) => `<button class="card" data-cat="${k}">${k === 'perso' ? '<div class="ph">🛠️</div>' : `<img alt="" data-thumb="${CAT_IMG[k]}">`}<span>${l}</span></button>`).join('')}</div>`;
+      } else {
+        const sections = catalogSections(cat);
+        list.innerHTML = `<div class="cat-head"><button class="btn back" data-cat="">‹ Catégories</button><h3>${CATEGORIES.find(([k]) => k === cat)[1]}</h3></div>
+          ${sections.length > 1 ? `<div class="row scroll jump">${sections.map(([title], i) => `<button class="chip" data-jump="${i}">${esc(title)}</button>`).join('')}</div>` : ''}
+          <div class="grid">
+            ${cat === 'perso' ? '<button class="card" data-new="1"><div class="ph">🛠️</div><span>Créer un meuble</span></button>' : ''}
+            ${sections.map(([title, types], i) => (title ? `<h3 class="grid-title" data-sec="${i}">${esc(title)}</h3>` : '') + types.map(card).join('')).join('')}
+          </div>
+          ${cat === 'perso' ? '<p class="hint">Assemble des formes simples pour créer un meuble qui n\'est pas dans le catalogue.</p>' : ''}`;
+      }
+      list.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { sheetState.cat = b.dataset.cat || null; draw(); body.scrollTop = 0; });
+      list.querySelectorAll('[data-type]').forEach(b => b.onclick = () => { closeSheet(); addItem(b.dataset.type); });
+      list.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => {
+        const title = list.querySelector(`[data-sec="${b.dataset.jump}"]`), bar = list.querySelector('.jump');
+        body.scrollTo({ top: body.scrollTop + title.getBoundingClientRect().top - body.getBoundingClientRect().top - bar.offsetHeight - body.querySelector('.search').offsetHeight - 6, behavior: 'smooth' });
+      });
+      list.querySelector('[data-new]')?.addEventListener('click', () => startWorkshop(null));
+      list.querySelectorAll('img[data-thumb]').forEach(img => requestThumb(img.dataset.thumb, url => { img.src = url; }));
+    };
+    q.oninput = () => { sheetState.query = q.value; draw(); body.scrollTop = 0; };
+    q.onkeydown = e => { if (e.key === 'Enter') q.blur(); };
+    draw();
   });
 }
+// Recherche : sans accents ni pluriel ; chaque mot doit commencer un mot du nom, de la rubrique ou d'un synonyme
+const plain = t => t.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const wordsOf = t => plain(t).split(/[^a-z0-9]+/).filter(Boolean).map(w => w.length > 3 ? w.replace(/[sx]$/, '') : w);
+const SYNONYMS = [ // [mots tapés, débuts de noms du catalogue]
+  ['frigo frigidaire', 'refrigerateur'], ['sofa divan clic-clac bz', 'canape'], ['tele tv ecran', 'television|ecran'], ['lampe luminaire lumiere eclairage', 'lampe|lampadaire|suspension|plafonnier|applique|rail de spots'],
+  ['toilettes cuvette', 'wc'], ['machine a laver lessive', 'lave-linge|colonne lave-linge'], ['lavabo evier', 'meuble vasque|meuble double vasque|lave-mains|evier'], ['placard penderie dressing', 'armoire|placard|dressing'], ['matelas couchage', 'lit'],
+  ['berceau', 'lit bebe'], ['gaziniere four feux', 'cuisiniere|plaque'], ['bbq', 'barbecue'], ['transat chaise longue', 'bain de soleil|chilienne'], ['cadre photo peinture', 'tableau|affiche|toile'],
+  ['moquette carpette', 'tapis'], ['bibliotheque livres rangement', 'etagere'], ['table de nuit', 'table de chevet|chevet'], ['pc ordi', 'ordinateur|ecran'], ['cloison mur separation', 'panneau|paravent'], ['chauffage', 'radiateur|poele'],
+  ['fleurs arbre verdure', 'grande plante|petite plante|plante|palmier|olivier|monstera'], ['hamac balancoire', 'fauteuil suspendu'], ['dechets', 'poubelle'], ['glace', 'miroir'], ['sommier', 'lit'],
+].map(([typed, names]) => [wordsOf(typed), names.split('|')]);
+let searchIndex = null;
+function searchCatalog(query) {
+  searchIndex ||= CATEGORIES.filter(([k]) => k !== 'perso').flatMap(([k, label]) => catalogSections(k).flatMap(([title, types]) => types.map(([t, d]) => {
+    const name = wordsOf(d.label);
+    return { e: [t, d], name, other: [...wordsOf(title), ...wordsOf(label)], syn: SYNONYMS.flatMap(([typed, names]) => names.some(n => new RegExp(`^${n}s?\\b`).test(plain(d.label))) ? typed : []) };
+  })));
+  const mine = (catalogSections('perso')[0]?.[1] || []).map(e => ({ e, name: wordsOf(e[1].label), other: ['perso'], syn: [] }));
+  const small = new Set(['a', 'de', 'du', 'des', 'la', 'le', 'les', 'un', 'une', 'd', 'l', 'pour', 'en', 'et']);
+  const asked = wordsOf(query).filter((w, i, all) => !small.has(w) || all.length === 1);
+  if (!asked.length) return [];
+  return [...mine, ...searchIndex].map(x => {
+    let score = 0;
+    for (const w of asked) {
+      const i = x.name.findIndex(n => n.startsWith(w));
+      if (i >= 0) score += i ? 2 : 3; else if (x.syn.some(n => n.startsWith(w))) score += 2.5; else if (x.other.some(n => n.startsWith(w))) score += 1; else return null;
+    }
+    return { e: x.e, score };
+  }).filter(Boolean).sort((a, b) => b.score - a.score).map(x => x.e);
+}
+const CAT_IMG = { salon: 'sofa3', repas: 'diningTable', chambre: 'bedDouble', bureau: 'desk', cuisine: 'fridge', sdb: 'bathFree', rangement: 'coatRack', deco: 'floorLamp', rideaux: 'curtain', plantes: 'monstera', exterieur: 'parasol', formes: 'genericBox' };
 
 // --- Vignettes du catalogue (rendues une fois) ---
 const thumbs = new Map(); let thumbQueue = [], thumbBusy = false, thumbR, thumbScene, thumbCam;
@@ -1408,34 +1454,36 @@ function focusRoom(room) {
   setView(view === 'plan' ? 'plan' : view, room);
 }
 const roomArea = r => r.area ?? polygonArea(r.polygon); // plan dessiné : surface entre les murs
+function floorOf(id) {
+  const c = roomBox(PLAN.rooms.find(r => r.id === id)).getCenter(new THREE.Vector2());
+  return { kind: 'floor', key: id, point: new THREE.Vector3(c.x, 0, c.y) };
+}
+const m2 = a => `${a.toFixed(1).replace('.', ',')} m²`;
 function openRooms() {
   openSheet('rooms', 'Pièces & murs', body => {
     body.innerHTML = `
-      <div class="section" style="margin-top:4px"><h3>Aller dans une pièce</h3><div class="list">
-        ${PLAN.rooms.map(r => `<div class="li"><div class="grow"><div class="t">${esc(r.name)}</div><div class="s">${roomArea(r).toFixed(1).replace('.', ',')} m²</div></div>
-          <button class="ib" data-go="${r.id}" title="Voir">👁</button><button class="ib" data-floor="${r.id}" title="Sol">🎨</button></div>`).join('')}
-        <div class="li"><div class="grow"><div class="t">Tout l'appartement</div><div class="s">${PLAN.rooms.reduce((a, r) => a + roomArea(r), 0).toFixed(1).replace('.', ',')} m² au total</div></div><button class="ib" data-go="*">👁</button></div>
-      </div></div>
-      ${isEditable(PLAN) ? '<button class="btn block" data-editplan>📐 Modifier le plan</button><p class="hint">Pièces, portes et fenêtres. Tes meubles et tes couleurs sont conservés.</p>' : ''}
-      <div class="section"><h3>Hauteur des murs</h3><div class="row">
-        ${[['auto', 'Auto'], ['high', 'Hauts'], ['low', 'Bas']].map(([k, l]) => `<button class="chip ${wallMode === k ? 'on' : ''}" data-wm="${k}">${l}</button>`).join('')}
-      </div><p class="hint">« Auto » efface les murs qui se trouvent entre toi et la pièce.</p></div>
-      <div class="section"><h3>Couleurs</h3>
-        <button class="btn block" data-allwalls="1">🎨 Peindre tous les murs</button>
-        <p class="hint">Pour un seul mur (peinture, papier peint, faïence…), ferme ce panneau et touche le mur. Chaque face se règle à part.</p>
+      <p class="hint first">Touche une pièce pour t'en approcher.</p>
+      <div class="list">
+        <div class="li"><button class="grow go" data-go="*"><span class="t">Tout l'appartement</span><span class="s">${m2(PLAN.rooms.reduce((a, r) => a + roomArea(r), 0))}</span></button></div>
+        ${PLAN.rooms.map(r => `<div class="li"><button class="grow go" data-go="${esc(r.id)}"><span class="t">${esc(r.name)}</span><span class="s">${m2(roomArea(r))}</span></button>
+          <button class="btn small" data-floor="${esc(r.id)}">🎨 Sol</button></div>`).join('')}
       </div>
+      <div class="section"><h3>Murs</h3>
+        <button class="btn block" data-allwalls="1">🎨 Peindre tous les murs</button>
+        <p class="hint">Pour un seul mur, ferme ce panneau et touche le mur.</p>
+        <div class="row" role="group" aria-label="Hauteur des murs à l'écran" style="margin-top:12px">
+          ${[['auto', 'Murs automatiques'], ['high', 'Hauts'], ['low', 'Bas']].map(([k, l]) => `<button class="chip ${wallMode === k ? 'on' : ''}" data-wm="${k}" aria-pressed="${wallMode === k}">${l}</button>`).join('')}
+        </div><p class="hint">« Automatiques » : les murs devant toi s'effacent pour laisser voir la pièce.</p></div>
       <div class="section"><h3>Portes</h3>
-        <div class="row"><button class="btn" style="flex:1" data-doors="open">🚪 Tout ouvrir</button><button class="btn" style="flex:1" data-doors="close">Tout fermer</button></div>
-        <p class="hint">Touche une porte dans la vue 3D pour l'ouvrir ou la fermer.</p>
-        <p class="hint">Astuce : touche directement un mur ou un sol dans la vue 3D pour changer sa couleur ou sa matière.</p>
-      </div>`;
+        <div class="row"><button class="btn" style="flex:1" data-doors="open">🚪 Tout ouvrir</button><button class="btn" style="flex:1" data-doors="close">Tout fermer</button></div></div>
+      ${isEditable(PLAN) ? '<div class="section"><h3>Plan</h3><button class="btn block" data-editplan>📐 Modifier le plan</button><p class="hint">Pièces, portes et fenêtres. Tes meubles et tes couleurs sont conservés.</p></div>' : ''}`;
     const ep = body.querySelector('[data-editplan]'); if (ep) ep.onclick = editPlan;
     body.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
       const r = PLAN.rooms.find(x => x.id === b.dataset.go);
       if (view === 'eye' && !r) setView('3d'); else focusRoom(r || null);
       closeSheet();
     });
-    body.querySelectorAll('[data-floor]').forEach(b => b.onclick = () => openSurfaceSheet({ kind: 'floor', key: b.dataset.floor }));
+    body.querySelectorAll('[data-floor]').forEach(b => b.onclick = () => openSurfaceSheet(floorOf(b.dataset.floor)));
     body.querySelectorAll('[data-wm]').forEach(b => b.onclick = () => { wallMode = b.dataset.wm; localStorage.setItem('sajun-home:walls', wallMode); dirty = true; refreshSheet(); });
     body.querySelector('[data-allwalls]').onclick = () => openSurfaceSheet({ kind: 'wall', key: '*' });
     body.querySelectorAll('[data-doors]').forEach(b => b.onclick = () => { setAllDoors(b.dataset.doors === 'close'); toast(b.dataset.doors === 'close' ? 'Portes fermées' : 'Portes ouvertes'); });
@@ -1453,33 +1501,32 @@ function uniqueName(base) {
   if (!names.has(base)) return base;
   for (let i = 2; ; i++) if (!names.has(`${base} (${i})`)) return `${base} (${i})`;
 }
+// Petit menu « ⋯ » d'une ligne : une seule ligne ouverte à la fois
+function bindMenus(body) {
+  body.querySelectorAll('[data-menu]').forEach(b => b.onclick = () => { sheetState.menu = sheetState.menu === b.dataset.menu ? null : b.dataset.menu; refreshSheet(); });
+}
+const menuButton = id => `<button class="ib" data-menu="${esc(id)}" aria-label="Plus d'actions" aria-expanded="${sheetState.menu === id}">⋯</button>`;
 function openVersions() {
+  sheetState.menu = null;
   openSheet('versions', 'Mes versions', body => {
     const list = [...store.versions].sort((a, b) => b.updated - a.updated);
-    body.innerHTML = `${accountHtml()}
-      <button class="li proj" data-projects><span class="grow"><span class="s">Projet</span><span class="t">🏠 ${esc(projects.current().nom)}</span></span><span class="s">Mes projets ›</span></button>
-      <button class="btn block share" data-shareproj>👥 Partager ce projet</button>
+    body.innerHTML = `
       <div class="list">${list.map(v => `
         <div class="li ${v.id === store.currentId ? 'on' : ''}" data-open="${v.id}">
-          <div class="grow"><div class="t">${esc(v.name)}</div><div class="s">${v.items.length} meubles · modifiée le ${fmtDate(v.updated)}</div></div>
-          <button class="ib" data-ren="${v.id}" title="Renommer">✏️</button>
-          <button class="ib" data-dup="${v.id}" title="Dupliquer">⧉</button>
-          <button class="ib" data-exp="${v.id}" title="Exporter cette version">⬇️</button>
-          <button class="ib" data-del="${v.id}" title="Supprimer">🗑</button>
-        </div>`).join('')}</div>
+          <div class="grow"><div class="t">${v.id === store.currentId ? '✓ ' : ''}${esc(v.name)}</div><div class="s">${v.items.length} meuble${v.items.length > 1 ? 's' : ''} · ${fmtDate(v.updated)}</div></div>
+          ${menuButton(v.id)}
+        </div>
+        ${sheetState.menu === v.id ? `<div class="menu">
+          <button class="btn" data-ren="${v.id}">✏️ Renommer</button><button class="btn" data-dup="${v.id}">⧉ Copier</button>
+          <button class="btn" data-exp="${v.id}">📤 Envoyer en fichier</button><button class="btn danger" data-del="${v.id}">🗑 Supprimer</button></div>` : ''}`).join('')}</div>
       <div class="section"><h3>Nouvelle version</h3>
         <button class="btn block primary" data-new="dup">⧉ Copier la version actuelle</button>
-        ${PLAN.furniture.length ? '<button class="btn block" data-new="plan">🏠 Repartir de l\'appart actuel</button>' : ''}
-        <button class="btn block" data-new="empty">⬜ Appartement vide</button>
-      </div>
-      <div class="section"><h3>Sauvegarde & partage</h3>
-        <div class="row"><button class="btn" data-x="export">⬇️ Tout exporter</button><button class="btn" data-x="import">⬆️ Importer</button></div>
-        <p class="hint">Les versions sont enregistrées dans ce téléphone et en ligne. « Exporter » crée un fichier à garder ou à envoyer (WhatsApp, Mail, AirDrop…). Le bouton ⬇️ d'une ligne n'exporte que cette version. « Importer » ajoute les versions du fichier sans rien effacer.</p>
-        ${localStorage.getItem(BACKUP_KEY) ? '<button class="btn block" data-x="restore" style="margin-top:6px">🛟 Récupérer la sauvegarde automatique</button><p class="hint">L\'app garde une copie de ta dernière session. La récupérer ajoute ses versions, sans rien effacer.</p>' : ''}
+        <div class="row" style="margin-top:8px">
+          ${PLAN.furniture.length ? '<button class="btn" style="flex:1" data-new="plan">🏠 Appart de départ</button>' : ''}
+          <button class="btn" style="flex:1" data-new="empty">⬜ Appart vide</button></div>
+        <p class="hint">Essaie une autre idée sans perdre celle-ci. Tout s'enregistre tout seul.</p>
       </div>`;
-    bindAccount(body);
-    body.querySelector('[data-projects]').onclick = openProjects;
-    body.querySelector('[data-shareproj]').onclick = () => shareProject(projects.current());
+    bindMenus(body);
     body.querySelectorAll('[data-open]').forEach(el => el.onclick = e => {
       if (e.target.closest('button')) return;
       switchVersion(el.dataset.open); closeSheet(); toast(`Version « ${cur().name} »`);
@@ -1492,7 +1539,7 @@ function openVersions() {
     body.querySelectorAll('[data-dup]').forEach(b => b.onclick = () => {
       const v = store.versions.find(x => x.id === b.dataset.dup);
       const c = JSON.parse(JSON.stringify(v)); c.id = uid(); c.name = uniqueName(v.name + ' – copie'); c.created = c.updated = Date.now();
-      store.versions.push(c); saveStore(); refreshSheet(); toast('Version copiée');
+      store.versions.push(c); sheetState.menu = null; saveStore(); refreshSheet(); toast('Version copiée');
     });
     body.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
       if (store.versions.length === 1) return toast('Il faut garder au moins une version');
@@ -1514,15 +1561,17 @@ function openVersions() {
       v.name = n.trim().slice(0, 60) || def;
       store.versions.push(v); switchVersion(v.id); closeSheet(); toast(`Version « ${v.name} » créée`);
     });
-    body.querySelector('[data-x=export]').onclick = () => exportFile(store.versions);
     body.querySelectorAll('[data-exp]').forEach(b => b.onclick = () => exportFile([store.versions.find(x => x.id === b.dataset.exp)]));
-    const rs = body.querySelector('[data-x=restore]');
-    if (rs) rs.onclick = () => {
-      try { const n = importData(JSON.parse(localStorage.getItem(BACKUP_KEY)), ' (récupérée)'); refreshSheet(); toast(n ? `${n} version(s) récupérée(s)` : 'Tout est déjà là, rien à récupérer'); }
-      catch { toast('Sauvegarde illisible'); }
-    };
-    body.querySelector('[data-x=import]').onclick = () => $('#file-import').click();
   });
+}
+function bindFiles(body) { // sauvegarde dans un fichier, en plus de l'enregistrement en ligne
+  body.querySelector('[data-x=export]').onclick = () => exportFile(store.versions);
+  body.querySelector('[data-x=import]').onclick = () => $('#file-import').click();
+  const rs = body.querySelector('[data-x=restore]');
+  if (rs) rs.onclick = () => {
+    try { const n = importData(JSON.parse(localStorage.getItem(BACKUP_KEY)), ' (récupérée)'); refreshSheet(); toast(n ? `${n} version(s) récupérée(s)` : 'Tout est déjà là, rien à récupérer'); }
+    catch { toast('Sauvegarde illisible'); }
+  };
 }
 function exportFile(versions) {
   const ids = new Set(versions.flatMap(v => v.items.map(i => i.type)));
@@ -1640,14 +1689,15 @@ function bareVersion(v) {
   return JSON.stringify([v.items.map(({ id, ...it }) => it), v.walls, v.floors, v.doors]);
 }
 function showCloud() {
-  $('#cloud-state').textContent = ` · ${STATUS[cloudStatus]?.[0] || ''}`;
+  // rien à signaler quand tout va bien ; le détail est dans le panneau du profil
+  $('#cloud-state').textContent = ['ok', 'syncing'].includes(cloudStatus) ? '' : STATUS[cloudStatus]?.[0] || '';
+  $('#avatar').textContent = (cloudUser?.name || projects.account || '?').trim()[0].toUpperCase();
   const el = $('#sheet-body .account');
-  if (el && ['versions', 'projects'].includes(sheetState.mode)) { el.outerHTML = accountHtml(); bindAccount($('#sheet-body')); }
+  if (el) el.outerHTML = accountHtml();
 }
 function accountHtml() {
   return `<div class="account"><div class="grow"><div class="t">☁️ ${esc(cloudUser?.name || projects.account)}</div>
-    <div class="s">${STATUS[cloudStatus]?.[1] || ''}</div>${['denied', 'lost', 'other'].includes(cloudStatus) ? `<div class="s">${esc(projects.account)}</div>` : ''}</div>
-    <button class="btn" data-cloud="out">Se déconnecter</button></div>`;
+    <div class="s">${STATUS[cloudStatus]?.[1] || ''}</div>${['denied', 'lost', 'other'].includes(cloudStatus) ? `<div class="s">${esc(projects.account)}</div>` : ''}</div></div>`;
 }
 function bindAccount(body) {
   body.querySelector('[data-cloud=out]').onclick = async () => {
@@ -1678,26 +1728,41 @@ addEventListener('offline', () => { cloudStatus = 'offline'; showCloud(); });
 // --- Projets ---
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function openProjects() {
-  openSheet('projects', 'Mes projets', body => {
+  sheetState.menu = null;
+  openSheet('projects', 'Projets et réglages', body => {
     const info = p => {
       const others = (p.membres?.length || 1) - 1, a = projectSync.access(p);
       return a === 'local' ? 'Sur ce téléphone seulement' : a === 'lost' ? 'N\'est plus partagé avec toi'
         : !projectSync.isOwner(p) ? `Partagé par ${p.proprietaire}` : others ? `Partagé avec ${others} personne${others > 1 ? 's' : ''}` : 'Enregistré en ligne';
     };
     body.innerHTML = `${accountHtml()}
+      <div class="section"><h3>Mes projets</h3>
       <div class="list">${projects.allProjects().filter(p => p.plan && projects.isMine(p)).map(p => `
         <div class="li ${p.id === projects.currentId ? 'on' : ''}" data-p="${esc(p.id)}">
-          <div class="grow"><div class="t">${esc(p.nom)}</div><div class="s">${info(p)}</div></div>
-          <button class="btn small" data-act="share">👥 Partager</button>
-          <button class="ib" data-act="rename" title="Renommer">✏️</button>
-          <button class="ib" data-act="del" title="Supprimer">🗑</button>
-        </div>`).join('')}</div>
-      <button class="btn block primary" data-newproj>＋ Nouveau projet</button>
-      <p class="hint">Un projet = un appartement. Tu peux en avoir plusieurs, et partager chacun avec les personnes de ton choix.</p>`;
+          <div class="grow"><div class="t">${p.id === projects.currentId ? '✓ ' : ''}${esc(p.nom)}</div><div class="s">${esc(info(p))}</div></div>
+          <button class="btn small" data-act="share">👥 Partager</button>${menuButton(p.id)}
+        </div>
+        ${sheetState.menu === p.id ? `<div class="menu" data-p="${esc(p.id)}">
+          <button class="btn" data-act="rename">✏️ Renommer</button><button class="btn danger" data-act="del">${projectSync.isOwner(p) ? '🗑 Supprimer' : '🚪 Quitter'}</button></div>` : ''}`).join('')}</div>
+      <button class="btn block" data-newproj>＋ Nouveau projet</button>
+      <p class="hint">Un projet = un appartement.</p></div>
+      <div class="section"><h3>Réglages</h3>
+        <label class="li switch"><span class="grow"><span class="t">🧲 Aimant</span><span class="s">Les meubles se collent aux murs et s'alignent</span></span><input type="checkbox" role="switch" data-snap ${snapOn ? 'checked' : ''}></label>
+        <button class="btn block" data-help>❓ Mode d'emploi</button></div>
+      <details class="section more-files"><summary>Sauvegarde dans un fichier</summary>
+        <p class="hint">Tout est déjà enregistré en ligne. Un fichier sert à garder une copie ou à l'envoyer.</p>
+        <div class="row" style="margin-top:8px"><button class="btn" style="flex:1" data-x="export">⬇️ Exporter</button><button class="btn" style="flex:1" data-x="import">⬆️ Importer</button></div>
+        ${localStorage.getItem(BACKUP_KEY) ? '<button class="btn block" data-x="restore">🛟 Récupérer la dernière session</button>' : ''}
+        <p class="hint">Importer ou récupérer ajoute des versions, sans rien effacer.</p></details>
+      <button class="btn block" data-cloud="out" style="margin-top:18px">Se déconnecter</button>`;
+    bindMenus(body); bindFiles(body);
+    body.querySelector('[data-snap]').onchange = e => setSnap(e.target.checked);
+    body.querySelector('[data-help]').onclick = openHelp;
     bindAccount(body);
     body.querySelector('[data-newproj]').onclick = newProject;
     body.querySelectorAll('[data-p]').forEach(el => el.onclick = e => {
-      const p = projects.project(el.dataset.p), act = e.target.closest('button')?.dataset.act;
+      const p = projects.project(el.dataset.p), btn = e.target.closest('button'), act = btn?.dataset.act;
+      if (btn && !act || el.matches('.menu') && !act) return;
       if (act === 'rename') {
         const n = prompt('Nom du projet :', p.nom)?.trim().slice(0, 60);
         if (n) { projects.updateProject(p.id, { name: n }); projectSync.localChange(); refreshSheet(); }
@@ -1870,6 +1935,7 @@ function captureImage() {
   const pr = renderer.getPixelRatio();
   renderer.setPixelRatio(1);
   renderer.setSize(Math.round(w0 * k), Math.round(h0 * k), false);
+  if (camera.view?.enabled) camera.clearViewOffset();
   updateWalls();
   renderer.render(scene, camera);
   const url = renderer.domElement.toDataURL('image/jpeg', 0.92);
@@ -1877,6 +1943,7 @@ function captureImage() {
   renderer.setSize(w0, h0, false);
   if (outline) outline.visible = hadOutline;
   grid.visible = gridWas;
+  applyShift();
   dirty = true;
   return url;
 }
@@ -1890,21 +1957,21 @@ async function copyText(t) {
 function openCapture() {
   const url = captureImage();
   let style = localStorage.getItem('sajun-home:style') || '', light = 'jour';
-  openModal('Capture pour l\'IA', `
+  openModal('Photo réaliste', `
     <img class="shot" src="${url}" alt="Capture">
-    ${view !== 'eye' ? '<p class="hint">💡 Pour un rendu plus réaliste, passe en vue « À hauteur » avant de capturer.</p>' : ''}
+    <p class="hint">${view !== 'eye' ? '💡 Encore mieux depuis la vue « Visite ».' : 'L\'app gratuite Gemini transforme cette image en vraie photo.'}</p>
     <div class="section"><h3>Style</h3><div class="row scroll">${STYLES.map(s => `<button class="chip ${s === style ? 'on' : ''}" data-style="${s}">${s || 'Libre'}</button>`).join('')}</div></div>
     <div class="section"><h3>Lumière</h3><div class="row"><button class="chip on" data-light="jour">☀️ Jour</button><button class="chip" data-light="soir">🌙 Soir</button></div></div>
-    <div class="section"><h3>Prompt (modifiable)</h3><textarea id="prompt"></textarea></div>
-    <button class="btn block primary" id="cap-share">📤 Partager l'image (vers Gemini)</button>
-    <div class="row" style="margin-top:8px"><button class="btn" style="flex:1" id="cap-copy">📋 Copier le prompt</button><button class="btn" style="flex:1" id="cap-dl">⬇️ Enregistrer l'image</button></div>
-    <div class="section"><h3>Comment faire</h3><ol class="steps">
-      <li>Ouvre l'app <b>Gemini</b> (gratuite) et démarre une conversation.</li>
-      <li>Ajoute l'image (bouton « Partager », ou depuis ta galerie).</li>
-      <li>Colle le prompt (il est copié automatiquement quand tu partages).</li>
-      <li>Option : ajoute des photos de meubles ou d'ambiances que tu aimes.</li>
-      <li>Demande ensuite des retouches : « mets un canapé en velours », « plus de plantes »…</li>
-    </ol></div>`, body => {
+    <button class="btn block primary" id="cap-share" style="margin-top:14px">📤 Envoyer vers Gemini</button>
+    <ol class="steps">
+      <li>Choisis <b>Gemini</b> dans la liste (ou ajoute l'image toi-même dans l'app).</li>
+      <li>Colle le texte : il est déjà copié.</li>
+      <li>Demande des retouches : « un canapé en velours », « plus de plantes »…</li>
+    </ol>
+    <details class="section"><summary>Voir le texte et l'image</summary>
+      <textarea id="prompt" aria-label="Texte pour Gemini" style="margin-top:8px"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn" style="flex:1" id="cap-copy">📋 Copier le texte</button><button class="btn" style="flex:1" id="cap-dl">⬇️ Garder l'image</button></div>
+    </details>`, body => {
     const ta = body.querySelector('#prompt');
     const regen = () => { ta.value = buildPrompt(style, light); };
     regen();
@@ -1917,17 +1984,17 @@ function openCapture() {
     });
     const blobP = fetch(url).then(r => r.blob());
     const fname = `amenagement-${cur().name.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}.jpg`;
-    body.querySelector('#cap-copy').onclick = async () => toast(await copyText(ta.value) ? 'Prompt copié ✔' : 'Copie impossible : sélectionne le texte à la main');
+    body.querySelector('#cap-copy').onclick = async () => toast(await copyText(ta.value) ? 'Texte copié ✔' : 'Copie impossible : sélectionne le texte à la main');
     body.querySelector('#cap-dl').onclick = async () => downloadBlob(await blobP, fname);
     body.querySelector('#cap-share').onclick = async () => {
       const copied = await copyText(ta.value);
       const file = new File([await blobP], fname, { type: 'image/jpeg' });
       if (navigator.canShare?.({ files: [file] })) {
-        try { await navigator.share({ files: [file], text: ta.value }); toast(copied ? 'Le prompt est aussi copié : colle-le dans Gemini' : 'Image partagée'); }
+        try { await navigator.share({ files: [file], text: ta.value }); toast(copied ? 'Le texte est copié : colle-le dans Gemini' : 'Image partagée'); }
         catch (e) { if (e.name !== 'AbortError') toast('Partage impossible, enregistre l\'image'); }
       } else {
         downloadBlob(await blobP, fname);
-        toast(copied ? 'Image enregistrée + prompt copié ✔' : 'Image enregistrée');
+        toast(copied ? 'Image enregistrée et texte copié ✔' : 'Image enregistrée');
       }
     };
   });
@@ -1936,24 +2003,26 @@ function openCapture() {
 // =============================================================================
 //  AIDE
 // =============================================================================
+function openTips() { // au premier lancement
+  openModal('Trois gestes à connaître', `<div class="tips">
+    <div><b>👆</b><p><strong>Touche ce que tu veux changer</strong>Un meuble, un mur, un sol ou une porte.</p></div>
+    <div><b>✥</b><p><strong>Rien ne bouge par erreur</strong>Un meuble ne bouge que si tu as choisi « Déplacer ». Et tu peux toujours annuler avec ↶.</p></div>
+    <div><b>＋</b><p><strong>Ajoute un meuble</strong>Avec le bouton « Meubles », en bas. Tu peux le chercher par son nom.</p></div>
+    </div><button class="btn block primary" id="tips-ok">C'est parti</button>`, body => { body.querySelector('#tips-ok').onclick = closeModal; });
+}
 function openHelp() {
   openModal('Mode d\'emploi', `<div class="help">
-    <button class="btn block primary" data-newproj>📐 Créer le plan de mon appartement</button>
     <p><b>Bouger la vue</b> : glisse un doigt pour tourner, pince pour zoomer, deux doigts pour te déplacer.</p>
-    <p><b>👁️ Voir / ✏️ Modifier</b> (en bas) : en mode <b>Voir</b>, tu te promènes sans risque de bouger un meuble par erreur. Passe en <b>Modifier</b> pour changer l'aménagement.</p>
-    <p><b>Bouger un meuble</b> (mode Modifier) : touche-le pour le choisir (il s'entoure en orange), puis choisis l'outil dans le panneau : <b>✥ Déplacer</b> (fais-le glisser), <b>⟳ Tourner</b> (fais tourner ton doigt autour) ou <b>⤢ Taille</b> (tire les pastilles). Raccourci : garde le doigt appuyé sur un meuble une demi-seconde puis glisse-le.</p>
-    <p><b>Panneau du bas</b> : fais glisser sa poignée vers le bas pour le réduire ou le fermer.</p>
-    <p><b>🧲 Aimantation</b> : quand elle est activée (bouton en haut), les meubles se collent aux murs, s'alignent sur les autres meubles et avancent par pas de 5 cm. Désactive-la pour un placement libre.</p>
-    <p><b>Changer la taille</b> : outil ⤢ Taille, puis tire les pastilles orange (la bleue règle la hauteur), ou tape les cotes dans le panneau.</p>
+    <p><b>Changer un meuble</b> : touche-le, puis choisis <b>Déplacer</b>, <b>Tourner</b>, <b>Taille</b> ou <b>Couleurs</b>. Tant que tu n'as rien choisi, il ne bouge pas.</p>
+    <p><b>Murs et sols</b> : touche-les pour changer leur couleur ou leur matière.</p>
     <p><b>Portes</b> : touche une porte pour l'ouvrir ou la fermer.</p>
-    <p><b>Couleurs & matières</b> : quand un meuble est sélectionné, ouvre « Couleurs, matière, taille ». Touche un mur ou un sol pour le repeindre.</p>
-    <p><b>Vues</b> : « 3D » pour voir l'ensemble, « Plan » pour placer précisément, « À hauteur » pour se mettre dans la pièce.</p>
-    <p><b>Versions</b> : le bouton « Version » en haut à gauche permet de créer plusieurs aménagements (« Salon v2 »…), de les copier et de les partager. Tout est enregistré automatiquement dans le téléphone.</p>
-    <p><b>☁️ En ligne</b> : tes projets sont enregistrés dans ton compte Google. Connecte-toi sur un autre appareil pour les retrouver.</p>
-    <p><b>Meuble introuvable ?</b> « Meubles » → « Mes créations » → « Créer un meuble » : assemble des formes simples.</p>
-    <p><b>Rendu réaliste</b> : « Capture IA » crée une image et un texte à coller dans l'app Gemini (gratuite).</p>
-    <p><b>↶</b> annule la dernière action.</p>
-  </div>`, body => { body.querySelector('[data-newproj]').onclick = newProject; });
+    <p><b>Vues</b> : « 3D » pour l'ensemble, « Plan » pour placer précisément, « Visite » pour entrer dans la pièce.</p>
+    <p><b>Versions</b> (en haut à gauche) : garde plusieurs idées d'aménagement du même appartement.</p>
+    <p><b>Ton profil</b> (en haut à droite) : tes projets, le partage, l'aimant et ton compte.</p>
+    <p><b>Meuble introuvable ?</b> « Meubles », puis « Mes créations » : assemble des formes simples.</p>
+    <p><b>Photo réaliste</b> : prépare une image et un texte pour l'app gratuite Gemini.</p>
+    <p><b>↶</b> annule la dernière action. Tout s'enregistre tout seul.</p>
+  </div>`);
 }
 
 // =============================================================================
@@ -1965,11 +2034,7 @@ $('#btn-rooms').onclick = openRooms;
 $('#btn-capture').onclick = openCapture;
 $('#btn-versions').onclick = openVersions;
 $('#btn-undo').onclick = undo;
-$('#btn-help').onclick = openHelp;
-$('#btn-snap').onclick = () => setSnap(!snapOn);
-document.querySelectorAll('.modes button').forEach(b => b.onclick = () => setEditMode(b.dataset.mode === 'edit'));
-setEditMode(editMode, true);
-$('#btn-snap').classList.toggle('on', snapOn);
+$('#btn-profile').onclick = openProjects;
 addEventListener('keydown', e => {
   if (e.target.matches('input, textarea')) return;
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
@@ -1990,11 +2055,12 @@ rebuildScene();
 resetHistory();
 setView('3d');
 startCloud();
-if (!localStorage.getItem('sajun-home:seen')) { localStorage.setItem('sajun-home:seen', '1'); setTimeout(openHelp, 600); }
+if (!localStorage.getItem('sajun-home:seen2')) { localStorage.setItem('sajun-home:seen2', '1'); setTimeout(openTips, 600); }
 
 let lastFrame = 0, slowFrames = 0;
 (function loop() {
   requestAnimationFrame(loop);
+  moveShift();
   const moved = controls.update();
   for (const d of apt.doors) {
     const r = d.pivot.rotation.y, diff = d.target - r;

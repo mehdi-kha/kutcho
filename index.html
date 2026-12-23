@@ -29,29 +29,23 @@
 
     <header class="topbar">
       <button id="btn-versions" class="pill" aria-label="Versions">
-        <span class="ico">🗂️</span><span class="vlabel"><small>Version<span id="cloud-state"></span></small><span id="version-name">…</span></span><span class="caret">▾</span>
+        <span class="ico">🗂️</span><span class="vlabel"><small>Version</small><span id="version-name">…</span></span><span class="caret">▾</span>
       </button>
       <div class="spacer"></div>
-      <button id="btn-snap" class="round snap" aria-label="Aimantation" title="Aimantation" aria-pressed="true">🧲</button>
       <button id="btn-undo" class="round" aria-label="Annuler" title="Annuler" disabled>↶</button>
-      <button id="btn-help" class="round" aria-label="Aide" title="Aide">?</button>
+      <button id="btn-profile" class="round profile" aria-label="Projets et réglages" title="Projets et réglages"><span id="avatar"></span><span id="cloud-state"></span></button>
     </header>
 
     <div class="views" role="group" aria-label="Vue">
       <button data-view="3d" class="on">3D</button>
       <button data-view="plan">Plan</button>
-      <button data-view="eye">À hauteur</button>
-    </div>
-
-    <div class="modes" role="group" aria-label="Mode">
-      <button data-mode="view" class="on">👁️ Voir</button>
-      <button data-mode="edit">✏️ Modifier</button>
+      <button data-view="eye">Visite</button>
     </div>
 
     <nav class="bottombar">
       <button id="btn-catalog" class="primary"><span>＋</span> Meubles</button>
-      <button id="btn-rooms"><span>🏠</span> Pièces &amp; murs</button>
-      <button id="btn-capture"><span>📷</span> Capture IA</button>
+      <button id="btn-rooms"><span>🏠</span> Pièces</button>
+      <button id="btn-capture"><span>📷</span> Photo réaliste</button>
     </nav>
 
     <section id="sheet" class="sheet hidden" aria-live="polite">
