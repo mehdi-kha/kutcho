@@ -22,6 +22,9 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      # Chaque mise en ligne donne une nouvelle adresse à chaque fichier (?v=…) : un navigateur ne peut
+      # plus mélanger l'ancien catalogue avec les nouvelles données.
+      - run: bash tools/version-assets.sh "${GITHUB_SHA::8}"
       - uses: actions/configure-pages@v5
         with:
           enablement: true
