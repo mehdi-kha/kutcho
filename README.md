@@ -19,14 +19,14 @@ Aucune installation, aucune IA dans l'app : tout tourne dans le navigateur. Se c
 
 Les versions sont enregistrées automatiquement dans le navigateur du téléphone (localStorage), et en ligne si on est connecté.
 
-## Enregistrement en ligne (Firebase)
+## Projets et enregistrement en ligne (Firebase)
 
-- On se connecte avec un compte Google (« Version » → « Se connecter avec Google »). Tous les comptes autorisés partagent le même espace.
+- Un **projet** = un plan d'appartement et ses versions. Toute personne avec un compte Google peut créer les siens et les partager avec d'autres adresses Google (« Version » → « Mes projets »).
 - Le téléphone reste la référence : l'app marche hors ligne et envoie les changements au retour du réseau.
 - Si une même version est modifiée à deux endroits en même temps, les deux sont gardées (« … – ma copie »).
-- Une version supprimée est seulement marquée `deleted` dans la base (`maisons/sajun/versions`) : son contenu reste récupérable dans la console Firebase.
+- Une version ou un projet supprimé est seulement marqué `deleted` dans la base : son contenu reste récupérable dans la console Firebase (`projets/…`).
 - La configuration est dans `js/firebase-config.js` (valeurs publiques). Avec `null`, l'app fonctionne sans compte.
-- **Autoriser quelqu'un** : ajouter son adresse Google, en minuscules, dans Firestore → Règles de la console Firebase. Le modèle est dans `firebase/firestore.rules` ; ne pas y mettre les vraies adresses, ce dépôt est public.
+- Les règles d'accès sont dans `firebase/firestore.rules`, à copier dans Firestore → Règles.
 
 Test de la synchronisation : `node --experimental-default-type=module tests/sync.test.mjs`
 
@@ -58,7 +58,8 @@ Chaque push sur `main` déploie automatiquement le site sur GitHub Pages (workfl
 | `js/apartment.js` | Construction 3D des murs, sols, portes et fenêtres. |
 | `js/main.js` | L'application (interactions, panneaux, versions, capture IA). |
 | `js/workshop.js` | L'atelier de création de meubles. |
-| `js/sync.js` | Synchronisation entre le téléphone et la base en ligne. |
+| `js/projects.js` | Les projets : plan ouvert, liste, partage. |
+| `js/sync.js` | Synchronisation des versions entre le téléphone et la base en ligne. |
 | `js/cloud.js` | Connexion Google et accès à Firebase. |
 
 Three.js (r187) et Firebase (13.5.1, imports rendus locaux) sont inclus dans `vendor/`.

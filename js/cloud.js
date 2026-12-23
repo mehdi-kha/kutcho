@@ -2,8 +2,6 @@
 // La bibliothèque n'est chargée que si on s'en sert, pour ne pas ralentir l'ouverture de l'app.
 import { FIREBASE_CONFIG } from './firebase-config.js';
 
-const SPACE = 'maisons/sajun'; // un seul espace, commun à tous les comptes autorisés
-
 const config = () => window.__firebaseTest?.config || FIREBASE_CONFIG;
 export const cloudAvailable = () => !!config();
 
@@ -33,7 +31,7 @@ export const prepareCloud = () => load().then(() => {});
 
 export async function watchUser(cb) {
   const { A, auth } = await load();
-  return A.onAuthStateChanged(auth, u => cb(u && { name: u.displayName || u.email, email: u.email }));
+  return A.onAuthStateChanged(auth, u => cb(u && { name: u.displayName || u.email, email: (u.email || '').toLowerCase() }));
 }
 export async function signIn() {
   const { A, auth } = await load();
@@ -48,24 +46,32 @@ export async function signOut() {
 
 // Suit une collection en direct. On ignore les réponses du cache : hors ligne, une base « vide »
 // ne veut pas dire que les données ont disparu.
-export async function listen(type, onDocs, onError) {
+async function watch(makeQuery, onDocs, onError) {
   const { F, db } = await load();
-  return F.onSnapshot(F.collection(db, `${SPACE}/${type}`), { includeMetadataChanges: true }, snap => {
+  return F.onSnapshot(makeQuery(F, db), { includeMetadataChanges: true }, snap => {
     if (snap.metadata.fromCache) return;
     onDocs(new Map(snap.docs.map(d => [d.id, d.data()])));
   }, onError);
 }
-
 // Écrit un document seulement si personne ne l'a modifié depuis `rev`.
-// Renvoie { ok } ou { current } (ce qu'il y a maintenant en ligne).
-export async function push(type, id, rev, fields) {
+// Renvoie { ok, current } ; si ok est faux, current est ce qu'il y a maintenant en ligne.
+async function write(path, rev, fields) {
   const { F, db } = await load();
-  const ref = F.doc(db, SPACE, type, id);
+  const ref = F.doc(db, path);
   return F.runTransaction(db, async tx => {
-    const snap = await tx.get(ref);
-    if ((snap.exists() ? snap.data().rev : 0) !== rev) return { ok: false, current: snap.data() };
+    // on ne peut pas lire un projet qui n'existe pas encore : la règle a besoin de ses membres
+    const snap = rev || !/^projets\/[^/]+$/.test(path) ? await tx.get(ref) : null;
+    if ((snap?.exists() ? snap.data().rev : 0) !== rev) return { ok: false, current: snap.data() };
     const doc = { ...fields, rev: rev + 1, at: F.serverTimestamp() };
     tx.set(ref, doc);
     return { ok: true, current: doc };
   });
 }
+export const listenProjects = (email, onDocs, onError) =>
+  watch((F, db) => F.query(F.collection(db, 'projets'), F.where('membres', 'array-contains', email)), onDocs, onError);
+export const pushProject = (id, rev, fields) => write(`projets/${id}`, rev, fields);
+// Les versions et créations d'un projet (pour sync.js)
+export const projectSpace = id => ({
+  listen: (type, onDocs, onError) => watch((F, db) => F.collection(db, `projets/${id}/${type}`), onDocs, onError),
+  push: (type, docId, rev, fields) => write(`projets/${id}/${type}/${docId}`, rev, fields),
+});

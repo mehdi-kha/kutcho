@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { PLAN } from './plan.js';
+import * as projects from './projects.js';
 import { CATALOG, CATEGORIES, FIXED, buildFurniture, catalogSections, registerCustom, unregisterCustom } from './catalog.js';
 import { MATERIALS, FLOOR_MATERIALS, WALL_MATERIALS, PALETTE, makeMaterial, colorName, glossName, texturePreview } from './materials.js';
 import { buildApartment, DEFAULT_WALL, polygonArea, planBounds } from './apartment.js';
@@ -9,6 +9,7 @@ import { openWorkshop } from './workshop.js';
 import { createSync } from './sync.js';
 import * as cloud from './cloud.js';
 
+const { PLAN } = projects; // le plan du projet ouvert
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -18,7 +19,7 @@ const isTouch = matchMedia('(pointer: coarse)').matches;
 // =============================================================================
 //  DONNÉES : versions (sauvegardées dans le téléphone) + meubles perso
 // =============================================================================
-const KEY = 'sajun-home:v1';
+const KEY = projects.storeKey; // chaque projet a sa clé ; « sajun-home:v1 » pour le premier
 let store;
 
 function defaultFloors() {
@@ -47,7 +48,7 @@ function newVersion(name, withFurniture = true) {
 // relire les anciens formats : on ne supprime jamais de données inconnues, et on
 // garde une copie de secours avant toute conversion.
 const SCHEMA = 2;
-const BACKUP_KEY = 'sajun-home:backup';
+const BACKUP_KEY = projects.backupKey();
 function migrate(st) {
   const from = st.schema || 1;
   if (from < SCHEMA) {
@@ -76,7 +77,7 @@ function loadStore() {
   }
   if (raw && store) { try { localStorage.setItem(BACKUP_KEY, raw); } catch {} } // copie de la session précédente
   if (!store || !store.versions.length) {
-    store = { versions: [newVersion('Appart actuel')], customTypes: [] };
+    store = { versions: [newVersion(PLAN.furniture.length ? 'Appart actuel' : 'Version 1')], customTypes: [] };
     store.currentId = store.versions[0].id;
   }
   migrate(store);
@@ -88,7 +89,7 @@ function writeStore() {
   saveTimer = null;
   try { localStorage.setItem(KEY, JSON.stringify(store)); }
   catch (e) { toast('⚠️ Sauvegarde impossible (mémoire pleine ?)'); }
-  sync.localChange();
+  sync.localChange(); projectSync.localChange();
 }
 function saveStore() {
   clearTimeout(saveTimer);
@@ -1452,6 +1453,7 @@ function openVersions() {
   openSheet('versions', 'Mes versions', body => {
     const list = [...store.versions].sort((a, b) => b.updated - a.updated);
     body.innerHTML = `${accountHtml()}
+      <button class="li proj" data-projects><span class="grow"><span class="s">Projet</span><span class="t">🏠 ${esc(projects.current().nom)}</span></span><span class="s">Mes projets ›</span></button>
       <div class="list">${list.map(v => `
         <div class="li ${v.id === store.currentId ? 'on' : ''}" data-open="${v.id}">
           <div class="grow"><div class="t">${esc(v.name)}</div><div class="s">${v.items.length} meubles · modifiée le ${fmtDate(v.updated)}</div></div>
@@ -1462,7 +1464,7 @@ function openVersions() {
         </div>`).join('')}</div>
       <div class="section"><h3>Nouvelle version</h3>
         <button class="btn block primary" data-new="dup">⧉ Copier la version actuelle</button>
-        <button class="btn block" data-new="plan">🏠 Repartir de l'appart actuel</button>
+        ${PLAN.furniture.length ? '<button class="btn block" data-new="plan">🏠 Repartir de l\'appart actuel</button>' : ''}
         <button class="btn block" data-new="empty">⬜ Appartement vide</button>
       </div>
       <div class="section"><h3>Sauvegarde & partage</h3>
@@ -1471,6 +1473,7 @@ function openVersions() {
         ${localStorage.getItem(BACKUP_KEY) ? '<button class="btn block" data-x="restore" style="margin-top:6px">🛟 Récupérer la sauvegarde automatique</button><p class="hint">L\'app garde une copie de ta dernière session. La récupérer ajoute ses versions, sans rien effacer.</p>' : ''}
       </div>`;
     bindAccount(body);
+    body.querySelector('[data-projects]').onclick = openProjects;
     body.querySelectorAll('[data-open]').forEach(el => el.onclick = e => {
       if (e.target.closest('button')) return;
       switchVersion(el.dataset.open); closeSheet(); toast(`Version « ${cur().name} »`);
@@ -1571,7 +1574,10 @@ const STATUS = {
   syncing: ['☁️ …', '🔄 Enregistrement en ligne…'],
   ok: ['☁️ ✓', '✓ Tout est enregistré en ligne'],
   offline: ['📴', '📴 Hors ligne : tout est gardé dans le téléphone, l\'envoi reprendra tout seul'],
-  denied: ['⚠️', '⚠️ Ce compte n\'a pas accès à l\'appartement. Demande à Mehdi de l\'ajouter, ou change de compte.'],
+  denied: ['⚠️', '⚠️ Ce compte n\'a plus accès à ce projet. Il reste dans ce téléphone.'],
+  lost: ['⚠️', '⚠️ Ce projet n\'est plus partagé avec toi. Il reste dans ce téléphone, sans être enregistré en ligne.'],
+  other: ['⚠️', '⚠️ Ce projet appartient à un autre compte. Il n\'est pas enregistré en ligne avec celui-ci.'],
+  exemple: ['☁️', 'Cet exemple sera enregistré en ligne dès que tu le modifies'],
   tooNew: ['⚠️', '⚠️ L\'app a été mise à jour : ferme-la et rouvre-la pour continuer à enregistrer en ligne'],
   error: ['⚠️', '⚠️ Problème d\'enregistrement en ligne. Tout est gardé dans le téléphone, nouvel essai bientôt.'],
 };
@@ -1609,7 +1615,22 @@ const sync = createSync({
     }
     if (versions.size || creations.size) refreshSheet();
   },
+}, cloud.projectSpace(projects.currentId));
+const projectSync = projects.createProjectSync({
+  schema: SCHEMA,
+  untouched: () => store.versions.length === 1 && !store.customTypes.length
+    && bareVersion(store.versions[0]) === bareVersion(newVersion('')),
+  status(s) { cloudStatus = s; if (['lost', 'other'].includes(s)) sync.stop(); showCloud(); },
+  changed() { if (['projects', 'share'].includes(sheetState.mode)) refreshSheet(); },
+  ready: () => sync.start(),
+  leave: id => goToProject(id),
 }, cloud);
+async function goToProject(id) {
+  flushSave();
+  await Promise.race([sync.flush(), new Promise(r => setTimeout(r, 4000))]); // finir l'envoi en cours, sans bloquer hors ligne
+  flushSave();
+  if (id) projects.openProject(id); else location.reload();
+}
 // Le contenu d'une version sans ses identifiants ni ses dates, pour reconnaître l'appart de départ
 function bareVersion(v) {
   return JSON.stringify([v.items.map(({ id, ...it }) => it), v.walls, v.floors, v.doors]);
@@ -1617,15 +1638,15 @@ function bareVersion(v) {
 function showCloud() {
   $('#cloud-state').textContent = cloudUser ? ` · ${STATUS[cloudStatus]?.[0] || ''}` : wasConnected() && cloudReady ? ' · ⚠️' : '';
   const el = $('#sheet-body .account');
-  if (el && sheetState.mode === 'versions') { el.outerHTML = accountHtml(); bindAccount($('#sheet-body')); }
+  if (el && ['versions', 'projects'].includes(sheetState.mode)) { el.outerHTML = accountHtml(); bindAccount($('#sheet-body')); }
 }
 function accountHtml() {
   if (!cloud.cloudAvailable()) return '';
   if (cloudUser) return `<div class="account"><div class="grow"><div class="t">☁️ ${esc(cloudUser.name)}</div>
-    <div class="s">${STATUS[cloudStatus]?.[1] || ''}</div>${cloudStatus === 'denied' ? `<div class="s">${esc(cloudUser.email)}</div>` : ''}</div>
+    <div class="s">${STATUS[cloudStatus]?.[1] || ''}</div>${['denied', 'lost', 'other'].includes(cloudStatus) ? `<div class="s">${esc(cloudUser.email)}</div>` : ''}</div>
     <button class="btn" data-cloud="out">Se déconnecter</button></div>`;
   return `<div class="account col"><div class="t">☁️ ${wasConnected() && cloudReady ? 'Reconnecte-toi pour continuer à enregistrer en ligne' : 'Enregistrer en ligne'}</div>
-    <div class="s">Retrouvez les mêmes versions sur tous vos appareils. Celles de ce téléphone sont conservées et ajoutées à votre espace commun.</div>
+    <div class="s">Retrouve tes projets sur tous tes appareils et partage-les. Ce qui est déjà dans ce téléphone est conservé.</div>
     <button class="btn block primary" data-cloud="in" ${cloudReady ? '' : 'disabled'}>${cloudReady ? 'Se connecter avec Google' : 'Un instant…'}</button></div>`;
 }
 function bindAccount(body) {
@@ -1652,14 +1673,88 @@ async function startCloud() {
   try {
     await cloud.watchUser(u => {
       cloudUser = u; cloudReady = true;
-      if (u) { localStorage.setItem(CLOUD_FLAG, '1'); sync.start(); } else { sync.stop(); cloudStatus = 'off'; }
+      sync.stop(); projectSync.stop();
+      if (u) { localStorage.setItem(CLOUD_FLAG, '1'); projectSync.start(u.email); } else cloudStatus = 'off';
       showCloud();
     });
   } catch (e) { console.warn('connexion', e); setTimeout(startCloud, 15000); } // hors ligne au démarrage
   cloudStarting = false;
 }
-addEventListener('online', () => { if (cloudUser) sync.start(); else if (wasConnected()) startCloud(); });
+addEventListener('online', () => { if (cloudUser) { sync.stop(); projectSync.start(cloudUser.email); } else if (wasConnected()) startCloud(); });
 addEventListener('offline', () => { if (cloudUser) { cloudStatus = 'offline'; showCloud(); } });
+
+// --- Projets ---
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function openProjects() {
+  openSheet('projects', 'Mes projets', body => {
+    const info = p => {
+      const others = (p.membres?.length || 1) - 1, a = cloudUser ? projectSync.access(p) : p.rev ? 'ok' : 'local';
+      return a === 'local' ? 'Sur ce téléphone seulement' : a === 'other' ? 'Lié à un autre compte' : a === 'lost' ? 'N\'est plus partagé avec toi'
+        : others ? `Partagé · ${others + 1} personnes` : 'Enregistré en ligne';
+    };
+    body.innerHTML = `${accountHtml()}
+      <div class="list">${projects.allProjects().map(p => `
+        <div class="li ${p.id === projects.currentId ? 'on' : ''}" data-p="${esc(p.id)}">
+          <div class="grow"><div class="t">${esc(p.nom)}</div><div class="s">${info(p)}</div></div>
+          ${cloudUser ? '<button class="ib" data-act="share" title="Partager">👥</button>' : ''}
+          <button class="ib" data-act="rename" title="Renommer">✏️</button>
+          <button class="ib" data-act="del" title="Supprimer">🗑</button>
+        </div>`).join('')}</div>`;
+    bindAccount(body);
+    body.querySelectorAll('[data-p]').forEach(el => el.onclick = e => {
+      const p = projects.project(el.dataset.p), act = e.target.closest('button')?.dataset.act;
+      if (act === 'rename') {
+        const n = prompt('Nom du projet :', p.nom)?.trim().slice(0, 60);
+        if (n) { projects.updateProject(p.id, { name: n }); projectSync.localChange(); refreshSheet(); }
+      } else if (act === 'del') removeProject(p);
+      else if (act === 'share') {
+        if (projectSync.access(p) === 'ok') openShare(p.id);
+        else if (projectSync.access(p) === 'local') toast('Ouvre d\'abord ce projet pour l\'enregistrer en ligne', 3500);
+        else toast('Ce projet n\'est pas accessible avec ce compte', 3500);
+      } else if (p.id === projects.currentId) closeSheet();
+      else goToProject(p.id);
+    });
+  });
+}
+function removeProject(p) {
+  if (projects.allProjects().length === 1) return toast('Il faut garder au moins un projet');
+  const online = cloudUser && projectSync.access(p) === 'ok';
+  if (p.rev && !cloudUser) return toast('Connecte-toi pour supprimer un projet enregistré en ligne', 3500);
+  const others = online && p.membres.length > 1;
+  if (!confirm(!online ? `Supprimer « ${p.nom} » et toutes ses versions de ce téléphone ?`
+    : !projectSync.isOwner(p) ? `Quitter le projet « ${p.nom} » ? Les autres personnes le gardent.`
+    : `Supprimer « ${p.nom} » et toutes ses versions${others ? ', pour toutes les personnes du projet' : ', sur tous tes appareils'} ?`)) return;
+  projectSync.remove(p.id).catch(e => { console.warn('projets', e); toast('Suppression impossible, vérifie ta connexion', 3500); });
+}
+function openShare(id) {
+  openSheet('share', 'Partager le projet', body => {
+    const p = projects.project(id); if (!p) return closeSheet();
+    const owner = projectSync.isOwner(p);
+    body.innerHTML = `
+      <p class="hint" style="margin:0 0 10px">Ces personnes voient et modifient « ${esc(p.nom)} » avec toi. Elles se connectent avec l'adresse Google indiquée ici.</p>
+      <div class="list">${p.membres.map(m => `<div class="li"><div class="grow"><div class="t">${esc(m)}</div><div class="s">${m === p.proprietaire ? 'A créé le projet' : 'Peut modifier'}</div></div>
+        ${owner && m !== p.proprietaire ? `<button class="ib" data-rm="${esc(m)}" title="Retirer">✕</button>` : ''}</div>`).join('')}</div>
+      ${owner ? '<button class="btn block primary" data-add>＋ Ajouter une personne</button>' : '<p class="hint">Seule la personne qui a créé le projet peut ajouter ou retirer quelqu\'un.</p>'}
+      <button class="btn block" data-link>🔗 Envoyer le lien de l'app</button>`;
+    const act = p => p.then(() => refreshSheet(), e => { console.warn('projets', e); toast('Impossible pour le moment, vérifie ta connexion', 3500); });
+    const add = body.querySelector('[data-add]');
+    if (add) add.onclick = () => {
+      if (p.membres.length >= 10) return toast('10 personnes au maximum');
+      const m = prompt('Adresse Google de la personne :')?.trim().toLowerCase();
+      if (!m) return;
+      if (!EMAIL.test(m)) return toast('Cette adresse n\'a pas l\'air correcte');
+      act(projectSync.invite(id, m).then(() => toast('Ajouté. Envoie-lui maintenant le lien de l\'app.', 3500)));
+    };
+    body.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
+      if (confirm(`Retirer ${b.dataset.rm} du projet ?`)) act(projectSync.removeMember(id, b.dataset.rm));
+    });
+    body.querySelector('[data-link]').onclick = () => {
+      const url = location.origin + location.pathname;
+      if (navigator.share) navigator.share({ title: document.title, url }).catch(() => {});
+      else navigator.clipboard?.writeText(url).then(() => toast('Lien copié'), () => toast(url, 6000));
+    };
+  });
+}
 
 // --- Atelier ---
 function startWorkshop(ct, opts = {}) {
@@ -1914,4 +2009,4 @@ function adaptQuality() {
 }
 
 // accès de débogage
-window.app = { sync, scene, camera, controls, store: () => store, cur, setView, CATALOG, PLAN, THREE, select, addItem, placeItem, apt: () => apt, openSurfaceSheet };
+window.app = { sync, projects, projectSync, scene, camera, controls, store: () => store, cur, setView, CATALOG, PLAN, THREE, select, addItem, placeItem, apt: () => apt, openSurfaceSheet };
