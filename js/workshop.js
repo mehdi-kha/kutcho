@@ -8,6 +8,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { makeKit, buildShapes, catalogSections, shapeParts, CATALOG, CATEGORIES, FIXED } from './catalog.js';
 import { makeMaterial, MATERIALS } from './materials.js';
+import { ACCENT, LIFT } from './theme.js';
 
 const PART_KEYS = ['main', 'second', 'third'];
 const DEFAULT_PARTS = {
@@ -78,12 +79,12 @@ export function openWorkshop(existing, api) {
   controls.target.set(0, 0.4, 0); controls.enableDamping = true; controls.maxPolarAngle = Math.PI / 2 - 0.02;
   const group = new THREE.Group(); scene.add(group);
   const helpers = new THREE.Group(); scene.add(helpers);
-  const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: '#e0662f', depthTest: false, transparent: true }));
+  const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: ACCENT, depthTest: false, transparent: true }));
   outline.renderOrder = 5; helpers.add(outline);
   const handleGeo = new THREE.SphereGeometry(1, 16, 12);
   const hMat = new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true });
-  const hRing = new THREE.MeshBasicMaterial({ color: '#e0662f', depthTest: false, transparent: true });
-  const liftMat = new THREE.MeshBasicMaterial({ color: '#2f7de0', depthTest: false, transparent: true });
+  const hRing = new THREE.MeshBasicMaterial({ color: ACCENT, depthTest: false, transparent: true });
+  const liftMat = new THREE.MeshBasicMaterial({ color: LIFT, depthTest: false, transparent: true });
   const handles = [];
   function makeHandle(kind, mat = hMat) {
     const h = new THREE.Group();
