@@ -27,7 +27,7 @@ Les versions sont enregistrées automatiquement dans le navigateur du téléphon
 - Si une même version est modifiée à deux endroits en même temps, les deux sont gardées (« … – ma copie »).
 - Une version ou un projet supprimé est seulement marqué `deleted` dans la base : son contenu reste récupérable dans la console Firebase (`projets/…`).
 - La configuration est dans `js/firebase-config.js` (valeurs publiques). Avec `null`, l'app fonctionne sans compte.
-- Les règles d'accès sont dans `firebase/firestore.rules`, à copier dans Firestore → Règles.
+- Les règles d'accès sont dans `firebase/firestore.rules`, à publier avec `npx firebase-tools deploy --only firestore:rules` (ou à copier dans Firestore → Règles).
 
 Test de la synchronisation : `node --experimental-default-type=module tests/sync.test.mjs`
 
