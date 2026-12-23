@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as projects from './projects.js';
 import { CATALOG, CATEGORIES, FIXED, buildFurniture, catalogSections, registerCustom, unregisterCustom } from './catalog.js';
 import { MATERIALS, FLOOR_MATERIALS, WALL_MATERIALS, PALETTE, makeMaterial, colorName, glossName, texturePreview } from './materials.js';
 import { buildApartment, DEFAULT_WALL, polygonArea, planBounds, openingKey } from './apartment.js';
+import { createNavigation } from './navigation.js';
 import { openWorkshop } from './workshop.js';
 import { openPlanEditor, isEditable } from './plan-editor.js';
 import { createSync } from './sync.js';
@@ -164,10 +164,13 @@ sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
 scene.add(sun, sun.target);
 
 const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 200);
-const controls = new OrbitControls(camera, canvas);
-controls.enableDamping = true;
-controls.dampingFactor = 0.12;
-controls.maxDistance = 40;
+const controls = createNavigation(camera, canvas, { // les gestes : voir navigation.js
+  onStart() { setFresh(false); },
+  onArrive() { stepMark.visible = false; if (sheetState.mode) keepInView(); },
+});
+const stepMark = new THREE.Mesh(new THREE.RingGeometry(0.13, 0.19, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9 }));
+stepMark.visible = false; stepMark.raycast = () => {};
+scene.add(stepMark); // en visite : là où on va
 
 const apt = buildApartment(PLAN);
 scene.add(apt.group);
@@ -180,11 +183,9 @@ grid.visible = false;
 scene.add(grid);
 
 let dirty = true;
-const markDirty = () => { dirty = true; };
-controls.addEventListener('change', markDirty);
-
+let homeTheta = 0; // rotation de la vue bien droite, repère de la boussole
 let viewFresh = false; // la vue n'a pas encore été bougée à la main depuis le dernier cadrage
-controls.addEventListener('start', () => { viewFresh = false; });
+function setFresh(on) { viewFresh = on; $('#btn-recenter').classList.toggle('off', on); }
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
@@ -194,7 +195,7 @@ function resize() {
   if (camera.view?.enabled) applyShift();
   dirty = true;
   // téléphone tourné : on recadre si la vue n'a pas été touchée
-  if (viewFresh && view !== 'eye' && (oldAspect < 1) !== (camera.aspect < 1)) setView(view);
+  if (viewFresh && view !== 'eye' && (oldAspect < 1) !== (camera.aspect < 1)) setView(view, null, 0);
 }
 addEventListener('resize', resize);
 new ResizeObserver(resize).observe(canvas);
@@ -219,7 +220,11 @@ function roomAt(x, z) {
   });
 }
 
-function setView(mode, room = null) {
+function nearestRoom(x, z) { // la pièce qu'on regarde
+  return roomAt(x, z) || [...PLAN.rooms].sort((a, b) => roomBox(a).distanceToPoint(new THREE.Vector2(x, z)) - roomBox(b).distanceToPoint(new THREE.Vector2(x, z)))[0];
+}
+// On « vole » d'une vue à l'autre pour ne pas perdre ses repères ; ms = 0 : sans animation
+function setView(mode, room = null, ms = 700) {
   view = mode;
   document.querySelectorAll('.views button').forEach(b => b.classList.toggle('on', b.dataset.view === mode));
   const b = room ? roomBox(room) : bounds;
@@ -227,59 +232,80 @@ function setView(mode, room = null) {
   // téléphone en portrait + appart plus large que profond : on le présente « debout »
   const turn = camera.aspect < 0.9 && s.x > s.y * 1.15;
   const sw = turn ? s.y : s.x, sd = turn ? s.x : s.y; // largeur / profondeur à l'écran
-  camera.fov = mode === 'eye' ? 68 : 50; camera.updateProjectionMatrix();
-  const tanH = Math.tan(camera.fov * DEG / 2);
-  controls.minPolarAngle = 0;
+  const fov = mode === 'eye' ? 68 : 50, tanH = Math.tan(fov * DEG / 2);
+  const target = new THREE.Vector3(c.x, 0, c.y), position = target.clone();
   grid.visible = mode === 'plan';
-  if (mode === 'plan') {
-    controls.enableRotate = false;
-    controls.touches.ONE = THREE.TOUCH.PAN;
-    controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
-    controls.screenSpacePanning = true;
-    controls.maxPolarAngle = 0;
-    controls.minDistance = 1;
-    const dist = Math.max(sw / camera.aspect, sd) / (2 * tanH) * 1.12 + 0.5;
-    controls.target.set(c.x, 0, c.y);
-    camera.position.set(c.x + (turn ? 0.001 : 0), dist, c.y + (turn ? 0 : 0.001));
-  } else {
-    controls.enableRotate = true;
-    controls.touches.ONE = THREE.TOUCH.ROTATE;
-    controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
-    controls.screenSpacePanning = false;
-    if (mode === '3d') {
-      controls.maxPolarAngle = 1.4; controls.minDistance = 1;
-      const dist = Math.max(sw / Math.min(camera.aspect, 1.6), sd) / (2 * tanH) * (turn ? 1.16 : 1.02) + (turn ? 1.8 : 2);
-      controls.target.set(c.x, 0, c.y);
-      camera.position.set(c.x, 0, c.y).add((turn ? new THREE.Vector3(0.9, 1, -0.12) : new THREE.Vector3(0.12, 1, 0.9)).normalize().multiplyScalar(dist));
-    } else {
-      controls.maxPolarAngle = Math.PI * 0.62; controls.minDistance = 0.2;
-      const r = room || roomAt(controls.target.x, controls.target.z) || PLAN.rooms[0];
-      const rb = roomBox(r), rc = rb.getCenter(new THREE.Vector2());
-      // on cherche un point de vue libre (coins et milieux des côtés) d'où l'on voit le plus de la pièce
-      const boxes = [...itemObjs.values()].map(o => new THREE.Box3().setFromObject(o).expandByScalar(0.25));
-      const free = (x, z) => roomAt(x, z) === r && !boxes.some(b => b.containsPoint(new THREE.Vector3(x, 1.5, z)));
-      let best = null;
-      for (const fx of [0, 0.5, 1]) for (const fz of [0, 0.5, 1]) {
-        if (fx === 0.5 && fz === 0.5) continue;
-        for (const ins of [0.45, 0.8, 1.2]) {
-          const x0 = THREE.MathUtils.lerp(rb.min.x, rb.max.x, fx), z0 = THREE.MathUtils.lerp(rb.min.y, rb.max.y, fz);
-          const x = x0 + Math.sign(rc.x - x0) * ins, z = z0 + Math.sign(rc.y - z0) * ins;
-          if (!free(x, z)) continue;
-          const score = Math.hypot(x - rc.x, z - rc.y) + (fx !== 0.5 && fz !== 0.5 ? 0.8 : 0) - ins * 0.3;
-          if (!best || score > best.score) best = { x, z, score };
-          break;
-        }
-      }
-      const [px, pz] = best ? [best.x, best.z] : [rc.x, rc.y + 0.5];
-      camera.position.set(px, 1.55, pz);
-      const tx = rc.x + (rc.x - px) * 0.2, tz = rc.y + (rc.y - pz) * 0.2;
-      controls.target.set(tx, 1.15, tz);
-    }
+  if (mode !== 'eye') { // on peut s'éloigner un peu plus que la vue d'ensemble, mais pas perdre l'appart
+    const all = bounds.getSize(new THREE.Vector2());
+    controls.limits.maxR = Math.max(all.x, all.y) / Math.min(camera.aspect, 1) / (2 * tanH) * 1.5 + 3;
+    controls.limits.area = bounds.clone().expandByScalar(0.5);
   }
-  controls.update();
-  viewFresh = mode !== 'eye';
+  if (mode === 'plan') {
+    const dist = Math.max(sw / camera.aspect, sd) / (2 * tanH) * 1.12 + 0.5;
+    position.add(new THREE.Vector3(turn ? 0.001 : 0, dist, turn ? 0 : 0.001));
+  } else if (mode === '3d') {
+    const dist = Math.max(sw / Math.min(camera.aspect, 1.6), sd) / (2 * tanH) * (turn ? 1.16 : 1.02) + (turn ? 1.8 : 2);
+    position.add((turn ? new THREE.Vector3(0.9, 1, -0.12) : new THREE.Vector3(0.12, 1, 0.9)).normalize().multiplyScalar(dist));
+  } else {
+    const r = room || nearestRoom(controls.target.x, controls.target.z);
+    const rb = roomBox(r), rc = rb.getCenter(new THREE.Vector2());
+    // on cherche un point de vue libre (coins et milieux des côtés) d'où l'on voit le plus de la pièce
+    const boxes = [...itemObjs.values()].map(o => new THREE.Box3().setFromObject(o).expandByScalar(0.25));
+    const free = (x, z) => roomAt(x, z) === r && !boxes.some(b => b.containsPoint(new THREE.Vector3(x, 1.5, z)));
+    let best = null;
+    for (const fx of [0, 0.5, 1]) for (const fz of [0, 0.5, 1]) {
+      if (fx === 0.5 && fz === 0.5) continue;
+      for (const ins of [0.45, 0.8, 1.2]) {
+        const x0 = THREE.MathUtils.lerp(rb.min.x, rb.max.x, fx), z0 = THREE.MathUtils.lerp(rb.min.y, rb.max.y, fz);
+        const x = x0 + Math.sign(rc.x - x0) * ins, z = z0 + Math.sign(rc.y - z0) * ins;
+        if (!free(x, z)) continue;
+        const score = Math.hypot(x - rc.x, z - rc.y) + (fx !== 0.5 && fz !== 0.5 ? 0.8 : 0) - ins * 0.3;
+        if (!best || score > best.score) best = { x, z, score };
+        break;
+      }
+    }
+    const [px, pz] = best ? [best.x, best.z] : [rc.x, rc.y + 0.5];
+    position.set(px, 1.55, pz);
+    target.set(rc.x + (rc.x - px) * 0.2, 1.15, rc.y + (rc.y - pz) * 0.2);
+    hintOnce('visite', 'Glisse pour regarder autour de toi. Garde le doigt sur « Avancer » pour marcher.');
+  }
+  $('#btn-forward').hidden = mode !== 'eye';
+  homeTheta = controls.go(mode, position, target, fov, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms);
+  setFresh(!room); // dans une pièce, la boussole ramène à tout l'appart
   dirty = true;
-  if (sheetState.mode) keepInView();
+}
+// Les meubles à hauteur des yeux : on ne passe pas au travers
+const tallBoxes = () => [...itemObjs.values()].map(o => new THREE.Box3().setFromObject(o).expandByScalar(0.2)).filter(b => b.min.y < 1.7 && b.max.y > 1.4);
+// En visite : le bouton « Avancer » fait marcher droit devant tant qu'on appuie (un petit pas si on le touche)
+let walking = null;
+const wallRay = new THREE.Raycaster();
+function walkStep() {
+  const now = performance.now(), dt = Math.min(now - walking.last, 60); walking.last = now;
+  if (walking.released && now - walking.t0 > 450) { walking = null; return; }
+  const p = camera.position, dir = new THREE.Vector3(-Math.sin(controls.theta), 0, -Math.cos(controls.theta)), d = 1.5 * dt / 1000;
+  wallRay.set(new THREE.Vector3(p.x, 1, p.z), dir); wallRay.far = 0.35 + d;
+  const wall = wallRay.intersectObjects(apt.walls.map(w => w.group), true).some(h => h.object.userData.kind === 'wall');
+  const ahead = k => new THREE.Vector3(p.x + dir.x * k, 1.55, p.z + dir.z * k);
+  const inTall = walking.tall.some(b => b.containsPoint(ahead(d)) && !b.containsPoint(ahead(0)));
+  const inside = [d, 0.2].some(k => roomAt(ahead(k).x, ahead(k).z)); // jamais dehors
+  if (wall || inTall || !inside) return;
+  controls.moveBy(dir.x * d, dir.z * d); setFresh(false);
+}
+// En visite : avancer jusqu'au point touché, en s'arrêtant un peu avant (mur, meuble haut)
+function walkTo(p) {
+  const from = camera.position, dx = p.x - from.x, dz = p.z - from.z, d = Math.hypot(dx, dz);
+  const tall = tallBoxes();
+  let go = Math.max(0, d - 0.35);
+  while (go > 0 && tall.some(b => b.containsPoint(new THREE.Vector3(from.x + dx / d * go, 1.55, from.z + dz / d * go)))) go -= 0.1;
+  if (go < 0.1) return;
+  stepMark.position.set(p.x, p.y + 0.02, p.z); stepMark.visible = true;
+  setFresh(false);
+  controls.walkTo(from.x + dx / d * go, from.z + dz / d * go);
+}
+// Un petit rappel la première fois qu'on ouvre une vue
+function hintOnce(key, msg) {
+  if (localStorage.getItem('sajun-home:hint:' + key)) return;
+  localStorage.setItem('sajun-home:hint:' + key, '1'); setTimeout(() => toast(msg, 5000), 500);
 }
 
 // --- Murs qui s'effacent devant la caméra ---
@@ -301,9 +327,7 @@ function updateWalls() {
       if (wallMode === 'low') sy = 0.36;
       else if (wallMode === 'auto') {
         const a = { x: w.data.a[0], z: w.data.a[1] }, b = { x: w.data.b[0], z: w.data.b[1] };
-        if (view === 'eye') {
-          if (segInter({ x: cam.x, z: cam.z }, { x: t.x, z: t.z }, a, b)) sy = 0.04;
-        } else {
+        if (view !== 'eye') { // en visite on est dans la pièce : les murs restent entiers
           // « maison de poupée » : on efface les murs de la moitié avant qui font face à la caméra
           const vx = -dx / len, vz = -dz / len; // direction cible → caméra
           const mx = (a.x + b.x) / 2 - t.x, mz = (a.z + b.z) / 2 - t.z;
@@ -988,6 +1012,10 @@ canvas.addEventListener('pointercancel', pointerEnd);
 
 function handleTap(e) {
   const hit = firstHit(e);
+  if (view === 'eye' && !selectedId) { // en visite, toucher le sol (ou un tapis) fait avancer
+    const flat = hit?.type === 'item' && itemById(hit.id).h < 0.05 && hit.point.y < 0.1;
+    if (hit?.type === 'floor' || flat) { closeSheet(); walkTo(hit.point); return; }
+  }
   if (hit?.type === 'door') { toggleDoor(hit.key); return; }
   if (hit?.type === 'item') { select(hit.id); return; }
   if (!hit || hit.type === 'floor') { const near = nearItem(e); if (near && near !== selectedId) { select(near); return; } }
@@ -1018,7 +1046,7 @@ function openSheet(mode, title, render, subject = mode) {
   const sh = $('#sheet'), body = $('#sheet-body');
   sh.dataset.mode = mode;
   sh.classList.remove('hidden');
-  $('.bottombar').classList.add('hide');
+  $('.bottombar').classList.add('hide'); $('#btn-forward').classList.add('off');
   $('#sheet-title').textContent = title;
   render(body);
   if (fresh) body.scrollTop = 0;
@@ -1035,7 +1063,7 @@ function closeSheet() {
   sheetState.mode = null;
   $('#sheet').classList.add('hidden');
   if ($('#sheet').contains(document.activeElement)) document.activeElement.blur(); // ferme le clavier
-  $('.bottombar').classList.remove('hide');
+  $('.bottombar').classList.remove('hide'); $('#btn-forward').classList.remove('off');
   if (wasItem && selectedId) { selectedId = null; tool = null; showOutline(); }
   keepInView();
 }
@@ -2004,15 +2032,17 @@ function openCapture() {
 //  AIDE
 // =============================================================================
 function openTips() { // au premier lancement
-  openModal('Trois gestes à connaître', `<div class="tips">
-    <div><b>👆</b><p><strong>Touche ce que tu veux changer</strong>Un meuble, un mur, un sol ou une porte.</p></div>
-    <div><b>✥</b><p><strong>Rien ne bouge par erreur</strong>Un meuble ne bouge que si tu as choisi « Déplacer ». Et tu peux toujours annuler avec ↶.</p></div>
+  openModal('Bienvenue dans Kutcho', `<div class="tips">
+    <div><b>🗺️</b><p><strong>Bouge la vue comme une carte</strong>Un doigt pour te déplacer, deux doigts pour zoomer et tourner.</p></div>
+    <div><b>👆</b><p><strong>Touche ce que tu veux changer</strong>Un meuble, un mur, un sol ou une porte. Un meuble ne bouge que si tu choisis « Déplacer ».</p></div>
     <div><b>＋</b><p><strong>Ajoute un meuble</strong>Avec le bouton « Meubles », en bas. Tu peux le chercher par son nom.</p></div>
     </div><button class="btn block primary" id="tips-ok">C'est parti</button>`, body => { body.querySelector('#tips-ok').onclick = closeModal; });
 }
 function openHelp() {
   openModal('Mode d\'emploi', `<div class="help">
-    <p><b>Bouger la vue</b> : glisse un doigt pour tourner, pince pour zoomer, deux doigts pour te déplacer.</p>
+    <p><b>Bouger la vue</b>, comme dans Google Earth : un doigt pour te déplacer, deux doigts pour zoomer et tourner. Glisse deux doigts ensemble vers le haut pour voir de côté, vers le bas pour voir de dessus.</p>
+    <p><b>Visite</b> : glisse un doigt pour regarder autour de toi, garde le doigt sur « Avancer » pour marcher, ou touche le sol là où tu veux aller.</p>
+    <p><b>Boussole</b> (à droite) : remet la vue bien droite.</p>
     <p><b>Changer un meuble</b> : touche-le, puis choisis <b>Déplacer</b>, <b>Tourner</b>, <b>Taille</b> ou <b>Couleurs</b>. Tant que tu n'as rien choisi, il ne bouge pas.</p>
     <p><b>Murs et sols</b> : touche-les pour changer leur couleur ou leur matière.</p>
     <p><b>Portes</b> : touche une porte pour l'ouvrir ou la fermer.</p>
@@ -2028,6 +2058,16 @@ function openHelp() {
 // =============================================================================
 //  DÉMARRAGE
 // =============================================================================
+{
+  const b = $('#btn-forward'), stop = () => { if (walking) walking.released = true; };
+  b.addEventListener('pointerdown', e => {
+    e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch {}
+    const now = performance.now(); walking = { t0: now, last: now, tall: tallBoxes() };
+  });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, stop);
+  b.addEventListener('contextmenu', e => e.preventDefault());
+}
+$('#btn-recenter').onclick = () => setView(view, null);
 document.querySelectorAll('.views button').forEach(b => b.onclick = () => setView(b.dataset.view));
 $('#btn-catalog').onclick = openCatalog;
 $('#btn-rooms').onclick = openRooms;
@@ -2053,7 +2093,7 @@ loadStore();
 resize();
 rebuildScene();
 resetHistory();
-setView('3d');
+setView('3d', null, 0);
 startCloud();
 if (!localStorage.getItem('sajun-home:seen2')) { localStorage.setItem('sajun-home:seen2', '1'); setTimeout(openTips, 600); }
 
@@ -2061,6 +2101,7 @@ let lastFrame = 0, slowFrames = 0;
 (function loop() {
   requestAnimationFrame(loop);
   moveShift();
+  if (walking) walkStep();
   const moved = controls.update();
   for (const d of apt.doors) {
     const r = d.pivot.rotation.y, diff = d.target - r;
@@ -2068,6 +2109,7 @@ let lastFrame = 0, slowFrames = 0;
     else if (diff !== 0) { d.pivot.rotation.y = d.target; dirty = true; }
   }
   if ((dirty || moved) && handles.length) updateHandleScale();
+  if (moved) $('#btn-recenter svg').style.transform = `rotate(${((controls.theta - homeTheta) / DEG).toFixed(1)}deg)`;
   if (dirty || moved) { dirty = false; updateWalls(); renderer.render(scene, camera); adaptQuality(); }
   else lastFrame = 0;
 })();

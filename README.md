@@ -6,6 +6,7 @@ Aucune installation, aucune IA dans l'app : tout tourne dans le navigateur. Il f
 ## Ce qu'on peut faire
 
 - **Voir l'appart en 3D** (vue d'ensemble « maison de poupée », plan vu de dessus, ou « Visite » à hauteur d'yeux).
+- **Bouger la vue comme une carte** (Google Earth, Apple Plans) : un doigt déplace, deux doigts zooment, tournent et inclinent. En visite, on regarde en glissant et on avance avec le bouton « Avancer » ou en touchant le sol.
 - **Toucher ce qu'on veut changer** : un meuble, un mur, un sol ou une porte. Rien ne bouge par erreur : un meuble ne se déplace que si on a choisi « Déplacer », et chaque action s'annule.
 - **Ajouter des meubles** depuis un catalogue d'environ 270 modèles génériques, du petit au grand gabarit, rangés par catégories en images, avec une recherche par nom (« frigo » trouve le réfrigérateur).
 - **Déplacer, tourner, changer la taille et les couleurs** : quatre boutons quand un meuble est choisi. Avec « Déplacer », deux doigts le font tourner. La vue se décale pour que le panneau ne cache pas le meuble.
@@ -62,6 +63,7 @@ Chaque push sur `main` déploie automatiquement le site sur GitHub Pages (workfl
 | `js/materials.js` | Matières, textures procédurales et nuancier. |
 | `js/apartment.js` | Construction 3D des murs, sols, portes et fenêtres, et format d'un plan. |
 | `js/main.js` | L'application (interactions, panneaux, versions, capture IA). |
+| `js/navigation.js` | Les gestes pour bouger la vue (3D, plan, visite). |
 | `js/workshop.js` | L'atelier de création de meubles. |
 | `js/projects.js` | Les projets : plan ouvert, liste, partage. |
 | `js/sync.js` | Synchronisation des versions entre le téléphone et la base en ligne. |
