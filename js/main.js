@@ -1586,10 +1586,12 @@ const pressing = new Set();
 addEventListener('pointerdown', e => pressing.add(e.pointerId), true);
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => pressing.delete(e.pointerId), true);
 
+const isBusy = () => !!drag || pressing.size > 0 || !!document.querySelector('.ws, .pe') // atelier, éditeur de plan
+  || !!document.activeElement?.matches?.('textarea, input:not([type=range]):not([type=color]):not([type=checkbox]):not([type=file])');
+
 const sync = createSync({
   store: () => store, schema: SCHEMA, save: saveStore, migrateVersion, uid, uniqueName,
-  isBusy: () => !!drag || pressing.size > 0 || !!document.querySelector('.ws')
-    || !!document.activeElement?.matches?.('textarea, input:not([type=range]):not([type=color]):not([type=checkbox]):not([type=file])'),
+  isBusy,
   isDefault: v => bareVersion(v) === bareVersion(newVersion(v.name)),
   status(s) { cloudStatus = s; showCloud(); },
   changed({ versions, creations, copies }) {
@@ -1617,7 +1619,7 @@ const sync = createSync({
   },
 }, cloud.projectSpace(projects.currentId));
 const projectSync = projects.createProjectSync({
-  schema: SCHEMA,
+  schema: SCHEMA, isBusy,
   untouched: () => store.versions.length === 1 && !store.customTypes.length
     && bareVersion(store.versions[0]) === bareVersion(newVersion('')),
   status(s) { cloudStatus = s; if (['lost', 'other'].includes(s)) sync.stop(); showCloud(); },
