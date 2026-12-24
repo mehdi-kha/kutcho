@@ -74,5 +74,6 @@ L'app ouverte ou installée compare ensuite `version.json` à sa propre version 
 | `js/update.js`, `js/version.js` | Mise à jour automatique de l'app et version affichée dans les réglages. |
 | `js/sync.js` | Synchronisation des versions entre le téléphone et la base en ligne. |
 | `js/cloud.js` | Connexion Google et accès à Firebase. |
+| `essais/partage/` | Page d'essai séparée de l'app : partager des images et un message vers une appli d'IA, puis contrôler sa réponse. |
 
 Three.js (r187) et Firebase (13.5.1, imports rendus locaux) sont inclus dans `vendor/`.
