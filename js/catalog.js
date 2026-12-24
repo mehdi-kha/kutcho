@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { meterUV } from './materials.js';
+import { ikeaModels, IKEA_SECTIONS } from './ikea.js';
 
 export const CATEGORIES = [
   ['perso', 'Mes créations'],
@@ -2162,6 +2163,11 @@ const SECTIONS = {
     ['Linge & courses', 'dryingRack ironingBoard shoppingTrolley shoppingBag foldedChairs'],
   ],
 };
+// Meubles IKEA (js/ikea.js), en dernier : la recherche propose d'abord les modèles génériques.
+CATEGORIES.push(['ikea', 'Meubles IKEA']);
+SECTIONS.ikea = IKEA_SECTIONS;
+Object.assign(CATALOG, ikeaModels({ P, legs4, unit, shelves, bookRow, bedding, rep }));
+
 // Meubles d'une catégorie, regroupés : [[titre, [[type, def], …]], …] (titre vide = pas de sous-rubrique)
 export function catalogSections(cat) {
   const left = new Map(Object.entries(CATALOG).filter(([, d]) => d.cat === cat));
