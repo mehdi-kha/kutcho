@@ -33,8 +33,8 @@ const TILE_ICONS = {
   pass: icon('M8 27V5h16v22M4 27h4M24 27h4'),
 };
 // Les quatre façons d'ouvrir une porte, dessinées dans le sens du plan
-const SWINGS = [['start', 1], ['end', 1], ['start', -1], ['end', -1]];
-function swingIcon(axis, hinge, side) {
+export const SWINGS = [['start', 1], ['end', 1], ['start', -1], ['end', -1]];
+export function swingIcon(axis, hinge, side) {
   const at = (l, n) => axis === 'x' ? [24 + l, 24 + n] : [24 - n, 24 + l];
   const h = hinge === 'end' ? 10 : -10, c = at(h, 0), tip = at(h, side * 20), far = at(-h, 0);
   const cross = (tip[0] - c[0]) * (far[1] - c[1]) - (tip[1] - c[1]) * (far[0] - c[0]);

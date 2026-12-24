@@ -39,7 +39,7 @@ export async function check() {
 
 function calm() {
   if (lastTouch && Date.now() - lastTouch < IDLE) return false;
-  return !document.querySelector('.ws, .pe, .modal:not(.hidden)') // atelier, plan, photo réaliste en cours
+  return !document.querySelector('.ws, .pe, .cmp, .drafting, .modal:not(.hidden)') // atelier, plan, photo réaliste en cours
     && !document.activeElement?.matches?.('input:not([type=checkbox]), textarea')
     && !app.blocked();
 }
