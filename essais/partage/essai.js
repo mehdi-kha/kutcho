@@ -1,4 +1,4 @@
-// Essai du partage vers une appli d'IA : six images et un message, puis contrôle de la réponse collée.
+// Essai du partage vers une appli d'IA : six images (ou une seule) et un message, puis contrôle de la réponse collée.
 import { VRAI } from './verite.js';
 
 const FICHIERS = ['plan', 'sejour', 'chambre-1', 'couloir', 'salle-de-bain', 'chambre-2'];
@@ -12,9 +12,15 @@ const TYPES = {
 // Rectangles volontairement approximatifs, comme ceux qu'une personne trace au doigt sur le plan.
 const REPERES = [['Séjour', 0.1, 0.2, 4.7, 7.4], ['Chambre 1', 5, 0.1, 8.8, 3.2], ['Couloir', 4.9, 3.6, 5.9, 7.5], ['Salle de bain', 6.2, 3.5, 8.9, 5], ['Chambre 2', 6.1, 5.3, 8.8, 7.5]];
 
-const MESSAGE = `Reconstruis cet appartement à partir des 6 images : l'image du plan, puis une image par pièce avec 4 photos numérotées, prises depuis les 4 coins de la pièce (« haut gauche » veut dire en haut à gauche de la pièce sur le plan).
+const DEBUT = {
+  six: 'Reconstruis cet appartement à partir des 6 images : l\'image du plan, puis une image par pièce avec 4 photos numérotées, prises',
+  une: 'Reconstruis cet appartement à partir de cette image, qui réunit 6 cases séparées par des bandes bleues : le plan en haut à gauche, puis une case par pièce, avec son nom et 4 photos numérotées, prises',
+};
+const message = envoi => `${DEBUT[envoi]} depuis les 4 coins de la pièce (« haut gauche » veut dire en haut à gauche de la pièce sur le plan).
 
-Repère : en mètres, x vers la droite et y vers le bas du plan. Le point (0, 0) est le coin en haut à gauche de l'appartement. Il mesure 9,00 m de large et 7,60 m de haut, du milieu des murs au milieu des murs.
+Repère : en mètres, x vers la droite et y vers le bas du plan. Le point (0, 0) est le coin en haut à gauche de l'appartement. Il mesure 9,00 m de large et 7,60 m de haut, du milieu des murs au milieu des murs. Le plan est quadrillé tous les mètres.
+
+ATTENTION au sens des photos : la gauche d'une photo n'est pas la gauche du plan. Par exemple, depuis le coin haut gauche, on voit le mur DROIT du plan à gauche de la photo. Des étiquettes jaunes, de part et d'autre de l'angle du fond, nomment les deux murs d'en face : HAUT, BAS, GAUCHE et DROIT désignent toujours les côtés de la pièce sur le plan.
 
 Pièces, avec leur place approximative (x et y du coin haut gauche, puis du coin bas droite) :
 ${REPERES.map(([n, ...c]) => `- ${n} : ${c.join(', ')}`).join('\n')}
@@ -23,48 +29,55 @@ Réponds seulement avec un bloc de code JSON, sans autre texte, exactement dans 
 {"pieces":[{"nom":"Séjour","coins":[[0,0],[1,0],[1,1],[0,1]]}],
 "portes":[{"x":0,"y":0,"largeur":0.8,"entree":false}],
 "fenetres":[{"x":0,"y":0,"largeur":1.2}],
-"meubles":[{"type":"sofa3","x":0,"y":0,"largeur":2.2,"profondeur":0.95,"rotation":0,"certitude":"vu"}]}
+"meubles":[{"type":"sofa3","piece":"Séjour","mur":"aucun","x":0,"y":0,"largeur":2.2,"profondeur":0.95,"rotation":0,"certitude":"vu"}]}
 
 Règles :
 - Les coins suivent le milieu des murs. Deux pièces voisines partagent donc les mêmes coordonnées.
-- x et y d'une porte ou d'une fenêtre sont son centre, sur le mur. La porte d'entrée a "entree": true.
-- x et y d'un meuble sont son centre. rotation est la direction de sa face avant : 0 vers le bas du plan, 90 vers la droite, 180 vers le haut, -90 vers la gauche.
+- x et y d'une porte ou d'une fenêtre sont son centre, sur le mur. Lis sur le quadrillage les deux bords de l'ouverture dans le mur, puis prends le milieu. Ne mesure pas l'arc de la porte. La porte d'entrée a "entree": true.
+- mur est le mur du plan contre lequel le meuble est posé : "haut", "bas", "gauche", "droite" ou "aucun". Trouve-le d'abord avec les étiquettes jaunes, et vérifie-le sur une deuxième photo de la pièce.
+- x et y d'un meuble sont son centre, en accord avec son mur : un meuble contre le mur de droite touche le grand x de sa pièce, un meuble contre le mur du bas touche le grand y. rotation est la direction de sa face avant : 0 vers le bas du plan, 90 vers la droite, 180 vers le haut, -90 vers la gauche.
 - certitude vaut "vu" si le meuble est net sur une photo, "suppose" sinon. N'invente aucun meuble.
+- Avant de répondre, vérifie que chaque meuble est dans sa pièce, qu'aucun ne se chevauche (sauf une chaise sous une table ou un meuble sur un tapis) et que rien ne bouche une porte.
 - type est un de ces mots : ${Object.entries(TYPES).map(([k, v]) => `${k} (${v})`).join(', ')}.`;
 
 const $ = id => document.getElementById(id);
 const etat = t => { $('etat').textContent = t; };
-let fichiers = [], essai = 'aucun partage';
+let fichiers = [], planche = null, choix = 'six', essai = 'aucun partage';
 
 $('imgs').innerHTML = FICHIERS.map(f => `<img src="./${f}.jpg" alt="${f.replaceAll('-', ' ')}">`).join('');
 
 // Les fichiers sont prêts avant le clic : le téléphone refuse un partage qui attend un téléchargement.
-Promise.all(FICHIERS.map(async f => {
+Promise.all([...FICHIERS, 'tout-en-un'].map(async f => {
   const r = await fetch(`./${f}.jpg`);
   if (!r.ok) throw new Error(f);
   return new File([await r.blob()], `kutcho-${f}.jpg`, { type: 'image/jpeg' });
 })).then(l => {
-  fichiers = l;
+  planche = l.pop(); fichiers = l;
   $('garder').disabled = false;
-  if (navigator.canShare?.({ files: l })) { $('tout').disabled = $('images').disabled = false; etat(''); }
+  if (navigator.canShare?.({ files: l })) { $('tout').disabled = $('une').disabled = false; etat(''); }
   else etat('Ce navigateur ne sait pas partager des images. Utilise « Enregistrer les images » et « Copier le message ».');
 }).catch(() => etat('Les images n\'ont pas pu être chargées. Recharge la page.'));
 
-async function partager(avecMessage) {
-  const nom = avecMessage ? 'images et message' : 'images seules';
+// Gemini garde les images mais perd le texte du partage : le message est donc aussi copié, juste avant.
+async function partager(envoi) {
+  choix = envoi;
+  const nom = envoi === 'une' ? 'une seule image' : '6 images', texte = message(envoi);
+  let copie = true;
+  try { await navigator.clipboard.writeText(texte); } catch { copie = false; }
   try {
-    await navigator.share(avecMessage ? { files: fichiers, text: MESSAGE } : { files: fichiers });
+    await navigator.share({ files: envoi === 'une' ? [planche] : fichiers, text: texte });
     essai = `${nom} : partage envoyé`;
-    etat('C\'est parti vers l\'appli choisie. Envoie-le à l\'IA, puis reviens ici avec sa réponse.');
+    etat(copie ? 'Si le message n\'est pas dans l\'appli d\'IA, il est déjà copié : appuie longuement dans la zone de texte, puis « Coller ».'
+      : 'Si le message n\'est pas dans l\'appli d\'IA, touche « Copier le message » ci-dessous et colle-le là-bas.');
   } catch (e) {
     essai = `${nom} : ${e.name}`;
     etat(e.name === 'AbortError' ? 'Partage annulé.' : `Le partage n'a pas marché (${e.name}). Essaie les boutons du dessous.`);
   }
 }
-$('tout').onclick = () => partager(true);
-$('images').onclick = () => partager(false);
+$('tout').onclick = () => partager('six');
+$('une').onclick = () => partager('une');
 $('garder').onclick = async () => {
-  for (const f of fichiers) {
+  for (const f of choix === 'une' ? [planche] : fichiers) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(f); a.download = f.name; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
@@ -76,7 +89,7 @@ async function copier(texte, bouton) {
   try { await navigator.clipboard.writeText(texte); bouton.textContent = 'Copié'; } catch { bouton.textContent = 'La copie n\'a pas marché'; }
   setTimeout(() => { bouton.textContent = avant; }, 2000);
 }
-$('copier').onclick = e => copier(MESSAGE, e.currentTarget);
+$('copier').onclick = e => copier(message(choix), e.currentTarget);
 
 // --- Lecture et contrôle de la réponse ---
 const nb = v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 100;
@@ -136,7 +149,8 @@ function dessin(r) {
 $('lire').onclick = () => {
   const bilan = $('bilan');
   let r;
-  try { r = lire($('rep').value); } catch (e) { bilan.innerHTML = '<p class="msg"></p>'; bilan.firstChild.textContent = e.message; return; }
+  const reponse = $('rep').value;
+  try { r = lire(reponse); } catch (e) { bilan.innerHTML = '<p class="msg"></p>'; bilan.firstChild.textContent = e.message; return; }
   const c = comparer(r);
   const lignes = [
     [!c.absentes.length, c.absentes.length ? `Pièces manquantes : ${c.absentes.join(', ')}` : `${VRAI.pieces.length} pièces sur ${VRAI.pieces.length}`],
@@ -150,5 +164,5 @@ $('lire').onclick = () => {
   ];
   bilan.innerHTML = `<ul>${lignes.map(([ok, t]) => `<li class="${ok ? '' : 'no'}">${t}</li>`).join('')}</ul>${dessin(r)}
     <p><small>Gris : le vrai plan et ses meubles. Bleu : la réponse de l'IA. Orange : ce qu'elle a supposé.</small></p><button id="resume">Copier le résultat</button>`;
-  $('resume').onclick = e => copier(`Essai Kutcho\nPartage : ${essai}\n${lignes.map(([ok, t]) => `${ok ? 'OK' : 'À VOIR'} : ${t}`).join('\n')}\n${navigator.userAgent}`, e.currentTarget);
+  $('resume').onclick = e => copier(`Essai Kutcho\nPartage : ${essai}\n${lignes.map(([ok, t]) => `${ok ? 'OK' : 'À VOIR'} : ${t}`).join('\n')}\n${navigator.userAgent}\n\nRéponse de l'IA :\n${JSON.stringify(JSON.parse(reponse.slice(reponse.indexOf('{'), reponse.lastIndexOf('}') + 1).replace(/[“”]/g, '"')))}`, e.currentTarget);
 };
