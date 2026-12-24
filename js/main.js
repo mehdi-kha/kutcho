@@ -1847,6 +1847,8 @@ function searchCatalog(query) {
 }
 const CAT_IMG = { salon: 'sofa3', repas: 'diningTable', chambre: 'bedDouble', bureau: 'desk', cuisine: 'fridge', sdb: 'bathFree', rangement: 'coatRack', deco: 'floorLamp', rideaux: 'curtain', plantes: 'monstera', exterieur: 'parasol', escaliers: 'stairTurn', formes: 'genericBox' };
 
+CAT_IMG.ikea = 'ikeaPoang';
+
 // --- Vignettes du catalogue (rendues une fois) ---
 const thumbs = new Map(); let thumbQueue = [], thumbBusy = false, thumbR, thumbScene, thumbCam;
 function requestThumb(type, cb) {
