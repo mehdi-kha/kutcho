@@ -231,6 +231,7 @@ details > summary { cursor: pointer; font-weight: 600; font-size: 17px; padding:
 /* une pièce, ajouter, montrer */
 .shop { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 14px 16px; border-radius: 18px; background: var(--accent-soft); font-size: 17px; font-weight: 600; margin-bottom: 4px; }
 .shop span { flex: 1; } .shop small { display: block; font-weight: 500; font-size: 14px; color: var(--muted); }
+.shop.plain { background: var(--fill); margin-bottom: 8px; } .shop.off { color: var(--muted); } .shop.off svg { stroke: var(--muted); }
 .shop svg { width: 26px; height: 26px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .buy .t { white-space: normal; }
 

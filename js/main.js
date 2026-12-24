@@ -901,19 +901,20 @@ function measure(item) {
     && Math.min((i.y || 0) + i.h, y0 + item.h) - Math.max(i.y || 0, y0) > 0.02);
   const walls = apt.walls.map(w => w.data), name = o => CATALOG[o.type].label;
   const hit = collision(item, walls, others.filter(o => !(SEAT.test(def.label) && TABLE.test(name(o))) && !(TABLE.test(def.label) && SEAT.test(name(o)))), def.mount === 'wall' ? 0.08 : 0.03);
-  const hole = overWell(item), stuck = !!def.stairs && !landsWell(item);
+  const flat = rug(item), hole = overWell(item), stuck = !!def.stairs && !landsWell(item);
   const gaps = gapsAround(item, walls, others).filter(g => g.gap >= 0.05);
-  const cm = v => `${Math.round(v * 100)} cm`, least = gaps.filter(g => g.gap > BESIDE).sort((a, b) => a.gap - b.gap)[0];
+  const cm = v => `${Math.round(v * 100)} cm`, least = !flat && gaps.filter(g => g.gap > BESIDE) // on marche sur un tapis : jamais de passage étroit
+    .sort((a, b) => a.gap - b.gap)[0];
   const note = hit ? `Trop serré : ${cm(hit.depth)} ${hit.what ? `dans « ${name(hit.what)} »` : 'dans le mur'}`
     : hole ? 'Au-dessus du trou de l\'escalier'
     : stuck ? `${levelName(levelAt(1))} : l'escalier arrive dans un mur ou hors d'une pièce`
     : !least ? '' : least.gap < PASSAGE ? `Passage étroit : ${cm(least.gap)} ${least.what ? `avec « ${name(least.what)} »` : 'jusqu\'au mur'}` : `Il reste au moins ${cm(least.gap)} pour passer autour`;
-  return { gaps, note, tight: !!hit || hole || stuck || (!!least && least.gap < PASSAGE) };
+  return { gaps, note, flat, tight: !!hit || hole || stuck || (!!least && least.gap < PASSAGE) };
 }
 function updateGaps() {
   const el = $('#gaps'), m = moving && measure(moving.item), note = $('#gap-note'), y = 0.03 + (moving?.item.y || 0);
   if (note) { note.textContent = m?.note || ''; note.classList.toggle('tight', !!m?.tight); }
-  const lines = m ? m.gaps.map(g => ({ ...g, from: [g.from[0], y, g.from[1]], to: [g.to[0], y, g.to[1]], tight: g.gap > BESIDE && g.gap < PASSAGE })) : walls.gaps();
+  const lines = m ? m.gaps.map(g => ({ ...g, from: [g.from[0], y, g.from[1]], to: [g.to[0], y, g.to[1]], tight: !m.flat && g.gap > BESIDE && g.gap < PASSAGE })) : walls.gaps();
   if (!lines.length) { if (el.firstChild) el.innerHTML = ''; return; }
   const W = canvas.clientWidth, H = canvas.clientHeight;
   const px = ([x, y, z]) => { const p = new THREE.Vector3(x, y, z).project(camera); return p.z > 1 ? null : [(p.x + 1) / 2 * W, (1 - p.y) / 2 * H]; };
@@ -1841,7 +1842,7 @@ function openSurfaceSheet(s) {
 // --- Catalogue ---
 function openCatalog() {
   sheetState.cat = null; sheetState.query = '';
-  openSheet('catalog', 'Ajouter un meuble', body => {
+  openSheet('catalog', 'Ajouter', body => {
     body.innerHTML = `
       <div class="search">${icon('search')}<input type="search" id="cat-q" placeholder="Canapé, lampe, frigo…" aria-label="Chercher un meuble" autocomplete="off" autocorrect="off" enterkeyhint="search" value="${esc(sheetState.query)}"></div>
       <div id="cat-list"></div>`;
@@ -1857,7 +1858,9 @@ function openCatalog() {
       } else if (!cat) {
         const rank = ([k]) => k === 'ikea' ? 0 : k === 'perso' ? 2 : 1, cats = [...CATEGORIES].sort((x, y) => rank(x) - rank(y));
         const room = focused || roomAt(controls.target.x, controls.target.z), ideas = room ? suggestionsFor(room, PLAN.draw).filter(t => CATALOG[t]) : [];
-        list.innerHTML = `<button class="shop" data-shop><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v8H3zM7 8v3M11 8v4M15 8v3M19 8v4"/></svg><span>Un meuble vu en magasin ?<small>Donne ses mesures et essaie-le ici</small></span><b class="caret">›</b></button>
+        list.innerHTML = `${isEditable(PLAN) ? `<button class="shop plain" data-newroom>${icon('plan')}<span>Une pièce<small>Chambre, salle de bain, terrasse…</small></span><b class="caret">›</b></button>`
+            : `<div class="shop plain off">${icon('plan')}<span>Une pièce<small>Pas possible ici : ce plan n'a pas été dessiné dans Kutcho</small></span></div>`}
+          <button class="shop" data-shop><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v8H3zM7 8v3M11 8v4M15 8v3M19 8v4"/></svg><span>Un meuble vu en magasin ?<small>Donne ses mesures et essaie-le ici</small></span><b class="caret">›</b></button>
           ${ideas.length ? `<div class="section"><h3>Idées · ${esc(room.name)}</h3></div><div class="grid">${ideas.map(t => card([t, CATALOG[t]])).join('')}</div>` : ''}
           <div class="section"><h3>Tout le catalogue</h3></div><div class="grid cats">${cats.map(([k, l]) => `<button class="card" data-cat="${k}">${k === 'perso' ? `<div class="ph">${icon('shape')}</div>` : `<img alt="" data-thumb="${CAT_IMG[k]}">`}<span>${l}</span></button>`).join('')}</div>`;
       } else {
@@ -1877,6 +1880,7 @@ function openCatalog() {
         const title = list.querySelector(`[data-sec="${b.dataset.jump}"]`), bar = list.querySelector('.jump');
         body.scrollTo({ top: body.scrollTop + title.getBoundingClientRect().top - body.getBoundingClientRect().top - bar.offsetHeight - body.querySelector('.search').offsetHeight - 6, behavior: 'smooth' });
       });
+      list.querySelector('[data-newroom]')?.addEventListener('click', () => editPlan('rooms'));
       list.querySelector('[data-shop]')?.addEventListener('click', () => openMeasures());
       list.querySelector('[data-new]')?.addEventListener('click', () => startWorkshop(null));
       list.querySelectorAll('img[data-thumb]').forEach(img => requestThumb(img.dataset.thumb, url => { img.src = url; }));
@@ -2413,7 +2417,7 @@ function openProjects() {
     bindMenus(body); bindFiles(body);
     body.querySelector('[data-snap]').onchange = e => setSnap(e.target.checked);
     const og = body.querySelector('[data-origin]'); if (og) og.onclick = () => { closeSheet(); keepPlan(restore(PLAN), 'Les murs d\'origine sont revenus'); };
-    const ep = body.querySelector('[data-editplan]'); if (ep) ep.onclick = editPlan;
+    const ep = body.querySelector('[data-editplan]'); if (ep) ep.onclick = () => editPlan();
     body.querySelectorAll('[data-wm]').forEach(b => b.onclick = () => { wallMode = b.dataset.wm; localStorage.setItem('sajun-home:walls', wallMode); dirty = true; refreshSheet(); });
     body.querySelectorAll('[data-doors]').forEach(b => b.onclick = () => { setAllDoors(b.dataset.doors === 'close'); toast(b.dataset.doors === 'close' ? 'Portes fermées' : 'Portes ouvertes', 3000, true); });
     body.querySelector('[data-help]').onclick = openHelp;
@@ -2449,10 +2453,10 @@ function newProject() {
   closeModal(); closeSheet();
   openPlanEditor({ toast, onSave: (plan, name) => goToProject(projects.createProject({ name, plan })) });
 }
-function editPlan() {
+function editPlan(step) {
   closeSheet();
   openPlanEditor({
-    plan: PLAN, name: projects.current().nom, level: level.id, toast,
+    plan: PLAN, name: projects.current().nom, step, level: level.id, toast,
     onSave(plan, name) { projects.updateProject(projects.currentId, { plan, name }); return goToProject(projects.currentId); },
   });
 }
@@ -2685,6 +2689,7 @@ function openHelp() {
     <p><b>Bouger la vue</b>, comme dans Google Earth : un doigt pour te déplacer, deux doigts pour zoomer et tourner. Glisse deux doigts ensemble vers le haut pour voir de côté, vers le bas pour voir de dessus.</p>
     <p><b>Une pièce</b> : touche son nom pour t'en approcher, y ajouter un meuble, changer les murs ou le sol. <b>Entrer</b> te met debout dans la pièce : glisse un doigt pour regarder autour de toi, garde le doigt sur « Avancer » pour marcher.</p>
     <p><b>Plan</b> (à droite) : ${HOME} vu${LEVELS.length > 1 ? 'e' : ''} de dessus, pour placer précisément. La <b>boussole</b> remet la vue bien droite.</p>
+    <p><b>Ajouter une pièce</b> : « Ajouter », puis « Une pièce ». Tes meubles restent en place.</p>
     <p><b>Étages</b> : ajoute-les avec ton initiale, puis « Modifier le plan ». Pose ensuite un escalier avec « Ajouter ». Pour changer d'étage, touche son numéro à droite, ou l'escalier.</p>
     <p><b>Déplacer un meuble</b> : touche-le, choisis <b>Déplacer</b>, fais-le glisser, puis <b>C'est bon</b>. Les distances s'affichent autour. Tant que tu n'as pas choisi, il ne bouge pas.</p>
     <p><b>Murs et portes</b> : touche un mur pour changer sa couleur, le déplacer ou y poser une porte ou une fenêtre. Touche une porte ou une fenêtre pour la changer. Le plan change alors dans toutes tes versions.</p>

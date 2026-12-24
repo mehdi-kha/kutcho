@@ -43,7 +43,7 @@ export function swingIcon(axis, hinge, side) {
 }
 
 // openPlanEditor({ plan?, name?, step? ('rooms' | 'openings'), level? (étage affiché), onSave(plan, name), onCancel?(), toast(msg, ms) })
-export function openPlanEditor({ plan = null, name = 'Mon appartement', step = 'rooms', level = GROUND, onSave, onCancel, toast: appToast = () => {} }) {
+export function openPlanEditor({ plan = null, name = 'Mon appartement', step = null, level = GROUND, onSave, onCancel, toast: appToast = () => {} }) {
   let house = plan?.draw ? copy(plan.draw) : emptyDraw(); // tout le dessin : le rez-de-chaussée, et les étages dans house.levels
   let at = GROUND, draw = house;                          // l'étage affiché, et son dessin
   const base = plan?.draw ? core(house) : 'nouveau';
@@ -56,9 +56,9 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
   // Le brouillon survit à une fermeture de l'onglet ; il n'est repris que pour le même plan.
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT));
-    if (d && d.base === base && d.draw?.rooms) { house = d.draw; name = d.name || name; restored = true; if (d.step) step = d.step; openLevel(d.level); }
+    if (d && d.base === base && d.draw?.rooms) { house = d.draw; name = d.name || name; restored = true; step ||= d.step; openLevel(d.level); }
   } catch {}
-  if (!draw.rooms.length) step = 'rooms';
+  if (!step || !draw.rooms.length) step = 'rooms';
 
   function openLevel(id) { const l = drawLevels(house).find(l => l.id === id); at = l ? id : GROUND; draw = l?.draw || house; }
   function core(d) { return JSON.stringify(d, (k, val) => k === 'trace' ? undefined : val); } // sans les photos
