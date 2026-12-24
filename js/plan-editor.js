@@ -180,7 +180,8 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
       const [x1, y1] = X(a), [x2, y2] = X(b), t = seg.axis === 'x' ? [0, 5] : [5, 0];
       out += `<path class="pe-gap" d="M${x1},${y1}L${x2},${y2}M${x1 - t[0]},${y1 - t[1]}L${x1 + t[0]},${y1 + t[1]}M${x2 - t[0]},${y2 - t[1]}L${x2 + t[0]},${y2 + t[1]}"/>`;
       const cx = (x1 + x2) / 2 + (seg.axis === 'z' ? e.inn * 24 : 0), cy = (y1 + y2) / 2 + (seg.axis === 'x' ? e.inn * 14 : 0);
-      if (Math.hypot(x2 - x1, y2 - y1) > (seg.axis === 'x' ? 40 : 16)) out += `<text class="pe-t gap" x="${cx}" y="${cy + 4}">${cm} cm</text>`;
+      const px = Math.hypot(x2 - x1, y2 - y1); // trop court à l'écran : le nombre seul, puis rien
+      if (px > 16) out += `<text class="pe-t gap" x="${cx}" y="${cy + 4}">${cm}${seg.axis === 'z' || px > 40 ? ' cm' : ''}</text>`;
     }
     return out;
   }
