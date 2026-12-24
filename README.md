@@ -74,6 +74,7 @@ L'app ouverte ou installée compare ensuite `version.json` à sa propre version 
 | `js/walls.js` | Changer un mur, une porte ou une fenêtre en les touchant dans la 3D. |
 | `js/plan-edit.js` | Les changements de plan eux-mêmes, murs en biais compris. Tests : `node tests/plan-edit.test.mjs`. |
 | `js/distances.js` | Place autour d'un meuble, meubles qui se touchent. Tests : `node tests/distances.test.mjs`. |
+| `js/scan.js`, `js/scan-geo.js` | « Relever mes pièces » : l'appareil photo mesure les pièces (WebXR, Chrome sur Android). L'écran, et sans écran la visée, l'aimant (angle droit, alignement, premier coin) et l'assemblage des pièces (`tests/scan.test.mjs`). `essais/releve/` reste une page d'essai à part. |
 | `js/guide.js`, `js/guide-ai.js` | « Retrouver mes meubles » : l'écran (photos, envoi, vérification), et sans écran le message pour l'IA, la lecture de sa réponse et le calcul des places (`tests/guide-ai.test.mjs`). |
 | `js/compare.js`, `js/suggestions.js` | L'écran « Comparer », et les idées de meubles selon la pièce. |
 | `js/photo.js` | L'image pour l'IA : format, place de chaque meuble, tapis. Test : `node tests/photo.test.mjs`. |
