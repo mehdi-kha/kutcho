@@ -190,4 +190,11 @@ attempt($('ar'), startAR); attempt($('stand'), startStanding);
   b.textContent = yes ? 'Commencer' : 'AR absente sur ce navigateur'; b.disabled = !yes;
   $('ar-note').textContent = yes ? 'La première fois, ton téléphone peut demander d\'installer les services AR de Google.' : 'Sur Android, ouvre cette page dans Chrome. Sur iPhone, Safari ne propose pas l\'AR aux sites : essaie l\'autre façon, juste en dessous.';
   if (!yes) $('other').open = true;
+  // iPhone : Safari n'a pas l'AR du web. Needle Go, un petit module (App Clip) qui s'ouvre sans installation, l'ajoute autour de cette même page.
+  if (!yes && (/iPhone|iPad/.test(navigator.userAgent) || /Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
+    const here = encodeURIComponent(location.origin + location.pathname);
+    b.textContent = 'Commencer sur iPhone'; b.disabled = false; $('other').open = false;
+    b.onclick = () => { location.href = `https://appclip.needle.tools/ar?url=${here}&returnTo=${here}`; };
+    $('ar-note').textContent = 'À ouvrir dans Safari. L\'iPhone affiche une carte « Needle Go » : c\'est un petit module d\'une autre société, sans installation ni compte, qui ajoute l\'AR à cette page. Il utilise l\'appareil photo. Dans le module, touche « Commencer », puis copie le résultat avant de le fermer.';
+  }
 })();
