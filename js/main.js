@@ -1561,6 +1561,7 @@ function openCatalog() {
       } else {
         const sections = catalogSections(cat);
         list.innerHTML = `<div class="cat-head"><button class="btn back" data-cat="">‹ Catégories</button><h3>${CATEGORIES.find(([k]) => k === cat)[1]}</h3></div>
+          ${cat === 'ikea' ? '<p class="hint first">Kutcho n\'est pas affilié à IKEA.</p>' : ''}
           ${sections.length > 1 ? `<div class="row scroll jump">${sections.map(([title], i) => `<button class="chip" data-jump="${i}">${esc(title)}</button>`).join('')}</div>` : ''}
           <div class="grid">
             ${cat === 'perso' ? '<button class="card" data-new="1"><div class="ph">🛠️</div><span>Créer un meuble</span></button>' : ''}
