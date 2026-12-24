@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Essai : relever une pièce · Kutcho</title>
+<!-- Page d'essai, séparée de l'app : aucun compte, rien n'est envoyé ni enregistré. -->
+<link rel="stylesheet" href="releve.css">
+</head>
+<body>
+<main id="page">
+  <h1>Relever une pièce sans mètre</h1>
+  <p>Tu vises chaque coin de la pièce avec l'appareil photo. Kutcho en tire la forme et les mesures, même si un mur est en biais.</p>
+  <p class="soft">C'est un essai, à part de Kutcho. L'image de la caméra reste sur ton téléphone. Commence par une petite pièce rectangulaire et bien éclairée.</p>
+  <button class="main" id="ar" disabled>Vérification du téléphone…</button>
+  <p class="soft" id="ar-note"></p>
+  <details id="other"><summary>Autre façon, sans AR (iPhone compris)</summary>
+    <p class="soft">Moins précis. Mets-toi au milieu de la pièce, reste sur place et tourne sur toi-même. Il faut voir tous les coins depuis ce point.</p>
+    <label>À quelle hauteur du sol tiens-tu ton téléphone ? (cm)<input id="height" inputmode="numeric" value="145"></label>
+    <button id="stand">Commencer sans AR</button>
+  </details>
+  <p class="msg" id="problem" role="alert"></p>
+  <section id="result" hidden></section>
+</main>
+
+<div id="hud" hidden>
+  <video id="cam" playsinline muted hidden></video>
+  <svg id="draw" aria-hidden="true"></svg>
+  <div class="aim" aria-hidden="true"></div>
+  <div class="top"><p id="say" aria-live="polite"></p><p id="more"></p></div>
+  <p id="live"></p>
+  <div class="bottom">
+    <div class="row"><button id="back">Annuler le dernier</button><button id="quit">Arrêter</button></div>
+    <div class="row" id="kinds"></div>
+    <button class="main" id="go"></button>
+  </div>
+</div>
+<script type="module" src="releve.js"></script>
+</body>
+</html>
