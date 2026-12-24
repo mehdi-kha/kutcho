@@ -18,6 +18,7 @@ Aucune installation, aucune IA dans l'app : tout tourne dans le navigateur. Il f
 - **Personnaliser un motif** : couleur des joints ou du dessin, taille des lames ou des carreaux en cm, teintes plus ou moins nuancées, pose en diagonale.
 - **Créer ses propres meubles** dans l'atelier (« Meubles » → « Mes créations ») en assemblant des blocs, cylindres et boules.
 - **Créer un projet avec son propre plan** (bouton de profil → « Nouveau projet ») : photo du plan en fond, pièces à poser et à étirer, puis portes et fenêtres en touchant les murs. Les murs se déduisent des pièces.
+- **Maisons à étages** : dans l'éditeur de plan, le bouton « Étages » ajoute des étages ou un sous-sol. En 3D, on passe d'un étage à l'autre à droite de l'écran, ou en touchant un escalier. Les escaliers (droit, quart tournant, colimaçon) percent tout seuls le plafond.
 - **Plusieurs versions** de l'aménagement (« Salon v2 »…), qu'on peut copier, renommer, exporter dans un fichier et importer sur un autre téléphone.
 - **Photo réaliste** : génère une image propre de la vue + un prompt tout prêt à coller dans l'app **Gemini** (gratuite) pour obtenir un rendu photoréaliste.
 
@@ -61,7 +62,7 @@ L'app ouverte ou installée compare ensuite `version.json` à sa propre version 
 | `js/start.js` | Le démarrage : ouvre l'app si on est connecté, sinon l'accueil. |
 | `js/welcome.js` | L'accueil : connexion obligatoire et premier projet. |
 | `js/plan-editor.js` | L'éditeur de plan (écran et gestes). |
-| `js/plan-draw.js` | La géométrie des plans dessinés : pièces → murs. Tests : `node tests/plan-draw.test.mjs`. |
+| `js/plan-draw.js` | La géométrie des plans dessinés : pièces → murs. Les étages y sont aussi (`draw.levels`). Tests : `node tests/plan-draw.test.mjs` et `node tests/levels.test.mjs`. |
 | `tools/homedesigner.mjs` | Convertit l’appartement du projet homedesigner au format de Kutcho : `node tools/homedesigner.mjs > appartement.json`. |
 | `js/catalog.js` | Le catalogue de meubles (formes générées par code). |
 | `js/materials.js` | Matières, textures procédurales et nuancier. |

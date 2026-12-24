@@ -22,9 +22,11 @@
 //          parts = couleurs/matières, ex. { main: { mat: 'tissu', color: '#8a9a7b' } }
 import * as THREE from 'three';
 import { makeMaterial, meterUV } from './materials.js';
+import { SLAB, wellInRoom } from './plan-draw.js';
 
 const capMat = new THREE.MeshStandardMaterial({ color: '#f1eee9', roughness: 0.9 });
 const topMat = new THREE.MeshStandardMaterial({ color: '#57534e', roughness: 0.9 });
+const roofMat = new THREE.MeshStandardMaterial({ color: '#dcd6cc', roughness: 0.95 });
 const frameMat = new THREE.MeshStandardMaterial({ color: '#f7f6f3', roughness: 0.5 });
 const glassMat = new THREE.MeshStandardMaterial({ color: '#cfe6f0', roughness: 0.05, transparent: true, opacity: 0.25, depthWrite: false });
 const leafMat = new THREE.MeshStandardMaterial({ color: '#faf9f6', roughness: 0.6 });
@@ -51,29 +53,49 @@ export function planBounds(plan) {
 // dessiné (plan-draw.js), numéro de mur pour le plan d'origine (à ne jamais changer).
 export const openingKey = (o, wall, i) => o.id ?? `${wall}:${i}`;
 
-// Crée l'appartement. Retourne { group, walls[], floors[], update(version) }
+// Sol d'une pièce (ou plafond), avec les trous d'escalier éventuels
+function roomShape(room, wells = []) {
+  const v = pts => pts.map(([x, z]) => new THREE.Vector2(x, -z));
+  const shape = new THREE.Shape(v(room.polygon));
+  for (const w of wells) { const h = wellInRoom(room.polygon, w); if (h) shape.holes.push(new THREE.Path(v(h))); }
+  return shape;
+}
+const floorGeo = shape => { const g = new THREE.ShapeGeometry(shape); g.rotateX(-Math.PI / 2); return meterUV(g); };
+const slabGeo = (shape, depth) => { const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }); g.rotateX(-Math.PI / 2); return g; };
+
+// Crée un appartement, ou un étage de maison (voir levelsOf dans plan-draw.js).
+// Retourne { group, walls[], floors[], doors[], roof, cutFloor(wells), cutRoof(wells) }
+//  roof : le dessus de l'étage, montré quand on regarde un étage plus haut.
 export function buildApartment(plan) {
   const group = new THREE.Group();
   const T = plan.wallThickness;
-  const floors = [], walls = [], doors = [];
+  const floors = [], slabs = [], walls = [], doors = [];
 
   // --- Sols ---
   for (const room of plan.rooms) {
-    const shape = new THREE.Shape(room.polygon.map(([x, z]) => new THREE.Vector2(x, -z)));
-    const geo = new THREE.ShapeGeometry(shape);
-    geo.rotateX(-Math.PI / 2);
-    meterUV(geo);
-    const mesh = new THREE.Mesh(geo, makeMaterial(room.floor, 'floor'));
+    const shape = roomShape(room);
+    const mesh = new THREE.Mesh(floorGeo(shape), makeMaterial(room.floor, 'floor'));
     mesh.receiveShadow = true;
     mesh.userData = { kind: 'floor', roomId: room.id };
     group.add(mesh);
     floors.push(mesh);
     // épaisseur de dalle sous le sol
-    const slabGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.15, bevelEnabled: false });
-    slabGeo.rotateX(-Math.PI / 2);
-    const slab = new THREE.Mesh(slabGeo, topMat);
+    const slab = new THREE.Mesh(slabGeo(shape, 0.15), topMat);
     slab.position.y = -0.152;
-    group.add(slab);
+    group.add(slab); slabs.push(slab);
+  }
+  const roof = new THREE.Group(), roofed = plan.rooms.filter(r => !plan.outdoor?.includes(r.id));
+  roof.visible = false; group.add(roof);
+  const redo = (mesh, geo) => { mesh.geometry.dispose(); mesh.geometry = geo; };
+  function cutFloor(wells) {
+    plan.rooms.forEach((room, i) => { const s = roomShape(room, wells); redo(floors[i], floorGeo(s)); redo(slabs[i], slabGeo(s, 0.15)); });
+  }
+  function cutRoof(wells) {
+    if (!roof.children.length) for (const _ of roofed) {
+      const m = new THREE.Mesh(new THREE.BufferGeometry(), roofMat);
+      m.position.y = plan.wallHeight + 0.001; m.castShadow = m.receiveShadow = true; roof.add(m);
+    }
+    roofed.forEach((room, i) => redo(roof.children[i], slabGeo(roomShape(room, wells), SLAB - 0.155)));
   }
 
   // --- Murs ---
@@ -121,7 +143,7 @@ export function buildApartment(plan) {
     group.add(g);
   });
 
-  return { group, walls, floors, doors };
+  return { group, walls, floors, doors, roof, cutFloor, cutRoof };
 }
 
 function addOpening(g, o, sill, oh, T) {

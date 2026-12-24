@@ -9,6 +9,7 @@ import {
   T, RAIL_T, KINDS, kindOf, OPENINGS, openingLabel, uid, emptyDraw, bbox, inside, innerArea, innerSize, edgesOf, innerSpan, noDoor,
   sameWall, moveWall, resizeRoom, moveRoom, convexCorners, cutCorner, makeRoom, toRectangle, overlap, overlapping,
   wallSegments, placedOpenings, freeSpot, removeRoom, fixOpenings, isOutdoor, buildPlan,
+  GROUND, levelName, drawLevels, addLevel, removeLevel, copyRooms,
 } from './plan-draw.js';
 
 const DRAFT = 'sajun-home:plan-brouillon';
@@ -42,31 +43,40 @@ function swingIcon(axis, hinge, side) {
 
 // openPlanEditor({ plan?, name?, step? ('rooms' | 'openings'), onSave(plan, name), onCancel?(), toast(msg, ms) })
 export function openPlanEditor({ plan = null, name = 'Mon appartement', step = 'rooms', onSave, onCancel, toast: appToast = () => {} }) {
-  let draw = plan?.draw ? copy(plan.draw) : emptyDraw();
-  const base = plan?.draw ? core(draw) : 'nouveau';
+  let house = plan?.draw ? copy(plan.draw) : emptyDraw(); // tout le dessin : le rez-de-chaussée, et les étages dans house.levels
+  let at = GROUND, draw = house;                          // l'étage affiché, et son dessin
+  const base = plan?.draw ? core(house) : 'nouveau';
   let sel = null;   // { t: 'room', id } | { t: 'wall', edge, p } | { t: 'op', id }
-  let mode = null;  // 'scale' (régler la photo) | 'cut' (couper un coin)
+  let mode = null;  // 'scale' (régler la photo) | 'cut' (couper un coin) | 'levels' (choisir ou ajouter un étage)
   let adding = null; // porte ou fenêtre choisie, qui attend qu'on touche son mur (clé de OPENINGS)
   let photoOn = true, guides = [], restored = false;
 
   // Le brouillon survit à une fermeture de l'onglet ; il n'est repris que pour le même plan.
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT));
-    if (d && d.base === base && d.draw?.rooms) { draw = d.draw; name = d.name || name; restored = true; if (d.step) step = d.step; }
+    if (d && d.base === base && d.draw?.rooms) { house = d.draw; name = d.name || name; restored = true; if (d.step) step = d.step; openLevel(d.level); }
   } catch {}
   if (!draw.rooms.length) step = 'rooms';
 
-  function core(d) { const { trace, ...rest } = d; return JSON.stringify(rest); }
-  let history = [], last = core(draw);
+  function openLevel(id) { const l = drawLevels(house).find(l => l.id === id); at = l ? id : GROUND; draw = l?.draw || house; }
+  function core(d) { return JSON.stringify(d, (k, val) => k === 'trace' ? undefined : val); } // sans les photos
+  // L'étage voisin, côté sol : on le voit en gris pour aligner les murs (null au rez-de-chaussée)
+  function neighbour() {
+    const all = drawLevels(house), i = all.findIndex(l => l.id === at), n = all[i].n;
+    const l = n && all[i - Math.sign(n)];
+    return l && l.draw.rooms.length ? l : null;
+  }
+  let history = [], last = core(house);
   function saveDraft() {
-    const d = { base, name: nameIn.value, step, draw };
+    const d = { base, name: nameIn.value, step, level: at, draw: house };
     try { localStorage.setItem(DRAFT, JSON.stringify(d)); }
-    catch { try { localStorage.setItem(DRAFT, JSON.stringify({ ...d, draw: { ...draw, trace: undefined } })); } catch {} }
+    catch { try { localStorage.setItem(DRAFT, JSON.stringify({ ...d, draw: JSON.parse(core(house)) })); } catch {} }
   }
   const homeless = () => draw.openings.length - placedOpenings(draw).length; // ouvertures sans place sur leur mur
   let hidden = homeless();
+  const photos = new Map(); // photo de chaque étage : elles ne sont pas dans l'historique
   function commit(typed = false) {
-    const now = core(draw), left = homeless();
+    const now = core(house), left = homeless();
     if (left > hidden) toast('Une porte ou une fenêtre n\'a plus la place sur son mur (↶ pour annuler)', 4000);
     hidden = left;
     if (now !== last) { history.push(last); if (history.length > 80) history.shift(); last = now; }
@@ -74,8 +84,14 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
   }
   function undo() {
     if (!history.length) return;
+    for (const l of drawLevels(house)) photos.set(l.id, l.draw.trace);
+    const was = new Map(drawLevels(house).map(l => [l.id, core({ ...l.draw, levels: 0 })]));
     last = history.pop();
-    draw = { ...JSON.parse(last), ...(draw.trace ? { trace: draw.trace } : {}) };
+    house = JSON.parse(last);
+    const now = drawLevels(house);
+    for (const l of now) if (photos.get(l.id)) l.draw.trace = photos.get(l.id);
+    const back = now.filter(l => was.get(l.id) !== core({ ...l.draw, levels: 0 })); // on montre l'étage où ça change
+    openLevel(back.length && !back.some(l => l.id === at) ? back[0].id : at);
     if (!resolved()) sel = null;
     hidden = homeless();
     mode = null; saveDraft(); render(); panel();
@@ -92,7 +108,8 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
     </div>
     <nav class="pe-steps" aria-label="Étapes"></nav>
     <div class="pe-view"><img class="pe-photo" alt="" hidden><svg></svg><div class="ws-tip"></div>
-      <button class="round small pe-fit" data-a="fit" aria-label="Recentrer la vue" title="Recentrer">⤢</button></div>
+      <button class="round small pe-fit" data-a="fit" aria-label="Recentrer la vue" title="Recentrer">⤢</button>
+      <button class="pe-level" data-a="levels"></button></div>
     <div class="pe-low"><div class="pe-panel"></div><div class="pe-foot"></div></div><div class="toast"></div>`;
   document.body.appendChild(root);
   const $ = s => root.querySelector(s);
@@ -110,7 +127,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
   const sx = x => (x - v.x) * v.s + W / 2, sy = z => (z - v.z) * v.s + H / 2;
   const wx = px => (px - W / 2) / v.s + v.x, wz = py => (py - H / 2) / v.s + v.z;
   function fit() {
-    const pts = draw.rooms.flatMap(r => r.pts);
+    const pts = (draw.rooms.length ? draw : neighbour()?.draw || draw).rooms.flatMap(r => r.pts);
     const t = draw.trace;
     if (t && (photoOn || !pts.length)) pts.push([t.x, t.z], [t.x + t.w * t.s, t.z + t.h * t.s]);
     const b = pts.length ? bbox(pts) : { x0: 0, x1: 6, z0: 0, z1: 5 };
@@ -135,10 +152,15 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
     if (sel.t === 'op') return draw.openings.find(o => o.id === sel.id);
     return segAt(sel.edge, sel.p);
   }
-  function select(s) { sel = s; adding = null; if (mode === 'cut') mode = null; render(); panel(); body.scrollTop = 0; }
+  function select(s) { sel = s; adding = null; if (mode === 'cut' || mode === 'levels') mode = null; render(); panel(); body.scrollTop = 0; }
   function goStep(s) {
     if (s === 'openings' && !draw.rooms.length) return toast('Ajoute d\'abord une pièce');
     step = s; sel = null; mode = null; adding = null; saveDraft(); render(); panel(); body.scrollTop = 0;
+  }
+  function goLevel(id) {
+    openLevel(id); hidden = homeless(); sel = null; mode = null; adding = null;
+    if (!draw.rooms.length) step = 'rooms';
+    saveDraft(); fit(); panel(); body.scrollTop = 0;
   }
   const selRoom = () => sel?.t === 'room' ? roomById(sel.id) : null;
 
@@ -200,6 +222,8 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
       for (let z = Math.ceil(wz(0)); z <= wz(H); z++) d += `M0,${sy(z)}H${W}`;
       out.push(`<path class="pe-grid" d="${d}"/>`);
     }
+    const ghost = neighbour();
+    if (ghost) out.push(`<g class="pe-ghost">${wallSegments(ghost.draw).filter(s => !s.open).map(s => wallRect(s, T, '', T / 2)).join('')}</g>`);
     const bad = overlapping(draw), segs = wallSegments(draw), dim = mode === 'scale';
     out.push(`<g ${dim ? 'opacity=".35"' : ''}>`);
     for (const r of draw.rooms) {
@@ -237,6 +261,8 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
     svg.innerHTML = out.join('');
     $('[data-a=undo]').disabled = !history.length;
     $('.ws-tip').textContent = tipText(bad);
+    const pill = $('.pe-level'); pill.hidden = !house.rooms.length && !house.levels || mode === 'scale';
+    pill.innerHTML = `${house.levels ? esc(levelName(drawLevels(house).find(l => l.id === at))) : 'Étages'} <span aria-hidden="true">▾</span>`;
   }
   function labelSpot(r) { // au centre, ou dans la plus grande partie d'une pièce en L
     const b = bbox(r.pts), cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
@@ -260,6 +286,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
       if (sel?.t === 'wall') return 'Choisis ce que tu veux poser sur ce mur';
       return 'Choisis une porte ou une fenêtre, puis touche son mur';
     }
+    if (mode === 'levels') return 'Choisis un étage ci-dessous';
     if (sel?.t === 'room') return 'Tire les ronds, ou écris les mesures';
     return draw.rooms.length ? 'Touche une pièce pour la modifier' : 'Ajoute ta première pièce ci-dessous';
   }
@@ -276,8 +303,9 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
     const tab = (k, n, l) => `<button data-go="${k}" class="${step === k ? 'on' : ''}" ${step === k ? 'aria-current="step"' : ''}><b>${n}</b>${l}</button>`;
     steps.innerHTML = tab('rooms', 1, 'Pièces') + tab('openings', 2, 'Portes et fenêtres') + tab('3d', 3, 'En 3D');
     const next = mode === 'scale' ? ['scaleOk', 'Valider la taille']
+      : mode === 'levels' ? ['none', 'C\'est bon']
       : step === 'openings' && sel?.t === 'op' ? ['none', 'C\'est bon']
-      : step === 'openings' ? ['save', 'Voir mon appart en 3D']
+      : step === 'openings' ? ['save', house.levels ? 'Voir ma maison en 3D' : 'Voir mon appart en 3D']
       : draw.rooms.length ? ['next', 'Suivant : portes et fenêtres'] : null;
     foot.innerHTML = next ? `<button class="btn block primary" data-a="${next[0]}">${next[1]}</button>` : '';
     foot.hidden = !next;
@@ -307,6 +335,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
       <p class="hint">Choisis une longueur écrite sur ton plan (le mur d'une chambre par exemple). Place un rond à chaque bout, puis écris cette longueur.</p>
       <div class="dims two">${num('Longueur entre les deux croix', 'scale', draw.trace.len ? mt(draw.trace.len) : '', 'm')}</div>
       <div class="row pe-row"><button class="btn" data-a="turn">⟳ Tourner la photo</button><button class="btn" data-a="noPhoto">Retirer la photo</button></div>`;
+    if (mode === 'levels') return levelsHtml();
     if (step === 'openings') return openingsHtml(o);
     const photo = draw.trace ? `<h3>Photo du plan</h3><div class="row"><button class="chip ${photoOn ? 'on' : ''}" data-a="togglePhoto" aria-pressed="${photoOn}">${photoOn ? 'Visible' : 'Cachée'}</button><button class="chip" data-a="scale">Régler la taille</button><button class="chip" data-a="photo">Changer</button></div>`
       : draw.rooms.length ? '<button class="btn block" data-a="photo">📷 Calquer une photo du plan</button>' : '';
@@ -322,15 +351,25 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
         <h3>Ajouter une autre pièce</h3>${kinds()}
         ${btns([['cut', '✂', mode === 'cut' ? 'Annuler' : 'Couper un coin'], o.pts.length > 4 && ['rect', '▭', 'En rectangle'], ['delRoom', '🗑', 'Supprimer la pièce', 'danger']])}`;
     }
-    const total = draw.rooms.filter(r => !isOutdoor(r)).reduce((a, r) => a + innerArea(r), 0);
+    const total = areaOf(draw), from = !draw.rooms.length && neighbour();
     return `
         ${restored ? '<div class="pe-draft">Ton dessin en cours a été repris. <button data-a="restart">Recommencer</button></div>' : ''}
+        ${from ? `<button class="btn block primary" data-a="copyRooms">Reprendre les murs : ${esc(levelName(from))}</button><p class="hint">Tu changes ensuite les pièces. Sinon, ajoute-les une par une.</p>` : ''}
         ${draw.trace || draw.rooms.length ? '' : `<button class="btn block" data-a="photo">📷 Calquer une photo du plan</button>
           <p class="hint">Bien à plat, vue de dessus. Pour un PDF, fais une capture d'écran. Pas de plan ? Ajoute tes pièces et écris leurs mesures.</p>`}
         <h3>${draw.rooms.length ? 'Ajouter une autre pièce' : 'Ajouter une pièce'}</h3>${kinds()}
         ${draw.rooms.length ? `<p class="hint">Surface intérieure : <b>${m2(total)}</b></p>` : ''}
         ${photo}
         ${draw.rooms.length ? `<div class="dims two pe-row">${stepper('Hauteur sous plafond', 'ceil', Math.round(draw.wallHeight * 100))}</div>` : ''}`;
+  }
+  const areaOf = d => d.rooms.filter(r => !isOutdoor(r)).reduce((a, r) => a + innerArea(r), 0);
+  function levelsHtml() {
+    const all = drawLevels(house).reverse();
+    return `<h3>Étages</h3>
+      <div class="list">${all.map(l => `<div class="li ${l.id === at ? 'on' : ''}"><button class="grow go" data-level="${esc(l.id)}" aria-pressed="${l.id === at}"><span class="t">${l.id === at ? '✓ ' : ''}${esc(levelName(l))}</span><span class="s">${l.draw.rooms.length ? m2(areaOf(l.draw)) : 'Pas encore de pièce'}</span></button>
+        ${l.id === GROUND ? '' : `<button class="btn small danger" data-dellevel="${esc(l.id)}" aria-label="Supprimer : ${esc(levelName(l))}">Supprimer</button>`}</div>`).join('')}</div>
+      <div class="row pe-row"><button class="btn" style="flex:1" data-a="levelUp">＋ Étage au-dessus</button><button class="btn" style="flex:1" data-a="levelDown">＋ Sous-sol</button></div>
+      <p class="hint">Les escaliers se posent ensuite en 3D : « Meubles », puis « Escaliers ».</p>`;
   }
   // Étape 2 : on choisit quoi poser, puis on touche le mur (ou l'inverse)
   function openingsHtml(o) {
@@ -350,7 +389,8 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
           : o.open ? '<p class="hint">Les deux pièces sont ouvertes l\'une sur l\'autre.</p><button class="btn block" data-a="closeWall">Remettre le mur</button>'
           : `<p class="pe-label">Que veux-tu poser ici ?</p>${tiles()}` + (o.pair ? '<button class="btn block" data-a="openWall">Enlever ce mur entre les deux pièces</button>' : '')}`;
     }
-    const todo = noDoor(draw), names = todo.rooms.map(r => esc(r.name));
+    const todo = noDoor(draw); if (at !== GROUND) todo.entry = false; // on entre par le rez-de-chaussée
+    const names = todo.rooms.map(r => esc(r.name));
     return `<p class="pe-label">Que veux-tu poser ?</p>${tiles(adding)}
       ${names.length || todo.entry ? `<p class="pe-todo">${names.length ? `<b>Pas encore de porte :</b> ${names.join(', ')}. ` : ''}${todo.entry ? 'Il manque la porte pour entrer dans l\'appartement.' : ''}</p>` : '<p class="hint">Toutes les pièces ont une porte ou un passage.</p>'}
       <p class="hint">Pour régler ou enlever une porte, touche-la sur le plan. Pour ouvrir deux pièces l'une sur l'autre, touche leur mur.</p>`;
@@ -399,7 +439,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
       const free = spots.filter(([x, z]) => { const t = { pts: makeRoom(kind, '', x, z, W0, D0).pts }; return draw.rooms.every(r => overlap(r, t) < 0.001); });
       const [x, z] = free.sort((a, b) => grow(a) - grow(b))[0] || [all.x1, all.z0]; // plan le plus compact
       moveRoom(draw, room, x, z);
-    }
+    } else if (neighbour()) { const b = bbox(neighbour().draw.rooms.flatMap(r => r.pts)); moveRoom(draw, room, b.x0, b.z0); } // sur le coin de l'autre étage
     draw.rooms.push(room); sel = { t: 'room', id: room.id }; restored = false;
     const b = bbox(room.pts);
     if (sx(b.x0) < 20 || sx(b.x1) > W - 20 || sy(b.z0) < 40 || sy(b.z1) > H - 20) fit();
@@ -472,7 +512,8 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
     if (quarter) { g.translate(h, 0); g.rotate(Math.PI / 2); }
     g.drawImage(im, crop.x, crop.y, crop.w, crop.h, 0, 0, w, h);
     const old = quarter ? draw.trace : null;
-    const b = draw.rooms.length ? bbox(draw.rooms.flatMap(r => r.pts)) : { x0: 0, x1: 10, z0: 0, z1: 8 };
+    const known = draw.rooms.length ? draw : neighbour()?.draw;
+    const b = known ? bbox(known.rooms.flatMap(r => r.pts)) : { x0: 0, x1: 10, z0: 0, z1: 8 };
     const s = old ? old.s : Math.max((b.x1 - b.x0) / c.width, (b.z1 - b.z0) / c.height) * 1.15;
     const cx = old ? old.x + old.w * old.s / 2 : (b.x0 + b.x1) / 2, cz = old ? old.z + old.h * old.s / 2 : (b.z0 + b.z1) / 2;
     draw.trace = {
@@ -494,15 +535,26 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
     mode = null; saveDraft(); fit(); panel();
     if (!draw.rooms.length) toast('Pose maintenant tes pièces sur le plan', 3000);
   }
+  function newLevel(below) {
+    const l = addLevel(house, below);
+    l.wallHeight = house.wallHeight; restored = false; commit(); goLevel(l.id);
+  }
+  function dropLevel(id) {
+    const l = drawLevels(house).find(l => l.id === id); photos.set(id, l.draw.trace);
+    removeLevel(house, id); openLevel(at); hidden = homeless(); commit(); fit();
+    toast(`${levelName(l)} : supprimé, ses meubles ne seront plus affichés (↶ pour annuler)`, 4500);
+  }
   const actions = {
-    close() { saveDraft(); destroy(); if (draw.rooms.length && history.length) appToast('Ton dessin est gardé en brouillon', 3000); onCancel?.(); },
+    close() { saveDraft(); destroy(); if (house.rooms.length && history.length) appToast('Ton dessin est gardé en brouillon', 3000); onCancel?.(); },
     undo, fit,
     async save() {
       if (document.activeElement?.matches?.('.pe input')) document.activeElement.blur();
-      if (!draw.rooms.length) return toast('Ajoute au moins une pièce');
-      if (overlapping(draw).size && !confirm('Des pièces se chevauchent (en rouge). Terminer quand même ?')) return;
+      if (!house.rooms.length) { if (at !== GROUND) goLevel(GROUND); return toast(house.levels ? 'Ajoute au moins une pièce au rez-de-chaussée' : 'Ajoute au moins une pièce'); }
+      const bad = drawLevels(house).find(l => overlapping(l.draw).size);
+      if (bad && bad.id !== at) goLevel(bad.id);
+      if (bad && !confirm('Des pièces se chevauchent (en rouge). Terminer quand même ?')) return;
       const label = nameIn.value.trim().slice(0, 60) || 'Mon appartement';
-      try { await onSave(buildPlan(copy(draw)), label); }
+      try { await onSave(buildPlan(copy(house)), label); }
       catch (e) { console.warn('plan', e); saveDraft(); return toast('Enregistrement impossible, ton dessin est gardé en brouillon', 4000); }
       localStorage.removeItem(DRAFT); destroy();
     },
@@ -510,7 +562,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
     next() { goStep('openings'); },
     restart() {
       if (!confirm('Effacer ce dessin en cours et recommencer ?')) return;
-      draw = plan?.draw ? copy(plan.draw) : emptyDraw(); history = []; last = core(draw); restored = false; sel = null; mode = null; adding = null; step = 'rooms';
+      house = plan?.draw ? copy(plan.draw) : emptyDraw(); openLevel(GROUND); photos.clear(); history = []; last = core(house); restored = false; sel = null; mode = null; adding = null; step = 'rooms';
       localStorage.removeItem(DRAFT); fit(); panel();
     },
     cut() { mode = mode === 'cut' ? null : 'cut'; render(); panel(); },
@@ -522,6 +574,10 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
     },
     closeWall() { const s = resolved(); draw.open = draw.open.filter(k => k !== s.pair); commit(); },
     delOp() { draw.openings = draw.openings.filter(o => o.id !== sel.id); sel = null; commit(); },
+    levels() { if (mode === 'levels') return select(null); sel = null; adding = null; mode = 'levels'; render(); panel(); body.scrollTop = 0; },
+    levelUp() { newLevel(false); },
+    levelDown() { newLevel(true); },
+    copyRooms() { copyRooms(neighbour().draw, draw); commit(); fit(); },
     photo: pickPhoto,
     togglePhoto() { photoOn = !photoOn; render(); panel(); },
     scale() { sel = null; mode = 'scale'; photoOn = true; fit(); panel(); },
@@ -533,6 +589,8 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
     if (d.kind) return addRoom(d.kind);
+    if (d.level) return goLevel(d.level);
+    if (d.dellevel) return dropLevel(d.dellevel);
     if (d.go) return d.go === '3d' ? actions.save() : goStep(d.go);
     if (d.step) { const [k, by] = d.step.split(':'); return stepValue(k, +by); }
     if (d.swing) { const o = resolved(); [o.hinge, o.side] = SWINGS[d.swing]; return commit(); }
@@ -594,7 +652,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
   const reachM = () => clamp(13 / v.s, 0.1, 0.35); // aimantation : assez large pour refermer l'épaisseur d'un mur
   function lines(axis, not, moving = []) { // coordonnées des côtés des autres pièces, sauf ceux qui bougent
     const keys = new Set(moving.map(e => e.key));
-    return draw.rooms.filter(r => r !== not).flatMap(r => edgesOf(r).filter(e => e.axis === axis && !keys.has(e.key)).map(e => e.c));
+    return [...draw.rooms, ...neighbour()?.draw.rooms || []].filter(r => r !== not).flatMap(r => edgesOf(r).filter(e => e.axis === axis && !keys.has(e.key)).map(e => e.c));
   }
   function moveDrag(p) {
     const x = wx(p.x), z = wz(p.y), d = drag;

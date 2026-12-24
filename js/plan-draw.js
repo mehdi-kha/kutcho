@@ -11,6 +11,10 @@
 //               p = position du centre le long du côté (coordonnée du plan, pas une distance).
 //    open     : ['r1.a|r2.c'…] murs enlevés entre deux pièces.
 //    trace    : { photo, w, h, x, z, s } photo du plan en fond (s = mètres par pixel).
+//    levels   : les autres étages d'une maison (absent s'il n'y en a pas). draw est toujours le
+//               rez-de-chaussée ; chaque étage a les mêmes champs que draw, plus
+//               { id, n, name? } : n = 1 pour le premier étage, -1 pour le sous-sol.
+//               Les coordonnées sont les mêmes à tous les étages.
 //
 //  buildPlan(draw) donne le format décrit dans apartment.js, avec en plus des identifiants
 //  stables (wall.faces, opening.id) : les peintures et les portes enregistrées restent
@@ -325,4 +329,76 @@ export function buildPlan(draw) {
     rooms: draw.rooms.map(r => ({ id: r.id, name: r.name, floor: { ...kindOf(r.kind)[5] }, polygon: r.pts.map(p => [...p]), area: r3(innerArea(r)) })),
     walls, furniture: [], draw,
   };
+}
+
+// --- Étages ---
+export const GROUND = 'rdc'; // identifiant du rez-de-chaussée : un meuble sans étage est ici
+export const SLAB = 0.25;    // épaisseur entre le plafond d'un étage et le sol du suivant
+export const levelName = l => l.name || (!l.n ? 'Rez-de-chaussée' : l.n === 1 ? '1er étage' : l.n > 1 ? `${l.n}e étage` : l.n === -1 ? 'Sous-sol' : `${-l.n}e sous-sol`);
+export const levelTag = l => l.n ? String(l.n) : 'RDC';
+const byHeight = (a, b) => a.n - b.n;
+// Les étages d'un dessin, du plus bas au plus haut ; draw = ce qu'on modifie pour cet étage
+export const drawLevels = draw => [{ id: GROUND, n: 0, draw }, ...(draw.levels || []).map(l => ({ id: l.id, n: l.n, name: l.name, draw: l }))].sort(byHeight);
+export function addLevel(draw, below = false) {
+  const ns = drawLevels(draw).map(l => l.n);
+  const l = { id: 'e' + uid(), n: below ? Math.min(...ns) - 1 : Math.max(...ns) + 1, ...emptyDraw() };
+  (draw.levels ||= []).push(l);
+  return l;
+}
+// Le rez-de-chaussée ne s'enlève pas. Les étages plus éloignés du sol se rapprochent d'un cran.
+export function removeLevel(draw, id) {
+  const l = draw.levels?.find(x => x.id === id); if (!l) return false;
+  draw.levels = draw.levels.filter(x => x !== l);
+  for (const x of draw.levels) if (x.n * l.n > 0 && Math.abs(x.n) > Math.abs(l.n)) x.n -= Math.sign(l.n);
+  if (!draw.levels.length) delete draw.levels;
+  return true;
+}
+// Reprend les pièces d'un autre étage (murs extérieurs déjà alignés), sans ses portes, fenêtres ni balcons
+export function copyRooms(from, to) {
+  const ids = new Map();
+  for (const r of from.rooms) if (!isOutdoor(r)) {
+    const id = 'r' + uid(); ids.set(r.id, id);
+    to.rooms.push({ ...JSON.parse(JSON.stringify(r)), id });
+  }
+  for (const k of from.open) {
+    const pair = k.split('|').map(e => { const i = e.indexOf('.'), id = ids.get(e.slice(0, i)); return id && id + e.slice(i); });
+    if (pair.every(Boolean)) to.open.push(pair.sort().join('|'));
+  }
+}
+// Les étages d'un plan prêts à afficher, du plus bas au plus haut. y = hauteur du sol (0 au rez-de-chaussée).
+// Un plan sans étages en donne un seul, identique au plan. Un étage encore vide est ignoré.
+export function levelsOf(plan) {
+  const outdoor = d => (d?.rooms || []).filter(isOutdoor).map(r => r.id);
+  const { rooms, walls, wallHeight, wallThickness } = plan;
+  const list = [{ id: GROUND, n: 0, rooms, walls, wallHeight, wallThickness, outdoor: outdoor(plan.draw) }];
+  for (const l of plan.draw?.levels || []) if (l.rooms.length) {
+    const p = buildPlan(l);
+    list.push({ id: l.id, n: l.n, name: l.name, rooms: p.rooms, walls: p.walls, wallHeight: p.wallHeight, wallThickness: p.wallThickness, outdoor: outdoor(l) });
+  }
+  list.sort(byHeight);
+  const g = list.findIndex(l => l.id === GROUND);
+  list[g].y = 0;
+  for (let i = g + 1; i < list.length; i++) list[i].y = r3(list[i - 1].y + list[i - 1].wallHeight + SLAB);
+  for (let i = g - 1; i >= 0; i--) list[i].y = r3(list[i + 1].y - list[i].wallHeight - SLAB);
+  return list;
+}
+
+// Trémie : la partie du trou d'escalier (contour well) qui tombe dans une pièce, ou null
+export function wellInRoom(poly, well) {
+  const convex = p => { let s = 0; return p.every((a, i) => { const b = p[(i + 1) % p.length], c = p[(i + 2) % p.length], k = Math.sign(Math.round(1e9 * ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])))); if (!k || k === s) return true; if (s) return false; s = k; return true; }); };
+  const clip = (sub, by) => { // garde la partie de sub à l'intérieur du contour convexe by
+    const side = Math.sign(signedArea(by));
+    return by.reduce((pts, a, i) => {
+      const b = by[(i + 1) % by.length], d = p => side * ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]));
+      return pts.flatMap((p, j) => {
+        const q = pts[(j + 1) % pts.length], dp = d(p), dq = d(q), out = dp >= 0 ? [p] : [];
+        if (dp * dq < 0) { const t = dp / (dp - dq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+        return out;
+      });
+    }, sub);
+  };
+  const hole = convex(poly) ? clip(well, poly) : well.every(([x, z]) => inside(poly, x, z)) ? well : convex(well) ? clip(poly, well) : [];
+  if (hole.length < 3 || Math.abs(signedArea(hole)) < 0.05) return null;
+  const c = [0, 1].map(k => hole.reduce((a, p) => a + p[k], 0) / hole.length);
+  return hole.map(p => p.map((x, k) => c[k] + (x - c[k]) * 0.998)); // jamais tout contre le bord du sol
 }
