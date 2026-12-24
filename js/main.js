@@ -8,11 +8,18 @@ import { buildApartment, DEFAULT_WALL, polygonArea, planBounds, openingKey } fro
 import { createNavigation } from './navigation.js';
 import { openWorkshop } from './workshop.js';
 import { openPlanEditor, isEditable } from './plan-editor.js';
+import { GROUND, SLAB, levelsOf, levelName, levelTag } from './plan-draw.js';
 import { createSync } from './sync.js';
 import * as cloud from './cloud.js';
 import * as update from './update.js';
 
 const { PLAN } = projects; // le plan du projet ouvert
+// Les étages, du plus bas au plus haut (un seul pour un appartement). `level` est celui qu'on regarde et qu'on
+// aménage : son sol est toujours à la hauteur 0, les étages d'en dessous sont montrés plus bas.
+const LEVELS = levelsOf(PLAN), ROOMS = LEVELS.flatMap(l => l.rooms);
+let level = LEVELS.find(l => l.id === GROUND);
+const levelIdOf = item => item.level ?? GROUND; // un meuble dont l'étage n'existe plus reste enregistré, sans être montré
+const isHere = item => levelIdOf(item) === level.id;
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -27,15 +34,15 @@ let store;
 
 function defaultFloors() {
   const f = {};
-  for (const r of PLAN.rooms) f[r.id] = { gloss: 0.3, ...r.floor };
+  for (const r of ROOMS) f[r.id] = { gloss: 0.3, ...r.floor };
   return f;
 }
-function newItem(type, o = {}) {
+function newItem(type, o = {}, wallHeight = PLAN.wallHeight) {
   const def = CATALOG[type];
   const [w, d, h] = def.dims;
   const parts = {};
   for (const [k, p] of Object.entries(def.parts)) parts[k] = { mat: p.mat, color: p.color, gloss: p.gloss ?? 0.3 };
-  const it = { id: uid(), type, x: 0, z: 0, y: def.y ?? (def.mount === 'ceiling' ? PLAN.wallHeight - h : 0), rot: 0, w, d, h, parts };
+  const it = { id: uid(), type, x: 0, z: 0, y: def.y ?? (def.mount === 'ceiling' ? wallHeight - h : 0), rot: 0, w, d, h, parts };
   if (o.parts) for (const [k, p] of Object.entries(o.parts)) it.parts[k] = { ...it.parts[k], ...p };
   const { parts: _p, ...rest } = o;
   return Object.assign(it, rest);
@@ -121,8 +128,12 @@ function undo() {
   if (!undoStack.length) return;
   const prev = undoStack.pop(); lastSnap = prev;
   const v = JSON.parse(prev); v.updated = Date.now();
+  const before = new Map(cur().items.map(i => [i.id, JSON.stringify(i)])), after = new Set(v.items.map(i => i.id));
+  const touched = v.items.find(i => before.get(i.id) !== JSON.stringify(i)) || cur().items.find(i => !after.has(i.id));
   store.versions[store.versions.findIndex(x => x.id === v.id)] = v;
-  saveStore(); rebuildScene(); updateUndo();
+  saveStore();
+  if (!touched || isHere(touched) || !showLevel(levelIdOf(touched))) rebuildScene(); // on montre l'étage où ça change
+  updateUndo();
   if (sheetState.mode === 'item' && !itemById(selectedId)) closeSheet(); else refreshSheet();
   toast('Annulé');
 }
@@ -150,7 +161,7 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.55;
 
-const bounds = planBounds(PLAN);
+const bounds = planBounds({ rooms: ROOMS });
 const center = bounds.getCenter(new THREE.Vector2());
 const size = bounds.getSize(new THREE.Vector2());
 
@@ -174,10 +185,16 @@ const stepMark = new THREE.Mesh(new THREE.RingGeometry(0.13, 0.19, 40).rotateX(-
 stepMark.visible = false; stepMark.raycast = () => {};
 scene.add(stepMark); // en visite : là où on va
 
-const apt = buildApartment(PLAN);
-scene.add(apt.group);
+for (const l of LEVELS) { l.apt = buildApartment(l); l.apt.group.visible = false; scene.add(l.apt.group); }
+let apt = level.apt;
+const allDoors = LEVELS.flatMap(l => l.apt.doors);
 const itemsGroup = new THREE.Group();
 scene.add(itemsGroup);
+const belowGroup = new THREE.Group(); // escaliers des étages d'en dessous, vus par leur trémie
+scene.add(belowGroup);
+// Le terrain cache le sous-sol quand on regarde un étage au-dessus du sol
+const ground = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: scene.background, toneMapped: false }));
+ground.visible = false; scene.add(ground);
 const grid = new THREE.GridHelper(Math.ceil(Math.max(size.x, size.y)) + 4, Math.ceil(Math.max(size.x, size.y)) + 4, '#b9b0a3', '#d2cabe');
 grid.position.set(Math.round(center.x), 0.006, Math.round(center.y));
 grid.material.transparent = true; grid.material.opacity = 0.5; grid.material.depthWrite = false;
@@ -213,7 +230,7 @@ function roomBox(room) {
   return b;
 }
 function roomAt(x, z) {
-  return PLAN.rooms.find(r => {
+  return level.rooms.find(r => {
     let inside = false; const p = r.polygon;
     for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
       if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) inside = !inside;
@@ -223,7 +240,7 @@ function roomAt(x, z) {
 }
 
 function nearestRoom(x, z) { // la pièce qu'on regarde
-  return roomAt(x, z) || [...PLAN.rooms].sort((a, b) => roomBox(a).distanceToPoint(new THREE.Vector2(x, z)) - roomBox(b).distanceToPoint(new THREE.Vector2(x, z)))[0];
+  return roomAt(x, z) || [...level.rooms].sort((a, b) => roomBox(a).distanceToPoint(new THREE.Vector2(x, z)) - roomBox(b).distanceToPoint(new THREE.Vector2(x, z)))[0];
 }
 // On « vole » d'une vue à l'autre pour ne pas perdre ses repères ; ms = 0 : sans animation
 function setView(mode, room = null, ms = 700) {
@@ -310,7 +327,67 @@ function hintOnce(key, msg) {
   localStorage.setItem('sajun-home:hint:' + key, '1'); setTimeout(() => toast(msg, 5000), 500);
 }
 
+// --- Étages ---
+function stairWell(item) { // contour du trou qu'un escalier perce dans l'étage du dessus
+  const a = (item.rot || 0) * DEG, c = Math.cos(a), s = Math.sin(a);
+  return CATALOG[item.type].stairs(item.w, item.d).map(([x, z]) => [item.x + x * c + z * s, item.z - x * s + z * c]);
+}
+const stairsOf = l => cur().items.filter(i => levelIdOf(i) === l.id && CATALOG[i.type]?.stairs);
+const levelAt = d => LEVELS[LEVELS.indexOf(level) + d]; // étage voisin : +1 au-dessus, -1 en dessous
+function layoutLevels() {
+  if (LEVELS.length < 2) { apt.group.visible = true; return; }
+  const here = LEVELS.indexOf(level);
+  for (const o of [...belowGroup.children]) { belowGroup.remove(o); disposeObj(o); }
+  LEVELS.forEach((l, i) => {
+    const { group, walls, roof } = l.apt;
+    group.visible = i <= here; group.position.y = l.y - level.y;
+    roof.visible = i < here;
+    if (i > here) return;
+    l.apt.cutFloor(i ? stairsOf(LEVELS[i - 1]).map(stairWell) : []);
+    if (i === here) return;
+    walls.forEach(w => scaleWall(w, 1));
+    const stairs = stairsOf(l);
+    l.apt.cutRoof(stairs.map(stairWell));
+    for (const it of stairs) {
+      const o = makeItemObj(it); o.position.y += l.y - level.y; o.userData.levelId = l.id; belowGroup.add(o);
+    }
+  });
+  ground.visible = level.n >= 0 && LEVELS[0].n < 0;
+  if (ground.visible) {
+    const c = bounds.getCenter(new THREE.Vector2()), R = 300, under = LEVELS.filter(l => l.n < 0).at(-1);
+    const shape = new THREE.Shape([[-R, -R], [R, -R], [R, R], [-R, R]].map(([x, z]) => new THREE.Vector2(c.x + x, z - c.y)));
+    for (const it of stairsOf(under)) shape.holes.push(new THREE.Path(stairWell(it).map(([x, z]) => new THREE.Vector2(x, -z))));
+    ground.geometry.dispose(); ground.geometry = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2);
+    ground.position.y = -level.y - 0.16;
+  }
+}
+// Montre un autre étage, sans bouger la vue. Renvoie faux s'il n'existe pas.
+function showLevel(id) {
+  const next = LEVELS.find(l => l.id === id);
+  if (!next) return false;
+  if (next === level) return true;
+  if (['item', 'surface'].includes(sheetState.mode)) closeSheet();
+  selectedId = null; walking = null;
+  level = next; apt = level.apt;
+  rebuildScene(); drawLevelPicker();
+  if (view === 'eye') setView('eye', null, 0);
+  return true;
+}
+function drawLevelPicker() {
+  const el = $('#levels'); el.hidden = LEVELS.length < 2;
+  if (el.hidden) return;
+  el.innerHTML = [...LEVELS].reverse().map(l => `<button data-level="${esc(l.id)}" class="${l === level ? 'on' : ''}" aria-pressed="${l === level}" aria-label="${esc(levelName(l))}" title="${esc(levelName(l))}">${levelTag(l)}</button>`).join('');
+  el.querySelectorAll('button').forEach(b => b.onclick = () => { showLevel(b.dataset.level); toast(levelName(level), 1500); });
+}
+
 // --- Murs qui s'effacent devant la caméra ---
+function scaleWall(w, sy) {
+  if (w.group.scale.y !== sy) {
+    w.group.scale.y = sy;
+    w.group.children.forEach(m => { if (m.userData.kind === 'opening') m.visible = sy === 1; });
+  }
+  w.low = sy < 0.2;
+}
 function segInter(p1, p2, p3, p4) {
   const d = (p2.x - p1.x) * (p4.z - p3.z) - (p2.z - p1.z) * (p4.x - p3.x);
   if (Math.abs(d) < 1e-9) return false;
@@ -340,11 +417,7 @@ function updateWalls() {
         }
       }
     }
-    if (w.group.scale.y !== sy) {
-      w.group.scale.y = sy;
-      w.group.children.forEach(m => { if (m.userData.kind === 'opening') m.visible = sy === 1; });
-    }
-    w.low = sy < 0.2;
+    scaleWall(w, sy);
   }
 }
 
@@ -398,7 +471,14 @@ function disposeObj(obj) {
   for (const m of Object.values(obj.userData.mats || {})) m.dispose();
 }
 function createItemObj(item) {
+  if (!isHere(item)) return;
   if (!CATALOG[item.type]) { console.warn('type inconnu', item.type); return; }
+  const obj = makeItemObj(item);
+  itemsGroup.add(obj);
+  itemObjs.set(item.id, obj);
+  return obj;
+}
+function makeItemObj(item) {
   const def = CATALOG[item.type];
   const mats = {};
   const getMat = part => {
@@ -411,8 +491,6 @@ function createItemObj(item) {
   obj.userData = { itemId: item.id, mats, hasHandles: !!built.userData.hasHandles };
   if (item.photo && def.photo) applyPhoto(obj, item, def.photo, mats);
   placeObj(obj, item);
-  itemsGroup.add(obj);
-  itemObjs.set(item.id, obj);
   return obj;
 }
 function placeObj(obj, item) {
@@ -486,8 +564,8 @@ function setPartMaterial(item, part) {
   dirty = true;
 }
 function applySurfaces() {
-  const v = cur();
-  for (const w of apt.walls) {
+  const v = cur(), shown = LEVELS.slice(0, LEVELS.indexOf(level) + 1).map(l => l.apt);
+  for (const w of shown.flatMap(a => a.walls)) {
     if (w.data.railing) continue;
     for (const [side, idx] of [['a', 4], ['b', 5]]) {
       const spec = v.walls[w.keys[side]] || v.walls['*'] || DEFAULT_WALL;
@@ -496,7 +574,7 @@ function applySurfaces() {
       old.dispose();
     }
   }
-  for (const f of apt.floors) {
+  for (const f of shown.flatMap(a => a.floors)) {
     const spec = v.floors[f.userData.roomId] || defaultFloors()[f.userData.roomId];
     f.material.dispose();
     f.material = makeMaterial(spec, 'floor');
@@ -506,7 +584,7 @@ function applySurfaces() {
 }
 function applyDoors() {
   const closed = cur().doors || {};
-  for (const d of apt.doors) d.target = closed[d.key] ? 0 : d.openAngle;
+  for (const d of allDoors) d.target = closed[d.key] ? 0 : d.openAngle;
   dirty = true;
 }
 function toggleDoor(key) {
@@ -517,13 +595,14 @@ function toggleDoor(key) {
 }
 function setAllDoors(closed) {
   const v = cur(); v.doors = {};
-  if (closed) for (const d of apt.doors) v.doors[d.key] = true;
+  if (closed) for (const d of allDoors) v.doors[d.key] = true;
   applyDoors(); commit();
 }
 function rebuildScene() {
   for (const obj of itemObjs.values()) { itemsGroup.remove(obj); disposeObj(obj); }
   itemObjs.clear();
   cur().items.forEach(createItemObj);
+  layoutLevels();
   applySurfaces();
   if (selectedId && !itemById(selectedId)) selectedId = null;
   showOutline();
@@ -645,7 +724,7 @@ function snapToWall(x, z, depth) {
 }
 // Rideaux et stores : se centrent sur la fenêtre la plus proche et prennent sa taille
 function fitToWindow(item, def, s) {
-  const pw = PLAN.walls[s.wall.index];
+  const pw = level.walls[s.wall.index];
   let best = null;
   (pw?.openings || []).forEach((o, oi) => {
     if (o.type !== 'window') return;
@@ -660,7 +739,7 @@ function fitToWindow(item, def, s) {
     item.win = best.key;
     const sill = o.sill ?? 0, top = sill + (o.height ?? 1.35);
     if (def.window === 'blind') { item.w = +(o.width + 0.04).toFixed(2); item.h = +(top - sill + 0.08).toFixed(2); item.y = +(sill - 0.02).toFixed(2); }
-    else { item.w = +(o.width + 0.5).toFixed(2); item.h = +Math.min(PLAN.wallHeight - 0.04, top + 0.3).toFixed(2); item.y = 0; }
+    else { item.w = +(o.width + 0.5).toFixed(2); item.h = +Math.min(level.wallHeight - 0.04, top + 0.3).toFixed(2); item.y = 0; }
     rebuildItem(item);
   }
 }
@@ -718,7 +797,7 @@ function wallPull(axis, item, f) {
 function neighbourTargets(axis, self, lo, hi) {
   const edges = [], centers = [], o = other(axis);
   for (const it of cur().items) {
-    if (it.id === self.id || it.h < 0.03) continue; // les tapis n'attirent pas
+    if (it.id === self.id || it.h < 0.03 || !isHere(it)) continue; // les tapis n'attirent pas
     const f = footprint(it); if (!f) continue;
     if (it[o] + f['h' + o] < lo - 0.8 || it[o] - f['h' + o] > hi + 0.8) continue;
     edges.push(it[axis] - f['h' + axis], it[axis] + f['h' + axis]);
@@ -784,13 +863,16 @@ function viewCenterPoint() {
   r.setFromCamera(new THREE.Vector2(0, view === 'eye' ? -0.3 : 0), camera);
   const p = new THREE.Vector3();
   if (!r.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p)) p.set(controls.target.x, 0, controls.target.z);
-  p.x = THREE.MathUtils.clamp(p.x, bounds.min.x + 0.4, bounds.max.x - 0.4);
-  p.z = THREE.MathUtils.clamp(p.z, bounds.min.y + 0.4, bounds.max.y - 0.4);
+  const b = planBounds(level);
+  p.x = THREE.MathUtils.clamp(p.x, b.min.x + 0.4, b.max.x - 0.4);
+  p.z = THREE.MathUtils.clamp(p.z, b.min.y + 0.4, b.max.y - 0.4);
   return p;
 }
+// Un escalier va jusqu'au sol de l'étage du dessus
+const dimsOf = type => { const [w, d, h] = CATALOG[type].dims; return { w, d, h: CATALOG[type].stairs ? round3(level.wallHeight + SLAB) : h }; };
 function addItem(type) {
   tool = 'move';
-  const item = newItem(type);
+  const item = newItem(type, { ...(level.id === GROUND ? {} : { level: level.id }), ...(CATALOG[type].stairs ? dimsOf(type) : {}) }, level.wallHeight);
   const p = viewCenterPoint();
   cur().items.push(item);
   createItemObj(item);
@@ -813,7 +895,7 @@ function setRay(e) {
 function isShown(o) { for (; o; o = o.parent) if (!o.visible) return false; return true; }
 function firstHit(e) {
   setRay(e);
-  const targets = [...itemsGroup.children, ...apt.floors, ...apt.walls.filter(w => !w.low).map(w => w.group)];
+  const targets = [...itemsGroup.children, ...belowGroup.children, ...apt.floors, ...apt.walls.filter(w => !w.low).map(w => w.group)];
   for (const h of raycaster.intersectObjects(targets, true)) {
     let o = h.object;
     if (!o.visible) continue;
@@ -831,6 +913,7 @@ function firstHit(e) {
       return { type: 'wall', key: w.keys[side], point: h.point };
     }
     while (o && !o.userData.itemId) o = o.parent;
+    if (o?.userData.levelId) return { type: 'level', id: o.userData.levelId, point: h.point };
     if (o) return { type: 'item', id: o.userData.itemId, point: h.point };
   }
   return null;
@@ -1033,6 +1116,7 @@ function handleTap(e) {
   }
   if (hit?.type === 'door') { toggleDoor(hit.key); return; }
   if (hit?.type === 'item') { select(hit.id); return; }
+  if (hit?.type === 'level') { showLevel(hit.id); toast(levelName(level), 1500); return; } // l'escalier qui descend
   if (!hit || hit.type === 'floor') { const near = nearItem(e); if (near && near !== selectedId) { select(near); return; } }
   if (selectedId) { select(null); return; }
   if (hit?.type === 'wall') openSurfaceSheet({ kind: 'wall', key: hit.key, point: hit.point });
@@ -1306,6 +1390,7 @@ function openItemSheet() {
       <div class="tools" role="group" aria-label="Que veux-tu faire ?">${TOOLS.map(([k, i, l]) =>
         `<button data-tool="${k}" class="${tool === k ? 'on' : ''}" aria-pressed="${tool === k}"><b>${i}</b>${l}</button>`).join('')}</div>
       ${panels[tool || 'none']}
+      ${!tool && def.stairs && levelAt(1) ? `<button class="btn block primary" data-a="upstairs">↑ Monter : ${esc(levelName(levelAt(1)))}</button>` : ''}
       ${tool && tool !== 'move' ? '' : `
         ${def.photo ? `<div class="row photo-row"><button class="btn" style="flex:1" data-a="photo">🖼️ ${item.photo ? 'Changer la photo' : 'Mettre ma photo'}</button>${item.photo ? '<button class="btn" data-a="nophoto">Retirer</button>' : ''}</div>` : ''}
         <div class="actions main">
@@ -1384,7 +1469,8 @@ function rotate(item, deg) {
 }
 function itemAction(item, a) {
   const v = cur();
-  if (a === 'rotL') rotate(item, 15);
+  if (a === 'upstairs') { showLevel(levelAt(1).id); toast(levelName(level), 1500); }
+  else if (a === 'rotL') rotate(item, 15);
   else if (a === 'rotR') rotate(item, -15);
   else if (a === 'rot90') rotate(item, -90);
   else if (a === 'dup') {
@@ -1406,8 +1492,7 @@ function itemAction(item, a) {
     for (const o of v.items) if (o.type === item.type && o !== item) setHandles(o, !item.noHandles);
     commit(); refreshSheet(); toast(item.noHandles ? 'Poignées enlevées partout' : 'Poignées remises partout');
   } else if (a === 'resetSize') {
-    const [w, d, h] = CATALOG[item.type].dims;
-    Object.assign(item, { w, d, h });
+    Object.assign(item, dimsOf(item.type));
     rebuildItem(item); commit(); refreshSheet();
   } else if (a === 'workshop') {
     const ct = store.customTypes.find(c => 'custom:' + c.id === item.type);
@@ -1429,7 +1514,7 @@ function openSurfaceSheet(s) {
   sheetState.surface = s;
   const v = cur();
   const isWall = s.kind === 'wall';
-  const room = !isWall && PLAN.rooms.find(r => r.id === s.key);
+  const room = !isWall && ROOMS.find(r => r.id === s.key);
   const title = isWall ? (s.key === '*' ? 'Tous les murs' : 'Mur') : `Sol — ${room.name}`;
   openSheet('surface', title, body => {
     const getSpec = () => isWall ? (v.walls[s.key] ||= { ...(v.walls['*'] || DEFAULT_WALL) }) : (v.floors[s.key] ||= { ...defaultFloors()[s.key] });
@@ -1446,7 +1531,7 @@ function openSurfaceSheet(s) {
       b.onclick = () => { v.walls = { '*': { ...spec } }; applySurfaces(); commit(); toast('Tous les murs sont modifiés', 4000, true); };
     } else if (!isWall) {
       b.textContent = 'Mettre sur tous les sols';
-      b.onclick = () => { for (const r of PLAN.rooms) v.floors[r.id] = { ...spec }; applySurfaces(); commit(); toast('Tous les sols sont modifiés', 4000, true); };
+      b.onclick = () => { for (const r of ROOMS) v.floors[r.id] = { ...spec }; applySurfaces(); commit(); toast('Tous les sols sont modifiés', 4000, true); };
     }
     if (b.textContent) body.appendChild(b);
     const hint = document.createElement('p'); hint.className = 'hint';
@@ -1504,7 +1589,7 @@ const SYNONYMS = [ // [mots tapés, débuts de noms du catalogue]
   ['frigo frigidaire', 'refrigerateur'], ['sofa divan clic-clac bz', 'canape'], ['tele tv ecran', 'television|ecran'], ['lampe luminaire lumiere eclairage', 'lampe|lampadaire|suspension|plafonnier|applique|rail de spots'],
   ['toilettes cuvette', 'wc'], ['machine a laver lessive', 'lave-linge|colonne lave-linge'], ['lavabo evier', 'meuble vasque|meuble double vasque|lave-mains|evier'], ['placard penderie dressing', 'armoire|placard|dressing'], ['matelas couchage', 'lit'],
   ['berceau', 'lit bebe'], ['gaziniere four feux', 'cuisiniere|plaque'], ['bbq', 'barbecue'], ['transat chaise longue', 'bain de soleil|chilienne'], ['cadre photo peinture', 'tableau|affiche|toile'],
-  ['moquette carpette', 'tapis'], ['bibliotheque livres rangement', 'etagere'], ['table de nuit', 'table de chevet|chevet'], ['pc ordi', 'ordinateur|ecran'], ['cloison mur separation', 'panneau|paravent'], ['chauffage', 'radiateur|poele'],
+  ['marches monter etage', 'escalier'], ['rambarde balustrade', 'garde-corps'], ['moquette carpette', 'tapis'], ['bibliotheque livres rangement', 'etagere'], ['table de nuit', 'table de chevet|chevet'], ['pc ordi', 'ordinateur|ecran'], ['cloison mur separation', 'panneau|paravent'], ['chauffage', 'radiateur|poele'],
   ['fleurs arbre verdure', 'grande plante|petite plante|plante|palmier|olivier|monstera'], ['hamac balancoire', 'fauteuil suspendu'], ['dechets', 'poubelle'], ['glace', 'miroir'], ['sommier', 'lit'],
 ].map(([typed, names]) => [wordsOf(typed), names.split('|')]);
 let searchIndex = null;
@@ -1526,7 +1611,7 @@ function searchCatalog(query) {
     return { e: x.e, score };
   }).filter(Boolean).sort((a, b) => b.score - a.score).map(x => x.e);
 }
-const CAT_IMG = { salon: 'sofa3', repas: 'diningTable', chambre: 'bedDouble', bureau: 'desk', cuisine: 'fridge', sdb: 'bathFree', rangement: 'coatRack', deco: 'floorLamp', rideaux: 'curtain', plantes: 'monstera', exterieur: 'parasol', formes: 'genericBox' };
+const CAT_IMG = { salon: 'sofa3', repas: 'diningTable', chambre: 'bedDouble', bureau: 'desk', cuisine: 'fridge', sdb: 'bathFree', rangement: 'coatRack', deco: 'floorLamp', rideaux: 'curtain', plantes: 'monstera', exterieur: 'parasol', escaliers: 'stairTurn', formes: 'genericBox' };
 
 // --- Vignettes du catalogue (rendues une fois) ---
 const thumbs = new Map(); let thumbQueue = [], thumbBusy = false, thumbR, thumbScene, thumbCam;
@@ -1569,11 +1654,12 @@ function processThumbs() {
 
 // --- Pièces & murs ---
 function focusRoom(room) {
+  if (room) showLevel(LEVELS.find(l => l.rooms.includes(room)).id);
   setView(view === 'plan' ? 'plan' : view, room);
 }
 const roomArea = r => r.area ?? polygonArea(r.polygon); // plan dessiné : surface entre les murs
 function floorOf(id) {
-  const c = roomBox(PLAN.rooms.find(r => r.id === id)).getCenter(new THREE.Vector2());
+  const c = roomBox(ROOMS.find(r => r.id === id)).getCenter(new THREE.Vector2());
   return { kind: 'floor', key: id, point: new THREE.Vector3(c.x, 0, c.y) };
 }
 const m2 = a => `${a.toFixed(1).replace('.', ',')} m²`;
@@ -1582,9 +1668,9 @@ function openRooms() {
     body.innerHTML = `
       <p class="hint first">Touche une pièce pour t'en approcher.</p>
       <div class="list">
-        <div class="li"><button class="grow go" data-go="*"><span class="t">Tout l'appartement</span><span class="s">${m2(PLAN.rooms.reduce((a, r) => a + roomArea(r), 0))}</span></button></div>
-        ${PLAN.rooms.map(r => `<div class="li"><button class="grow go" data-go="${esc(r.id)}"><span class="t">${esc(r.name)}</span><span class="s">${m2(roomArea(r))}</span></button>
-          <button class="btn small" data-floor="${esc(r.id)}">🎨 Sol</button></div>`).join('')}
+        <div class="li"><button class="grow go" data-go="*"><span class="t">${LEVELS.length > 1 ? 'Toute la maison' : 'Tout l\'appartement'}</span><span class="s">${m2(ROOMS.reduce((a, r) => a + roomArea(r), 0))}</span></button></div>
+        ${[...LEVELS].reverse().map(l => (LEVELS.length > 1 ? `<h3 class="level-title">${esc(levelName(l))}</h3>` : '') + l.rooms.map(r => `<div class="li"><button class="grow go" data-go="${esc(r.id)}"><span class="t">${esc(r.name)}</span><span class="s">${m2(roomArea(r))}</span></button>
+          <button class="btn small" data-floor="${esc(r.id)}">🎨 Sol</button></div>`).join('')).join('')}
       </div>
       <div class="section"><h3>Murs</h3>
         <button class="btn block" data-allwalls="1">🎨 Peindre tous les murs</button>
@@ -1597,11 +1683,13 @@ function openRooms() {
       ${isEditable(PLAN) ? '<div class="section"><h3>Plan</h3><button class="btn block" data-editplan>📐 Modifier le plan</button><p class="hint">Pièces, portes et fenêtres. Tes meubles et tes couleurs sont conservés.</p></div>' : '<p class="hint">Le plan de cet appartement a été importé : ses murs, portes et fenêtres ne se modifient pas encore dans l\'app.</p>'}`;
     const ep = body.querySelector('[data-editplan]'); if (ep) ep.onclick = editPlan;
     body.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
-      const r = PLAN.rooms.find(x => x.id === b.dataset.go);
+      const r = ROOMS.find(x => x.id === b.dataset.go);
       if (view === 'eye' && !r) setView('3d'); else focusRoom(r || null);
       closeSheet();
     });
-    body.querySelectorAll('[data-floor]').forEach(b => b.onclick = () => openSurfaceSheet(floorOf(b.dataset.floor)));
+    body.querySelectorAll('[data-floor]').forEach(b => b.onclick = () => {
+      showLevel(LEVELS.find(l => l.rooms.some(r => r.id === b.dataset.floor)).id); openSurfaceSheet(floorOf(b.dataset.floor));
+    });
     body.querySelectorAll('[data-wm]').forEach(b => b.onclick = () => { wallMode = b.dataset.wm; localStorage.setItem('sajun-home:walls', wallMode); dirty = true; refreshSheet(); });
     body.querySelector('[data-allwalls]').onclick = () => openSurfaceSheet({ kind: 'wall', key: '*' });
     body.querySelectorAll('[data-doors]').forEach(b => b.onclick = () => { setAllDoors(b.dataset.doors === 'close'); toast(b.dataset.doors === 'close' ? 'Portes fermées' : 'Portes ouvertes'); });
@@ -2043,7 +2131,8 @@ function buildPrompt(style, light) {
   const floorSpec = room ? v.floors[room.id] || room.floor : null;
   const wallSpec = v.walls['*'] || DEFAULT_WALL;
   const wallCounts = {};
-  for (const [k, s] of Object.entries(v.walls)) if (k !== '*') { const d = describeSurface(s, WALL_MATERIALS, 0.1); wallCounts[d] = (wallCounts[d] || 0) + 1; }
+  const faces = new Set(apt.walls.flatMap(w => [w.keys.a, w.keys.b])); // les murs de cet étage
+  for (const [k, s] of Object.entries(v.walls)) if (faces.has(k)) { const d = describeSurface(s, WALL_MATERIALS, 0.1); wallCounts[d] = (wallCounts[d] || 0) + 1; }
   const out = [];
   out.push(`Transforme cette image 3D (une maquette simplifiée${room ? ` de la pièce « ${room.name} »` : ''}) en une photo d'intérieur photoréaliste.`);
   out.push(`Garde EXACTEMENT le même cadrage et le même point de vue, la même architecture (murs, portes, fenêtres) et la même place, taille et orientation pour chaque meuble. N'ajoute pas et ne retire pas de gros meubles.`);
@@ -2201,6 +2290,7 @@ loadStore();
 resize();
 rebuildScene();
 resetHistory();
+drawLevelPicker();
 setView('3d', null, 0);
 startCloud();
 if (update.justUpdated()) toast('Kutcho a été mis à jour');
@@ -2212,7 +2302,7 @@ let lastFrame = 0, slowFrames = 0;
   moveShift();
   if (walking) walkStep();
   const moved = controls.update();
-  for (const d of apt.doors) {
+  for (const d of allDoors) {
     const r = d.pivot.rotation.y, diff = d.target - r;
     if (Math.abs(diff) > 0.002) { d.pivot.rotation.y = r + diff * 0.25; dirty = true; }
     else if (diff !== 0) { d.pivot.rotation.y = d.target; dirty = true; }
@@ -2237,4 +2327,4 @@ function adaptQuality() {
 }
 
 // accès de débogage
-window.app = { sync, projects, projectSync, scene, camera, controls, store: () => store, cur, setView, CATALOG, PLAN, THREE, select, addItem, placeItem, apt: () => apt, openSurfaceSheet };
+window.app = { sync, projects, projectSync, scene, camera, controls, store: () => store, cur, setView, CATALOG, PLAN, THREE, select, addItem, placeItem, apt: () => apt, openSurfaceSheet, showLevel, level: () => level, LEVELS };

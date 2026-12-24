@@ -15,7 +15,7 @@ export const CATEGORIES = [
   ['perso', 'Mes créations'],
   ['salon', 'Salon'], ['repas', 'Repas'], ['chambre', 'Chambre'], ['bureau', 'Bureau'],
   ['cuisine', 'Cuisine'], ['sdb', 'Salle de bain'], ['rangement', 'Rangement & entrée'],
-  ['deco', 'Déco & lumières'], ['rideaux', 'Rideaux & stores'], ['plantes', 'Plantes'], ['exterieur', 'Balcon & jardin'], ['formes', 'Formes libres'],
+  ['deco', 'Déco & lumières'], ['rideaux', 'Rideaux & stores'], ['plantes', 'Plantes'], ['exterieur', 'Balcon & jardin'], ['escaliers', 'Escaliers'], ['formes', 'Formes libres'],
 ];
 
 // Matières fixes (non personnalisables) utilisées par certains détails.
@@ -2043,6 +2043,76 @@ Object.assign(CATALOG, {
         k.add(new THREE.TubeGeometry(curve, 20, 0.003, 4), 'second');
         for (let i = 1; i <= 10; i++) { const p = curve.getPoint(i / 10); leaf(p.x + (i % 2 ? 0.02 : -0.02), p.y, p.z + 0.01, 0.03); }
       }
+    } },
+});
+
+// Escaliers : ils vont du sol à l'étage du dessus (la hauteur est réglée à l'ajout, voir main.js) et on
+// monte vers l'arrière. stairs(w, d) = contour [x, z] du trou à percer dans le plafond.
+const RISE = 0.18; // hauteur visée pour une marche
+const rectWell = (w, d) => [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]];
+const STAIR_PARTS = { main: P.bois('#c49a6c', 'Marches'), second: P.laque('#f3efe6', 'Structure'), rail: P.metal('#2b2b2c', 'Rampe') };
+const flightW = (w, d) => Math.min(0.95, w * 0.5, d * 0.5); // largeur des volées de l'escalier tournant
+Object.assign(CATALOG, {
+  stairStraight: { label: 'Escalier droit', cat: 'escaliers', dims: [0.9, 3.2, 2.75], parts: STAIR_PARTS, stairs: rectWell,
+    build(k, w, d, h) {
+      const n = Math.max(3, Math.round(h / RISE)), rise = h / n, go = d / (n - 1); // la dernière marche est le sol de l'étage
+      for (let i = 1; i < n; i++) {
+        const z = d / 2 - go * (i - 0.5);
+        k.box('main', w, 0.04, go + 0.02, 0, i * rise - 0.04, z);
+        k.box('second', w - 0.06, rise - 0.04, 0.02, 0, (i - 1) * rise, z + go / 2 - 0.02);
+      }
+      for (const s of [-1, 1]) {
+        const x = s * (w / 2 - 0.02), top = [x, h - rise + 0.9, -d / 2 + go / 2], foot = [x, rise + 0.9, d / 2 - go / 2];
+        k.rod('second', 0.035, [x, 0.03, d / 2 - 0.03], [x, h - rise - 0.06, -d / 2 + 0.03], 4);
+        k.rod('rail', 0.02, foot, top, 10);
+        for (let i = 1; i < n; i += 2) k.rod('rail', 0.009, [x, i * rise, d / 2 - go * (i - 0.5)], [x, i * rise + 0.9, d / 2 - go * (i - 0.5)], 6);
+      }
+    } },
+  stairTurn: { label: 'Escalier quart tournant', cat: 'escaliers', dims: [2.4, 2.4, 2.75], parts: STAIR_PARTS,
+    stairs(w, d) { const f = flightW(w, d); return [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, -d / 2 + f], [-w / 2 + f, -d / 2 + f], [-w / 2 + f, d / 2], [-w / 2, d / 2]]; },
+    build(k, w, d, h) {
+      const f = flightW(w, d), n = Math.max(5, Math.round(h / RISE)), rise = h / n, L1 = d - f, L2 = w - f;
+      const n1 = Math.max(1, Math.min(n - 3, Math.round((n - 2) * L1 / (L1 + L2)))), n2 = n - 2 - n1; // marches avant et après le palier
+      const x1 = -w / 2 + f / 2, z2 = -d / 2 + f / 2, g1 = L1 / n1, g2 = L2 / n2;
+      const post = (x, y, z) => k.rod('rail', 0.009, [x, y, z], [x, y + 0.9, z], 6);
+      for (let i = 1; i <= n1; i++) {
+        const z = d / 2 - g1 * (i - 0.5), y = i * rise;
+        k.box('main', f, 0.04, g1 + 0.02, x1, y - 0.04, z); k.box('second', f - 0.06, rise - 0.04, 0.02, x1, y - rise, z + g1 / 2 - 0.02);
+        if (i % 2) post(x1 + f / 2 - 0.02, y, z);
+      }
+      const yp = (n1 + 1) * rise, xi = -w / 2 + f - 0.02, zi = -d / 2 + f - 0.02;
+      k.box('main', f, 0.06, f, x1, yp - 0.06, z2); k.box('second', f - 0.06, rise - 0.06, 0.02, x1, yp - rise, z2 + f / 2 - 0.02);
+      for (let i = 1; i <= n2; i++) {
+        const x = -w / 2 + f + g2 * (i - 0.5), y = yp + i * rise;
+        k.box('main', g2 + 0.02, 0.04, f, x, y - 0.04, z2); k.box('second', 0.02, rise - 0.04, f - 0.06, x - g2 / 2 + 0.02, y - rise, z2);
+        if (i % 2) post(x, y, zi);
+      }
+      k.rod('rail', 0.02, [xi, rise + 0.9, d / 2 - g1 / 2], [xi, yp + 0.9, zi], 10);
+      k.rod('rail', 0.02, [xi, yp + 0.9, zi], [w / 2 - g2 / 2, h - rise + 0.9, zi], 10);
+      post(xi, yp, zi);
+    } },
+  stairSpiral: { label: 'Escalier en colimaçon', cat: 'escaliers', dims: [1.6, 1.6, 2.75], parts: STAIR_PARTS,
+    stairs: (w, d) => Array.from({ length: 28 }, (_, i) => [Math.cos(i / 14 * Math.PI) * w / 2, Math.sin(i / 14 * Math.PI) * d / 2]),
+    build(k, w, d, h) {
+      const r = Math.min(w, d) / 2, n = Math.max(4, Math.round(h / 0.2)), rise = h / n, a = Math.PI * 1.75 / (n - 1);
+      k.cyl('second', 0.05, 0.05, h + 0.9, 0, 0, 0, 20);
+      const at = (t, y) => [Math.cos(t) * (r - 0.03), y, -Math.sin(t) * (r - 0.03)];
+      let last = null;
+      for (let i = 1; i < n; i++) {
+        const t0 = -Math.PI / 2 + a * (i - 1), s = new THREE.Shape();
+        s.moveTo(0, 0); s.absarc(0, 0, r, t0 - 0.03, t0 + a + 0.03, false); s.lineTo(0, 0);
+        k.extrude('main', s, 0.04, i * rise - 0.04);
+        const p = at(t0 + a / 2, i * rise), q = [p[0], p[1] + 0.9, p[2]];
+        k.rod('rail', 0.009, p, q, 6);
+        if (last) k.rod('rail', 0.018, last, q, 8);
+        last = q;
+      }
+    } },
+  guardrail: { label: 'Garde-corps', cat: 'escaliers', dims: [2, 0.05, 1], parts: { main: P.metal('#2b2b2c', 'Métal') },
+    build(k, w, d, h) {
+      k.box('main', w, 0.04, d, 0, h - 0.04, 0, 0.01); k.box('main', w, 0.02, 0.02, 0, 0.08, 0);
+      const n = Math.max(2, Math.round(w / 0.11));
+      for (let i = 0; i <= n; i++) { const end = i === 0 || i === n, t = end ? 0.03 : 0.012; k.box('main', t, h - (end ? 0.04 : 0.12), t, (w - 0.03) * (i / n - 0.5), end ? 0 : 0.08, 0); }
     } },
 });
 
