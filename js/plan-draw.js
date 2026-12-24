@@ -43,10 +43,10 @@ export const isOutdoor = room => room.kind === 'balcon';
 export const OPENINGS = {
   door: { label: 'Porte', type: 'door', width: 0.83, height: 2.04, hinge: 'start', side: 1 },
   window: { label: 'Fenêtre', type: 'window', width: 1.2, height: 1.25, sill: 0.9 },
-  bay: { label: 'Porte-fenêtre', type: 'window', width: 1.4, height: 2.15, sill: 0 },
+  bay: { label: 'Baie vitrée', type: 'window', width: 1.4, height: 2.15, sill: 0 },
   pass: { label: 'Passage', type: 'opening', width: 0.9, height: 2.1 },
 };
-export const openingLabel = o => o.type === 'door' ? 'Porte' : o.type === 'opening' ? 'Passage' : (o.sill ?? 0.9) > 0 ? 'Fenêtre' : 'Porte-fenêtre';
+export const openingLabel = o => o.type === 'door' ? 'Porte' : o.type === 'opening' ? 'Passage' : (o.sill ?? 0.9) > 0 ? 'Fenêtre' : 'Baie vitrée';
 
 export const emptyDraw = () => ({ v: 1, wallHeight: 2.5, rooms: [], openings: [], open: [] });
 
@@ -88,6 +88,14 @@ export function edgesOf(room) {
     const inn = (axis === 'x' ? (fwd === cw) : (fwd !== cw)) ? 1 : -1;
     return { room, i, id: room.e[i], key: `${room.id}.${room.e[i]}`, axis, c: r3(p[1 - k]), lo: r3(Math.min(p[k], q[k])), hi: r3(Math.max(p[k], q[k])), inn };
   });
+}
+
+// Étendue utile d'un côté, d'un coin de la pièce à l'autre (la moitié de l'épaisseur des murs en moins,
+// ou en plus dans l'angle rentrant d'une pièce en L)
+export function innerSpan(room, i) {
+  const e = edgesOf(room)[i], k = e.axis === 'x' ? 0 : 1, convex = convexCorners(room), j = (i + 1) % room.pts.length;
+  const [a, b] = room.pts[i][k] < room.pts[j][k] ? [i, j] : [j, i];
+  return [e.lo + (convex.includes(a) ? T : -T) / 2, e.hi - (convex.includes(b) ? T : -T) / 2];
 }
 
 function valid(before, after) { // chaque côté garde son sens et une longueur minimale, sans croisement
@@ -260,6 +268,19 @@ export function freeSpot(draw, seg, p, width, ignore = null) {
   const tries = [p, seg.lo + m, seg.hi - m, ...busy.flatMap(t => [t.p - (t.o.width + width) / 2 - 0.02, t.p + (t.o.width + width) / 2 + 0.02])];
   const free = tries.filter(ok).sort((a, b) => Math.abs(a - p) - Math.abs(b - p));
   return free.length ? r3(free[0]) : null;
+}
+// Ce qui reste à faire : les pièces où l'on ne peut pas entrer, et la porte vers l'extérieur
+export function noDoor(draw) {
+  const segs = wallSegments(draw), ok = new Set();
+  let entry = true;
+  const pass = s => { for (const e of [s.plus, s.minus]) if (e) ok.add(e.room.id); };
+  for (const s of segs) if (s.open) pass(s);
+  for (const { seg, o } of placedOpenings(draw, segs)) {
+    if (o.type === 'window' && (o.sill ?? 0.9) > 0) continue;
+    pass(seg);
+    if (o.type !== 'window' && !(seg.plus && seg.minus)) entry = false;
+  }
+  return { rooms: draw.rooms.filter(r => !ok.has(r.id)), entry };
 }
 // Après la suppression d'une pièce : ses portes restent si le mur appartient aussi à la pièce voisine.
 export function removeRoom(draw, id) {
