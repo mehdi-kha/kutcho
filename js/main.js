@@ -1409,7 +1409,7 @@ function openSheet(mode, title, render, subject = mode) {
   if (!['wall', 'opening', 'draft'].includes(mode)) walls.clear();
   Object.assign(sheetState, { mode, render, subject });
   const sh = $('#sheet'), body = $('#sheet-body');
-  sh.dataset.mode = mode;
+  sh.dataset.mode = mode; sh.classList.remove('busy');
   sh.classList.remove('hidden');
   $('.bottombar').classList.add('hide'); $('#btn-forward').classList.add('off');
   $('#sheet-title').textContent = title;
@@ -1648,20 +1648,21 @@ function openItemSheet() {
           <button class="act danger" data-a="del"><b>${icon('bin')}</b>Supprimer</button>
         </div>`,
       color: `
-        ${parts.length ? '<div class="scope" id="scope"></div>' : ''}
-        ${parts.length > 1 ? `<div class="section"><h3>Quelle partie ?</h3><div class="part-list">${parts.map(p => {
+        ${parts.length ? '<p class="hint first" id="scope"></p>' : ''}
+        ${parts.length > 1 ? `<div class="part-list" role="group" aria-label="Quelle partie ?">${parts.map(p => {
           const spec = partSpec(item, p), isBase = p === base;
           return `<button class="part ${p === sheetState.part ? 'on' : ''}" data-part="${p}" aria-pressed="${p === sheetState.part}">
             <span class="dot" style="background:${spec.color}"></span>
-            <span class="pname">${isBase ? 'Couleur de base' : esc(partLabel(item, p))}<small>${isBase ? esc(partLabel(item, p)) : followsBase(item, p) ? 'Comme la couleur de base' : `Couleur différente · ${esc(colorName(spec.color))}`}</small></span></button>`;
-        }).join('')}</div></div>` : ''}
+            <span class="pname">${isBase ? 'Couleur de base' : esc(partLabel(item, p))}<small>${isBase ? esc(partLabel(item, p)) : followsBase(item, p) ? 'Comme la base' : esc(colorName(spec.color))}</small></span></button>`;
+        }).join('')}</div>` : ''}
         <div id="mat-ed">${parts.length ? '' : '<p class="hint">Les couleurs de ce meuble ne se changent pas.</p>'}</div>
         ${same > 1 && parts.length && !custom ? `<button class="btn block" data-a="applySame">Mettre ces couleurs sur les ${same} « ${esc(def.label)} »</button>` : ''}
         ${hasHandles ? `<div class="section"><h3>Poignées</h3><div class="row" role="group" aria-label="Poignées">
           <button class="chip ${item.noHandles ? '' : 'on'}" data-handles="1" aria-pressed="${!item.noHandles}">Avec</button>
           <button class="chip ${item.noHandles ? 'on' : ''}" data-handles="0" aria-pressed="${!!item.noHandles}">Sans</button>
           ${others ? `<button class="chip" data-a="sameHandles">Pareil sur les ${same} « ${esc(def.label)} »</button>` : ''}
-        </div></div>` : ''}`,
+        </div></div>` : ''}
+        ${parts.length ? '<div class="section" id="scope-model"></div>' : ''}`,
     };
     const tools = TOOLS.map(([k, l]) => `<button data-tool="${k}" class="${tool === k ? 'on' : !tool && k === 'move' ? 'go' : ''}" aria-pressed="${tool === k}">${l}</button>`).join('');
     body.innerHTML = moving ? `${panels[tool]}<div class="ends"><button class="btn" data-end="">Annuler</button><button class="btn primary" data-end="1">C'est bon</button></div>`
@@ -1682,10 +1683,10 @@ function openItemSheet() {
         const intro = document.createElement('div'); intro.className = 'part-mode';
         intro.innerHTML = part === base
           ? ''
-          : `<h3>${name}</h3><div class="row" role="group" aria-label="${name}">
-              <button class="chip ${follows ? 'on' : ''}" data-base="1" aria-pressed="${follows}">Comme la couleur de base</button>
-              <button class="chip ${follows ? '' : 'on'}" data-base="0" aria-pressed="${!follows}">Couleur différente</button></div>
-            <p class="hint">${follows ? 'Si tu changes la couleur de base, cette partie change aussi.' : 'Cette couleur remplace la couleur de base, seulement pour cette partie.'}</p>`;
+          : `<div class="row" role="group" aria-label="${name}">
+              <button class="chip ${follows ? 'on' : ''}" data-base="1" aria-pressed="${follows}">Comme la base</button>
+              <button class="chip ${follows ? '' : 'on'}" data-base="0" aria-pressed="${!follows}">Autre couleur</button></div>
+            ${follows ? '<p class="hint">Si tu changes la couleur de base, cette partie change aussi.</p>' : ''}`;
         ed.appendChild(intro);
         intro.querySelectorAll('[data-base]').forEach(b => b.onclick = () => {
           if (b.dataset.base === '1') spec.base = true; else delete spec.base;
@@ -1718,19 +1719,22 @@ function openItemSheet() {
     if (rIn) rIn.oninput = () => { item.rot = +rIn.value; body.querySelector('#rot-val').textContent = item.rot + '°'; placeObj(itemObjs.get(item.id), item); };
     if (rIn) rIn.onchange = () => commit();
   }, selectedId);
+  $('#sheet').classList.toggle('busy', !!tool); // un outil est ouvert : le titre laisse la place
   $('#sheet-title').innerHTML = `${esc(def.label)}<small>${[item.w, item.d, item.h].map(x => Math.round(x * 100)).join(' × ')} cm</small>`;
   dirty = true;
 }
-// En haut de « Couleurs » : ce qui va changer, et pour un meuble de l'atelier, le lien avec son modèle
+// « Couleurs » : en haut, ce qui va changer ; tout en bas, pour un meuble de l'atelier, le lien avec son modèle
 function drawScope(item) {
-  const el = $('#scope'); if (!el) return;
-  const ct = modelOf(item);
-  if (!ct) { el.innerHTML = '<p>Tu changes <b>ce meuble seulement</b>.</p>'; return; }
-  const name = `« ${esc(ct.label)} »`, others = copiesOf(ct).length - 1;
-  el.innerHTML = !ownColors(item).length ? `<p>Il a les <b>couleurs du modèle</b> ${name}. Si tu les changes ici, tu changes <b>ce meuble seulement</b>.</p>`
-    : `<p>Il a <b>ses propres couleurs</b>. Le modèle ${name} n'a pas changé.</p>
-      <div class="ends"><button class="btn" data-model="take">Reprendre celles du modèle</button><button class="btn" data-model="give">Les donner au modèle</button></div>
-      ${others ? `<p class="hint">Les donner au modèle change aussi ${others > 1 ? `les ${others} autres` : 'l\'autre'}, sauf ${others > 1 ? 'ceux qui ont' : 's\'il a'} ${others > 1 ? 'leurs' : 'ses'} propres couleurs.</p>` : ''}`;
+  const top = $('#scope'), el = $('#scope-model'); if (!top) return;
+  const ct = modelOf(item), own = ct && ownColors(item).length;
+  el.innerHTML = '';
+  top.innerHTML = !ct ? 'Tu changes <b>ce meuble seulement</b>.'
+    : own ? 'Il a <b>ses propres couleurs</b>, différentes du modèle.' : 'Il a les <b>couleurs du modèle</b>. Ici, tu changes <b>ce meuble seulement</b>.';
+  if (!own) return;
+  const others = copiesOf(ct).length - 1;
+  el.innerHTML = `<h3>Le modèle «\u00a0${esc(ct.label)}\u00a0»</h3>
+      <button class="btn block" data-model="take">Reprendre les couleurs du modèle</button><button class="btn block" data-model="give">Donner ces couleurs au modèle</button>
+      ${others ? `<p class="hint">Donner ces couleurs au modèle change aussi ${others > 1 ? `les ${others} autres` : 'l\'autre'}, sauf ${others > 1 ? 'ceux qui ont' : 's\'il a'} ${others > 1 ? 'leurs' : 'ses'} propres couleurs.</p>` : ''}`;
   el.querySelectorAll('[data-model]').forEach(b => b.onclick = () => {
     if (b.dataset.model === 'take') {
       for (const [k, p] of Object.entries(ct.parts)) item.parts[k] = plainPart(p);
@@ -1750,7 +1754,7 @@ function refreshPartList(item) {
   document.querySelectorAll('#sheet-body .part').forEach(b => {
     const p = b.dataset.part, spec = partSpec(item, p);
     b.querySelector('.dot').style.background = spec.color;
-    if (p !== basePart(def) && !followsBase(item, p)) b.querySelector('small').textContent = `Couleur différente · ${colorName(spec.color)}`;
+    if (p !== basePart(def) && !followsBase(item, p)) b.querySelector('small').textContent = colorName(spec.color);
   });
   const s = item.parts[sheetState.part], o = def.parts[sheetState.part], btn = $('#part-origin');
   if (btn && s && o) btn.hidden = s.mat === o.mat && s.color === o.color && (s.gloss ?? 0.3) === (o.gloss ?? 0.3);
