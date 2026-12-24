@@ -64,7 +64,7 @@ const floorGeo = shape => { const g = new THREE.ShapeGeometry(shape); g.rotateX(
 const slabGeo = (shape, depth) => { const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }); g.rotateX(-Math.PI / 2); return g; };
 
 // Crée un appartement, ou un étage de maison (voir levelsOf dans plan-draw.js).
-// Retourne { group, walls[], floors[], doors[], roof, cutFloor(wells), cutRoof(wells) }
+// Retourne { group, walls[], floors[], slabs[], doors[], roof, cutFloor(wells), cutRoof(wells) }
 //  roof : le dessus de l'étage, montré quand on regarde un étage plus haut.
 export function buildApartment(plan) {
   const group = new THREE.Group();
@@ -143,7 +143,7 @@ export function buildApartment(plan) {
     group.add(g);
   });
 
-  return { group, walls, floors, doors, roof, cutFloor, cutRoof };
+  return { group, walls, floors, slabs, doors, roof, cutFloor, cutRoof };
 }
 
 function addOpening(g, o, sill, oh, T) {

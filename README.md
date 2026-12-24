@@ -16,7 +16,7 @@ Aucune installation, aucune IA dans l'app : tout tourne dans le navigateur. Il f
 - **Enlever les poignées** des meubles qui en ont.
 - **Repeindre** les murs (chaque face séparément) et changer les sols : une soixantaine de motifs en images (parquets, carrelages, carreaux de ciment, papiers peints…).
 - **Personnaliser un motif** : couleur des joints ou du dessin, taille des lames ou des carreaux en cm, teintes plus ou moins nuancées, pose en diagonale.
-- **Créer ses propres meubles** dans l'atelier (« Meubles » → « Mes créations ») en assemblant des blocs, cylindres et boules.
+- **Créer ses propres meubles** dans l'atelier (« Ajouter » → « Mes créations ») en assemblant des blocs, cylindres et boules.
 - **Créer un projet avec son propre plan** (bouton de profil → « Nouveau projet ») : photo du plan en fond, pièces à poser et à étirer, puis portes et fenêtres en touchant les murs. Les murs se déduisent des pièces.
 - **Maisons à étages** : dans l'éditeur de plan, le bouton « Étages » ajoute des étages ou un sous-sol. En 3D, on passe d'un étage à l'autre à droite de l'écran, ou en touchant un escalier. Les escaliers (droit, quart tournant, colimaçon) percent tout seuls le plafond.
 - **Plusieurs versions** de l'aménagement (« Salon v2 »…), qu'on peut copier, renommer, exporter dans un fichier et importer sur un autre téléphone.

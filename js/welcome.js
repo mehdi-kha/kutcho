@@ -21,7 +21,7 @@ const wait = msg => show(`<p>${msg}</p>`);
 
 const kept = () => projects.allProjects().length ? '<p class="hint">Ce qui est déjà enregistré sur cet appareil est conservé.</p>' : '';
 function showSignIn() {
-  show(`<p>Dessine le plan de ton appartement et imagine son aménagement en 3D.</p>
+  show(`<p>Dessine le plan de ton appartement ou de ta maison et imagine son aménagement en 3D.</p>
     <button class="btn block primary" data-w="in">Se connecter avec Google</button>
     <p class="hint">Ton compte garde tes projets et te les redonne sur tous tes appareils.</p>${kept()}`, { in: signIn });
 }
@@ -38,7 +38,7 @@ function signIn() {
 const signOut = () => cloud.signOut().catch(() => setProblem('Déconnexion impossible, réessaie.'));
 
 function showEmpty() {
-  show(`<p>Bienvenue ${esc(user.name)}. Commence par dessiner ton appartement, à partir d'une photo du plan ou de ses mesures.</p>
+  show(`<p>Bienvenue ${esc(user.name)}. Commence par dessiner ton appartement ou ta maison, à partir d'une photo du plan ou de ses mesures.</p>
     <button class="btn block primary" data-w="new">Créer mon projet</button>
     ${projects.hasOrphans() ? '<p class="welcome-note">Un aménagement fait avant les comptes est gardé sur cet appareil. Il s\'ouvrira avec le compte Google à qui il appartient.</p>' : ''}
     <p class="hint">Quelqu'un partage son projet avec toi ? Donne-lui l'adresse ${esc(user.email)} : le projet s'ouvrira ici tout seul.</p>

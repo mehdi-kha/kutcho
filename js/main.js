@@ -299,6 +299,16 @@ function inPolygon(p, x, z) {
 function nearestRoom(x, z) { // la pièce qu'on regarde
   return roomAt(x, z) || [...level.rooms].sort((a, b) => roomBox(a).distanceToPoint(new THREE.Vector2(x, z)) - roomBox(b).distanceToPoint(new THREE.Vector2(x, z)))[0];
 }
+// Recule jusqu'à ce que tout le logement tienne dans l'écran, coins de devant et haut des murs compris
+function wholeDistance(b, target, dir, dist, fov) {
+  const cam = new THREE.PerspectiveCamera(fov, camera.aspect, 0.05, 200), p = new THREE.Vector3();
+  const corners = [b.min.x, b.max.x].flatMap(x => [b.min.y, b.max.y].flatMap(z => [0, level.wallHeight].map(y => [x, y, z])));
+  for (let i = 0; i < 20; i++, dist *= 1.04) {
+    cam.position.copy(target).addScaledVector(dir, dist); cam.lookAt(target); cam.updateMatrixWorld();
+    if (corners.every(c => Math.abs(p.set(...c).project(cam).x) < 0.98)) break;
+  }
+  return dist;
+}
 // On « vole » d'une vue à l'autre pour ne pas perdre ses repères ; ms = 0 : sans animation
 function setView(mode, room = null, ms = 700) {
   view = mode; focused = mode === 'eye' ? null : room;
@@ -321,7 +331,8 @@ function setView(mode, room = null, ms = 700) {
     position.add(new THREE.Vector3(turn ? 0.001 : 0, dist, turn ? 0 : 0.001));
   } else if (mode === '3d') {
     const dist = Math.max(sw / Math.min(camera.aspect, 1.6), sd) / (2 * tanH) * (turn ? 1.16 : 1.02) * (compare ? 1.2 : 1) + (turn ? 1.8 : 2);
-    position.add((turn ? new THREE.Vector3(0.9, 1, -0.12) : new THREE.Vector3(0.12, 1, 0.9)).normalize().multiplyScalar(dist));
+    const dir = (turn ? new THREE.Vector3(0.9, 1, -0.12) : new THREE.Vector3(0.12, 1, 0.9)).normalize();
+    position.addScaledVector(dir, room ? dist : wholeDistance(b, target, dir, dist, fov));
   } else {
     const r = room || nearestRoom(controls.target.x, controls.target.z);
     const rb = roomBox(r), rc = rb.getCenter(new THREE.Vector2());
@@ -379,6 +390,7 @@ function walkTo(p) {
   controls.walkTo(from.x + dx / d * go, from.z + dz / d * go);
 }
 // Les boutons autour de l'appart suivent la vue : tout l'appart, une pièce, ou la visite
+const HOME = LEVELS.length > 1 ? 'la maison' : 'l\'appart';
 const wholeName = () => LEVELS.length > 1 ? 'Toute la maison' : 'Tout l\'appart';
 function updateChrome() {
   const back = $('#btn-back'), plan = $('#btn-plan');
@@ -447,6 +459,15 @@ function stairWell(item) { // contour du trou qu'un escalier perce dans l'étage
   const a = (item.rot || 0) * DEG, c = Math.cos(a), s = Math.sin(a);
   return CATALOG[item.type].stairs(item.w, item.d).map(([x, z]) => [item.x + x * c + z * s, item.z - x * s + z * c]);
 }
+// En haut, l'escalier doit arriver dans une seule pièce, pas à travers un mur (vrai s'il n'y a pas d'étage au-dessus)
+const landsWell = item => !levelAt(1) || levelAt(1).rooms.some(r => stairWell(item).every(([x, z]) => inPolygon(r.polygon, x, z)));
+// Le meuble est-il posé au-dessus du trou d'un escalier ?
+function overWell(item) {
+  const below = levelAt(-1); if (!below || CATALOG[item.type].mount || item.type === 'guardrail') return false;
+  const a = (item.rot || 0) * DEG, c = Math.cos(a), s = Math.sin(a), K = [-0.45, -0.25, 0, 0.25, 0.45];
+  return stairsOf(below).map(stairWell).some(well => K.flatMap(i => K.map(j => [i * item.w, j * item.d]))
+    .filter(([x, z]) => inPolygon(well, item.x + x * c + z * s, item.z - x * s + z * c)).length > 2);
+}
 const stairsOf = l => cur().items.filter(i => levelIdOf(i) === l.id && CATALOG[i.type]?.stairs);
 const levelAt = d => LEVELS[LEVELS.indexOf(level) + d]; // étage voisin : +1 au-dessus, -1 en dessous
 function layoutLevels() {
@@ -481,9 +502,10 @@ function showLevel(id) {
   const next = LEVELS.find(l => l.id === id);
   if (!next) return false;
   if (next === level) return true;
-  if (['item', 'surface', 'wall', 'opening'].includes(sheetState.mode)) closeSheet();
+  if (['item', 'surface', 'wall', 'opening', 'room'].includes(sheetState.mode)) closeSheet();
   selectedId = null; walking = null;
   level = next; apt = level.apt;
+  if (focused) focused = nearestRoom(controls.target.x, controls.target.z); // la vue ne bouge pas : la pièce à cet endroit
   rebuildScene(); drawLevelPicker();
   if (view === 'eye') setView('eye', null, 0);
   return true;
@@ -878,11 +900,14 @@ function measure(item) {
     && Math.min((i.y || 0) + i.h, y0 + item.h) - Math.max(i.y || 0, y0) > 0.02);
   const walls = apt.walls.map(w => w.data), name = o => CATALOG[o.type].label;
   const hit = collision(item, walls, others.filter(o => !(SEAT.test(def.label) && TABLE.test(name(o))) && !(TABLE.test(def.label) && SEAT.test(name(o)))), def.mount === 'wall' ? 0.08 : 0.03);
+  const hole = overWell(item), stuck = !!def.stairs && !landsWell(item);
   const gaps = gapsAround(item, walls, others).filter(g => g.gap >= 0.05);
   const cm = v => `${Math.round(v * 100)} cm`, least = gaps.filter(g => g.gap > BESIDE).sort((a, b) => a.gap - b.gap)[0];
   const note = hit ? `Trop serré : ${cm(hit.depth)} ${hit.what ? `dans « ${name(hit.what)} »` : 'dans le mur'}`
+    : hole ? 'Au-dessus du trou de l\'escalier'
+    : stuck ? `${levelName(levelAt(1))} : l'escalier arrive dans un mur ou hors d'une pièce`
     : !least ? '' : least.gap < PASSAGE ? `Passage étroit : ${cm(least.gap)} ${least.what ? `avec « ${name(least.what)} »` : 'jusqu\'au mur'}` : `Il reste au moins ${cm(least.gap)} pour passer autour`;
-  return { gaps, note, tight: !!hit || (!!least && least.gap < PASSAGE) };
+  return { gaps, note, tight: !!hit || hole || stuck || (!!least && least.gap < PASSAGE) };
 }
 function updateGaps() {
   const el = $('#gaps'), m = moving && measure(moving.item), note = $('#gap-note'), y = 0.03 + (moving?.item.y || 0);
@@ -1088,7 +1113,8 @@ function freePlace(item, p) {
   if (!room || item.h < 0.05) return p;
   const tries = [];
   for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++) tries.push({ x: p.x + i * 0.25, z: p.z + j * 0.25, d: Math.hypot(i, j) });
-  return tries.sort((a, b) => a.d - b.d).find(q => roomAt(q.x, q.z) === room && !collision({ ...item, x: q.x, z: q.z }, walls, others)) || p;
+  const free = tries.sort((a, b) => a.d - b.d).filter(q => roomAt(q.x, q.z) === room && !collision({ ...item, x: q.x, z: q.z }, walls, others) && !overWell({ ...item, x: q.x, z: q.z }));
+  return (CATALOG[item.type].stairs && free.find(q => landsWell({ ...item, x: q.x, z: q.z }))) || free[0] || p;
 }
 
 // =============================================================================
@@ -1640,6 +1666,7 @@ function openItemSheet() {
       : `<div class="tools" role="group" aria-label="Que veux-tu faire ?">${tools}</div>
       ${panels[tool || 'none']}
       ${!tool && def.stairs && levelAt(1) ? `<button class="btn block primary" data-a="upstairs">↑ Monter : ${esc(levelName(levelAt(1)))}</button>` : ''}
+      ${!tool && def.stairs && !levelAt(1) && isEditable(PLAN) ? '<p class="hint">Il n\'y a pas encore d\'étage au-dessus. Pour en ajouter un : ton initiale en haut à droite, puis « Modifier le plan ».</p>' : ''}
       ${!tool && def.photo ? `<div class="row photo-row"><button class="btn" style="flex:1" data-a="photo">🖼️ ${item.photo ? 'Changer la photo' : 'Mettre ma photo'}</button>${item.photo ? '<button class="btn" data-a="nophoto">Retirer</button>' : ''}</div>` : ''}`;
     body.querySelectorAll('[data-end]').forEach(b => b.onclick = () => endDraft(!!b.dataset.end));
     const strip = body.querySelector('.part-list'), chosen = strip?.querySelector('.on');
@@ -1957,6 +1984,7 @@ function focusRoom(room) {
   if (room) showLevel(LEVELS.find(l => l.rooms.includes(room)).id);
   setView(view === 'plan' ? 'plan' : view, room);
 }
+const isOutside = r => LEVELS.some(l => l.outdoor.includes(r.id)) || (!PLAN.draw && /balcon|terrasse|loggia/i.test(r.name)); // ne compte pas dans la surface, comme dans l'éditeur de plan
 const roomArea = r => r.area ?? polygonArea(r.polygon); // plan dessiné : surface entre les murs
 function floorOf(id) {
   const c = roomBox(ROOMS.find(r => r.id === id)).getCenter(new THREE.Vector2());
@@ -1993,7 +2021,7 @@ function openShow() {
   openSheet('show', 'Montrer', body => {
     body.innerHTML = `<div class="list">
       ${row('image', '🖼️', 'Envoyer une image', 'Ce que tu vois en ce moment')}
-      ${row('invite', '👥', 'Inviter quelqu\'un', 'Pour voir et changer l\'appart avec toi')}
+      ${row('invite', '👥', 'Inviter quelqu\'un', `Pour voir et changer ${HOME} avec toi`)}
       ${row('photo', '📷', 'Photo réaliste', 'Une IA transforme ton image en vraie photo')}
       ${row('list', '🧾', 'Liste des meubles', 'Avec leurs mesures, pour les achats')}</div>`;
     const on = { image: sendImage, invite: () => shareProject(projects.current()), photo: openCapture, list: openList };
@@ -2041,6 +2069,11 @@ function uniqueName(base) {
   if (!names.has(base)) return base;
   for (let i = 2; ; i++) if (!names.has(`${base} (${i})`)) return `${base} (${i})`;
 }
+// « Salon » → « Salon v2 » → « Salon v3 »
+function nextName(name) {
+  const [, base, n] = name.match(/^(.*?)(?: v(\d+))?$/), names = new Set(store.versions.map(v => v.name));
+  for (let i = +(n || 1) + 1; ; i++) { const s = ` v${i}`, next = base.slice(0, 60 - s.length) + s; if (!names.has(next)) return next; }
+}
 // Petit menu « ⋯ » d'une ligne : une seule ligne ouverte à la fois
 function bindMenus(body) {
   body.querySelectorAll('[data-menu]').forEach(b => b.onclick = () => { sheetState.menu = sheetState.menu === b.dataset.menu ? null : b.dataset.menu; refreshSheet(); });
@@ -2063,7 +2096,7 @@ function openVersions() {
         <button class="btn block primary" data-new="dup">⧉ Copier la version actuelle</button>
         <div class="row" style="margin-top:8px">
           ${PLAN.furniture.length ? '<button class="btn" style="flex:1" data-new="plan">🏠 Appart de départ</button>' : ''}
-          <button class="btn" style="flex:1" data-new="empty">⬜ Appart vide</button></div>
+          <button class="btn" style="flex:1" data-new="empty">⬜ Sans meubles</button></div>
         <p class="hint">Essaie une autre idée sans perdre celle-ci. Tout s'enregistre tout seul.</p>
       </div>`;
     bindMenus(body);
@@ -2092,7 +2125,7 @@ function openVersions() {
     });
     body.querySelectorAll('[data-new]').forEach(b => b.onclick = () => {
       const kind = b.dataset.new;
-      const def = kind === 'dup' ? cur().name + ' v2' : kind === 'plan' ? 'Appart actuel' : 'Nouvelle version';
+      const def = kind === 'dup' ? nextName(cur().name) : kind === 'plan' ? 'Appart actuel' : 'Nouvelle version';
       const n = prompt('Nom de la nouvelle version :', uniqueName(def));
       if (!n) return;
       let v;
@@ -2107,7 +2140,7 @@ function openVersions() {
 // --- Comparer deux versions ---
 function copyVersion() { // une copie pour essayer autre chose ; l'originale ne bouge plus
   const v = JSON.parse(JSON.stringify(cur()));
-  v.id = uid(); v.created = v.updated = Date.now(); v.name = uniqueName(`${cur().name} v2`.slice(0, 60));
+  v.id = uid(); v.created = v.updated = Date.now(); v.name = nextName(cur().name);
   store.versions.push(v); switchVersion(v.id);
   return v;
 }
@@ -2115,7 +2148,7 @@ function startCompare() {
   $('#toast').classList.remove('show', 'undoable');
   if (store.versions.length < 2) {
     openSheet('compare', 'Comparer deux idées', body => {
-      body.innerHTML = `<p class="hint first" style="font-size:14.5px">Tu n'as qu'une version de ton appart. Fais-en une copie, change ce que tu veux dedans, puis reviens ici pour voir les deux l'une au-dessus de l'autre.</p>
+      body.innerHTML = `<p class="hint first" style="font-size:14.5px">Tu n'as qu'une version. Fais-en une copie, change ce que tu veux dedans, puis reviens ici pour voir les deux l'une au-dessus de l'autre.</p>
         <button class="btn block primary" data-copy>Faire une copie et essayer autre chose</button>`;
       body.querySelector('[data-copy]').onclick = () => { const v = copyVersion(); closeSheet(); toast(`Tu es dans la copie « ${v.name} ». L'originale est gardée.`, 4500); };
     });
@@ -2133,7 +2166,7 @@ function startCompare() {
       compare = null; controls.areaAt = null; document.body.classList.remove('comparing');
       if (id && id !== here) { switchVersion(id); toast(`On continue avec « ${cur().name} ». L'autre est gardée.`, 3500); }
       else rebuildScene();
-      apt.doors.forEach(d => { d.pivot.rotation.y = d.target; });
+      allDoors.forEach(d => { d.pivot.rotation.y = d.target; });
       resize(); setView(view, focused, 0);
     },
   }, [here, other]);
@@ -2144,23 +2177,29 @@ function startCompare() {
 function takeScene(id, back) {
   const blank = () => new THREE.MeshBasicMaterial();
   selectedId = null; store.currentId = id; rebuildScene(); store.currentId = back;
-  const objs = [...itemObjs.values()], floors = apt.floors.map(f => f.material), walls = apt.walls.map(w => [w.arr[4], w.arr[5]]);
-  const doors = apt.doors.map(d => d.target);
+  // tous les étages visibles, et leurs trous d'escalier, qui changent d'une version à l'autre
+  const seen = LEVELS.slice(0, LEVELS.indexOf(level) + 1).map(l => l.apt), seenWalls = seen.flatMap(a => a.walls).filter(w => !w.data.railing), seenFloors = seen.flatMap(a => a.floors);
+  const objs = [...itemObjs.values()], floors = seenFloors.map(f => f.material), walls = seenWalls.map(w => [w.arr[4], w.arr[5]]);
+  const doors = allDoors.map(d => d.target), below = [...belowGroup.children];
+  const cut = LEVELS.length < 2 ? [] : [ground, ...seen.flatMap(a => [...a.floors, ...a.slabs, ...a.roof.children])].map(mesh => ({ mesh, geometry: mesh.geometry }));
   // les prochains changements ne doivent pas jeter ce qu'on garde
-  objs.forEach(o => itemsGroup.remove(o)); itemObjs.clear();
-  apt.floors.forEach(f => { f.material = blank(); });
-  apt.walls.forEach(w => { if (!w.data.railing) { w.arr[4] = blank(); w.arr[5] = blank(); } });
+  const clear = () => {
+    itemsGroup.clear(); belowGroup.clear();
+    seenFloors.forEach(f => { f.material = blank(); }); seenWalls.forEach(w => { w.arr[4] = blank(); w.arr[5] = blank(); });
+    cut.forEach(c => { c.mesh.geometry = new THREE.BufferGeometry(); });
+  };
+  clear(); itemObjs.clear();
   return {
     show() {
-      itemsGroup.clear(); itemsGroup.add(...objs);
-      apt.floors.forEach((f, i) => { f.material = floors[i]; });
-      apt.walls.forEach((w, i) => { if (!w.data.railing) [w.arr[4], w.arr[5]] = walls[i]; });
-      apt.doors.forEach((d, i) => { d.target = d.pivot.rotation.y = doors[i]; });
+      itemsGroup.clear(); objs.forEach(o => itemsGroup.add(o)); belowGroup.clear(); below.forEach(o => belowGroup.add(o));
+      seenFloors.forEach((f, i) => { f.material = floors[i]; });
+      seenWalls.forEach((w, i) => { [w.arr[4], w.arr[5]] = walls[i]; });
+      cut.forEach(c => { c.mesh.geometry = c.geometry; });
+      allDoors.forEach((d, i) => { d.target = d.pivot.rotation.y = doors[i]; });
     },
     dispose() {
-      itemsGroup.clear(); objs.forEach(disposeObj);
-      apt.floors.forEach(f => { f.material = blank(); }); apt.walls.forEach(w => { if (!w.data.railing) { w.arr[4] = blank(); w.arr[5] = blank(); } });
-      floors.forEach(m => m.dispose()); apt.walls.forEach((w, i) => { if (!w.data.railing) walls[i].forEach(m => m.dispose()); });
+      clear(); [...objs, ...below].forEach(disposeObj);
+      [...floors, ...walls.flat()].forEach(m => m.dispose()); cut.forEach(c => c.geometry.dispose());
     },
   };
 }
@@ -2349,8 +2388,8 @@ function openProjects() {
         ${sheetState.menu === p.id ? `<div class="menu" data-p="${esc(p.id)}">
           <button class="btn" data-act="rename">✏️ Renommer</button><button class="btn danger" data-act="del">${projectSync.isOwner(p) ? '🗑 Supprimer' : '🚪 Quitter'}</button></div>` : ''}`).join('')}</div>
       <button class="btn block" data-newproj>＋ Nouveau projet</button>
-      <p class="hint">Un projet = un appartement.</p></div>
-      <div class="section"><h3>Cet appartement · ${m2(ROOMS.reduce((a, r) => a + roomArea(r), 0))}</h3>
+      <p class="hint">Un projet = un appartement ou une maison.</p></div>
+      <div class="section"><h3>${LEVELS.length > 1 ? 'Cette maison' : 'Cet appartement'} · ${m2(ROOMS.filter(r => !isOutside(r)).reduce((a, r) => a + roomArea(r), 0))}</h3>
         ${isEditable(PLAN) ? '<button class="btn block" data-editplan>📐 Modifier le plan</button><p class="hint">Pièces, portes, fenêtres et étages. Tes meubles et tes couleurs sont conservés.</p>' : ''}
         <p class="hint">Pour déplacer un mur, une porte ou une fenêtre, touche-le dans la 3D.</p>
         ${canRestore(PLAN) ? '<button class="btn block" data-origin>↺ Revenir aux murs d\'origine</button>' : ''}
@@ -2412,7 +2451,7 @@ function newProject() {
 function editPlan() {
   closeSheet();
   openPlanEditor({
-    plan: PLAN, name: projects.current().nom, toast,
+    plan: PLAN, name: projects.current().nom, level: level.id, toast,
     onSave(plan, name) { projects.updateProject(projects.currentId, { plan, name }); return goToProject(projects.currentId); },
   });
 }
@@ -2644,11 +2683,12 @@ function openHelp() {
   openModal('Mode d\'emploi', `<div class="help">
     <p><b>Bouger la vue</b>, comme dans Google Earth : un doigt pour te déplacer, deux doigts pour zoomer et tourner. Glisse deux doigts ensemble vers le haut pour voir de côté, vers le bas pour voir de dessus.</p>
     <p><b>Une pièce</b> : touche son nom pour t'en approcher, y ajouter un meuble, changer les murs ou le sol. <b>Entrer</b> te met debout dans la pièce : glisse un doigt pour regarder autour de toi, garde le doigt sur « Avancer » pour marcher.</p>
-    <p><b>Plan</b> (à droite) : l'appart vu de dessus, pour placer précisément. La <b>boussole</b> remet la vue bien droite.</p>
+    <p><b>Plan</b> (à droite) : ${HOME} vu${LEVELS.length > 1 ? 'e' : ''} de dessus, pour placer précisément. La <b>boussole</b> remet la vue bien droite.</p>
+    <p><b>Étages</b> : ajoute-les avec ton initiale, puis « Modifier le plan ». Pose ensuite un escalier avec « Ajouter ». Pour changer d'étage, touche son numéro à droite, ou l'escalier.</p>
     <p><b>Déplacer un meuble</b> : touche-le, choisis <b>Déplacer</b>, fais-le glisser, puis <b>C'est bon</b>. Les distances s'affichent autour. Tant que tu n'as pas choisi, il ne bouge pas.</p>
     <p><b>Murs et portes</b> : touche un mur pour changer sa couleur, le déplacer ou y poser une porte ou une fenêtre. Touche une porte ou une fenêtre pour la changer. Le plan change alors dans toutes tes versions.</p>
     <p><b>Couleurs ou forme ?</b> « Couleurs » change le meuble touché, et lui seul. « Plus », puis « Forme » ouvre l'atelier : tu y changes le modèle, et tous ses exemplaires suivent, sauf les couleurs que tu as choisies pour un seul.</p>
-    <p><b>Versions</b> (en haut à gauche) : garde plusieurs idées du même appartement. <b>Comparer</b> les montre l'une au-dessus de l'autre.</p>
+    <p><b>Versions</b> (en haut à gauche) : garde plusieurs idées du même logement. <b>Comparer</b> les montre l'une au-dessus de l'autre.</p>
     <p><b>Montrer</b> : envoie une image, invite quelqu'un, prépare une photo réaliste ou la liste des meubles.</p>
     <p><b>Ton initiale</b> (en haut à droite) : tes projets, le plan, l'aimant et ton compte.</p>
     <p><b>Meuble introuvable ?</b> « Ajouter », puis « Mes créations » : assemble des formes simples.</p>
