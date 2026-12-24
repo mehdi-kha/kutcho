@@ -1,5 +1,6 @@
 // Essai du partage vers une appli d'IA : six images (ou une seule) et un message, puis contrôle de la réponse collée.
 import { VRAI } from './verite.js';
+import { placer } from './placer.js';
 
 const FICHIERS = ['plan', 'sejour', 'chambre-1', 'couloir', 'salle-de-bain', 'chambre-2'];
 const TYPES = {
@@ -12,43 +13,47 @@ const TYPES = {
 // Rectangles volontairement approximatifs, comme ceux qu'une personne trace au doigt sur le plan.
 const REPERES = [['Séjour', 0.1, 0.2, 4.7, 7.4], ['Chambre 1', 5, 0.1, 8.8, 3.2], ['Couloir', 4.9, 3.6, 5.9, 7.5], ['Salle de bain', 6.2, 3.5, 8.9, 5], ['Chambre 2', 6.1, 5.3, 8.8, 7.5]];
 
+const PIECES = { S: 'Séjour', A: 'Chambre 1', C: 'Couloir', B: 'Salle de bain', D: 'Chambre 2' }; // la lettre des photos
+
 const DEBUT = {
-  six: 'Reconstruis cet appartement à partir des 6 images : l\'image du plan, puis une image par pièce avec 4 photos numérotées, prises',
-  une: 'Reconstruis cet appartement à partir de cette image, qui réunit 6 cases séparées par des bandes bleues : le plan en haut à gauche, puis une case par pièce, avec son nom et 4 photos numérotées, prises',
+  six: 'Voici un appartement en 6 images : le plan, puis une image par pièce avec 4 photos.',
+  une: 'Voici un appartement dans une seule image de 6 cases séparées par des bandes bleues : le plan en haut à gauche, puis une case par pièce avec 4 photos.',
 };
-const message = envoi => `${DEBUT[envoi]} depuis les 4 coins de la pièce (« haut gauche » veut dire en haut à gauche de la pièce sur le plan).
+const message = envoi => `${DEBUT[envoi]} Chaque photo a un nom écrit au-dessus (S1, S2, A1...) et une règle de 0 à 10 : en bas pour la largeur, à gauche pour la hauteur.
 
-Repère : en mètres, x vers la droite et y vers le bas du plan. Le point (0, 0) est le coin en haut à gauche de l'appartement. Il mesure 9,00 m de large et 7,60 m de haut, du milieu des murs au milieu des murs. Le plan est quadrillé tous les mètres.
+Tu as deux choses à relever : le plan, puis les meubles. Pour les meubles, ne cherche pas leur place sur le plan : dis seulement où tu les vois sur la photo, avec la règle. Je calcule le reste.
 
-ATTENTION au sens des photos : la gauche d'une photo n'est pas la gauche du plan. Par exemple, depuis le coin haut gauche, on voit le mur DROIT du plan à gauche de la photo. Des étiquettes jaunes, de part et d'autre de l'angle du fond, nomment les deux murs d'en face : HAUT, BAS, GAUCHE et DROIT désignent toujours les côtés de la pièce sur le plan.
-
+1. LE PLAN. En mètres, x vers la droite et y vers le bas. Le point (0, 0) est le coin en haut à gauche. L'appartement mesure 9,00 m de large et 7,60 m de haut, du milieu des murs au milieu des murs. Le plan est quadrillé tous les mètres.
 Pièces, avec leur place approximative (x et y du coin haut gauche, puis du coin bas droite) :
 ${REPERES.map(([n, ...c]) => `- ${n} : ${c.join(', ')}`).join('\n')}
+- Les coins des pièces suivent le milieu des murs. Deux pièces voisines partagent donc les mêmes coordonnées.
+- x et y d'une porte ou d'une fenêtre sont son centre, sur le mur. Lis sur le quadrillage les deux bords de l'ouverture, puis prends le milieu. Ne mesure pas l'arc de la porte. Une fenêtre est un double trait fin dans un mur extérieur.
 
-Réponds seulement avec un bloc de code JSON, sans autre texte, exactement dans ce format :
+2. LES MEUBLES. Fais une seule ligne par meuble réel, même s'il apparaît sur plusieurs photos. Choisis la photo où on le voit en entier et de face, de préférence celle où il est contre le mur du fond.
+- photo : le nom de cette photo.
+- gauche et droite : ses bords gauche et droit, lus sur la règle du bas.
+- bas : l'endroit où son pied le plus proche de nous touche le sol, lu sur la règle de gauche.
+- contre : le mur derrière son dos (ou derrière la tête du lit), tel qu'on le voit sur la photo : "fond", "gauche", "droite", ou "aucun" s'il est au milieu de la pièce.
+- face : où regarde son avant sur la photo : "nous", "fond", "gauche" ou "droite".
+- certitude : "vu" si tu en es sûr, "suppose" sinon. N'invente aucun meuble.
+- type : un de ces mots : ${Object.entries(TYPES).map(([k, v]) => `${k} (${v})`).join(', ')}.
+- Regarde les 20 photos une par une. Les éléments de cuisine comptent chacun pour un meuble, même à moitié cachés.
+
+Réponds seulement avec un bloc de code JSON, sans autre texte, exactement dans ce format (les valeurs sont des exemples) :
 {"pieces":[{"nom":"Séjour","coins":[[0,0],[1,0],[1,1],[0,1]]}],
 "portes":[{"x":0,"y":0,"largeur":0.8,"entree":false}],
 "fenetres":[{"x":0,"y":0,"largeur":1.2}],
-"meubles":[{"type":"sofa3","piece":"Séjour","mur":"aucun","x":0,"y":0,"largeur":2.2,"profondeur":0.95,"rotation":0,"certitude":"vu"}]}
-
-Règles :
-- Les coins suivent le milieu des murs. Deux pièces voisines partagent donc les mêmes coordonnées.
-- x et y d'une porte ou d'une fenêtre sont son centre, sur le mur. Lis sur le quadrillage les deux bords de l'ouverture dans le mur, puis prends le milieu. Ne mesure pas l'arc de la porte. La porte d'entrée a "entree": true.
-- mur est le mur du plan contre lequel le meuble est posé : "haut", "bas", "gauche", "droite" ou "aucun". Trouve-le d'abord avec les étiquettes jaunes, et vérifie-le sur une deuxième photo de la pièce.
-- x et y d'un meuble sont son centre, en accord avec son mur : un meuble contre le mur de droite touche le grand x de sa pièce, un meuble contre le mur du bas touche le grand y. rotation est la direction de sa face avant : 0 vers le bas du plan, 90 vers la droite, 180 vers le haut, -90 vers la gauche.
-- certitude vaut "vu" si le meuble est net sur une photo, "suppose" sinon. N'invente aucun meuble.
-- Avant de répondre, vérifie que chaque meuble est dans sa pièce, qu'aucun ne se chevauche (sauf une chaise sous une table ou un meuble sur un tapis) et que rien ne bouche une porte.
-- type est un de ces mots : ${Object.entries(TYPES).map(([k, v]) => `${k} (${v})`).join(', ')}.`;
+"meubles":[{"type":"wardrobe","photo":"A1","gauche":2.5,"droite":4.1,"bas":6.3,"contre":"fond","face":"nous","certitude":"vu"}]}`;
 
 const $ = id => document.getElementById(id);
 const etat = t => { $('etat').textContent = t; };
 let fichiers = [], planche = null, choix = 'six', essai = 'aucun partage';
 
-$('imgs').innerHTML = FICHIERS.map(f => `<img src="./${f}.jpg" alt="${f.replaceAll('-', ' ')}">`).join('');
+$('imgs').innerHTML = FICHIERS.map(f => `<img src="./${f}.jpg?v=3" alt="${f.replaceAll('-', ' ')}">`).join('');
 
 // Les fichiers sont prêts avant le clic : le téléphone refuse un partage qui attend un téléchargement.
 Promise.all([...FICHIERS, 'tout-en-un'].map(async f => {
-  const r = await fetch(`./${f}.jpg`);
+  const r = await fetch(`./${f}.jpg?v=3`);
   if (!r.ok) throw new Error(f);
   return new File([await r.blob()], `kutcho-${f}.jpg`, { type: 'image/jpeg' });
 })).then(l => {
@@ -93,22 +98,41 @@ $('copier').onclick = e => copier(message(choix), e.currentTarget);
 
 // --- Lecture et contrôle de la réponse ---
 const nb = v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 100;
-export function lire(texte) {
+// Les applis d'IA abîment souvent le code copié : guillemets courbes, « \\[ » au lieu de « [ », espaces insécables, virgule de trop.
+export function code(texte) {
   const a = texte.indexOf('{'), b = texte.lastIndexOf('}');
   if (a < 0 || b < a) throw new Error('Je ne trouve pas de réponse codée dans ce texte.');
+  return JSON.parse(texte.slice(a, b + 1).replace(/[“”„]/g, '"').replace(/[\u00a0\u202f\u200b\ufeff]/g, ' ')
+    .replace(/\\(?!["\\/bfnrtu])/g, '').replace(/,(\s*[}\]])/g, '$1'));
+}
+// Remplace ce que l'IA a lu sur les photos par une place dans l'appartement, avec les murs qu'elle a donnés.
+function situer(r) {
+  const sans = [];
+  r.meubles.bons = r.meubles.bons.flatMap(m => {
+    const p = r.pieces.bons.find(q => simple(q.nom) === simple(PIECES[m.photo[0]]));
+    if (!p) { sans.push(m); return []; }
+    return [{ ...m, ...placer(m, +m.photo[1], bornes(p.coins)) }];
+  });
+  r.meubles.rejets += sans.length;
+  return r;
+}
+export function lire(texte) {
   let o;
-  try { o = JSON.parse(texte.slice(a, b + 1).replace(/[“”]/g, '"')); } catch { throw new Error('La réponse est coupée ou abîmée. Copie-la en entier.'); }
+  try { o = code(texte); } catch (e) {
+    if (!(e instanceof SyntaxError)) throw e;
+    throw new Error('La réponse est coupée ou abîmée. Copie-la en entier.');
+  }
   const liste = (k, ok) => {
     if (!Array.isArray(o[k])) throw new Error(`Il manque la partie « ${k} ».`);
     const bons = o[k].filter(x => x && ok(x));
     return { bons, rejets: o[k].length - bons.length };
   };
   const pt = x => nb(x.x) && nb(x.y);
-  return {
+  return situer({
     pieces: liste('pieces', p => typeof p.nom === 'string' && Array.isArray(p.coins) && p.coins.length >= 3 && p.coins.every(c => Array.isArray(c) && nb(c[0]) && nb(c[1]))),
     portes: liste('portes', x => pt(x) && nb(x.largeur)), fenetres: liste('fenetres', x => pt(x) && nb(x.largeur)),
-    meubles: liste('meubles', x => pt(x) && Object.hasOwn(TYPES, x.type)),
-  };
+    meubles: liste('meubles', x => Object.hasOwn(TYPES, x.type) && nb(x.gauche) && nb(x.droite) && nb(x.bas) && /^[SACBD][1-4]$/.test(x.photo)),
+  });
 }
 const bornes = c => { const x = c.map(p => p[0]), y = c.map(p => p[1]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; };
 const simple = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -164,5 +188,5 @@ $('lire').onclick = () => {
   ];
   bilan.innerHTML = `<ul>${lignes.map(([ok, t]) => `<li class="${ok ? '' : 'no'}">${t}</li>`).join('')}</ul>${dessin(r)}
     <p><small>Gris : le vrai plan et ses meubles. Bleu : la réponse de l'IA. Orange : ce qu'elle a supposé.</small></p><button id="resume">Copier le résultat</button>`;
-  $('resume').onclick = e => copier(`Essai Kutcho\nPartage : ${essai}\n${lignes.map(([ok, t]) => `${ok ? 'OK' : 'À VOIR'} : ${t}`).join('\n')}\n${navigator.userAgent}\n\nRéponse de l'IA :\n${JSON.stringify(JSON.parse(reponse.slice(reponse.indexOf('{'), reponse.lastIndexOf('}') + 1).replace(/[“”]/g, '"')))}`, e.currentTarget);
+  $('resume').onclick = e => copier(`Essai Kutcho\nPartage : ${essai}\n${lignes.map(([ok, t]) => `${ok ? 'OK' : 'À VOIR'} : ${t}`).join('\n')}\n${navigator.userAgent}\n\nRéponse de l'IA :\n${JSON.stringify(code(reponse))}`, e.currentTarget);
 };
