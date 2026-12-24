@@ -1,5 +1,6 @@
 // Matières, textures procédurales et nuancier.
 import * as THREE from 'three';
+import { PATTERNS } from './patterns.js';
 
 // ---------------------------------------------------------------------------
 // Matières proposées. rough = [rugosité en mat, rugosité en brillant].
@@ -22,31 +23,89 @@ export const MATERIALS = {
   ceramique: { label: 'Céramique', rough: [0.4, 0.03], clearcoat: true },
 };
 
-// Matières pour les sols et les murs.
+// Matières et motifs pour les sols et les murs.
+//  scale  : côté du dessin répété, en mètres
+//  group  : rubrique dans le panneau (voir SURFACE_GROUPS)
+//  cell   : taille d'une lame, d'un carreau ou d'un motif en cm, et son nom (unit) → curseur « Taille »
+//  second : nom de la deuxième couleur (joints ou motif)
+//  split  : gris du dessin [entièrement 2e couleur, entièrement couleur de base]
+//  nuance : les lames ou carreaux ont des teintes différentes, qu'on peut accentuer
+//  view   : part du dessin montrée dans l'aperçu (sinon 2 ou 3 carreaux)
+//  desc   : description pour le prompt IA (sinon label)
+// Ne jamais renommer une clé : elle est enregistrée dans les versions.
+const WOOD = { group: 'bois', rough: [0.85, 0.2], second: 'Rainures', split: [120, 180], nuance: true, unit: 'Largeur des lames' };
+const TILE = { group: 'carrelage', rough: [0.6, 0.05], second: 'Joints', split: [135, 185], nuance: true, unit: 'Taille des carreaux' };
+const GRAPHIC = { ...TILE, second: 'Motif', split: [110, 190], nuance: false };
+const PAPER = { group: 'papier', rough: [0.9, 0.5], second: 'Motif', split: [140, 240], unit: 'Taille du motif' };
+export const SURFACE_GROUPS = { uni: 'Peinture & matières', matiere: 'Matières', bois: 'Bois', carrelage: 'Carrelage', papier: 'Papier peint' };
+
 export const FLOOR_MATERIALS = {
-  parquet:   { label: 'Parquet',   tex: 'planks', rough: [0.85, 0.2], scale: 2 },
-  chevrons:  { label: 'Chevrons',  tex: 'herringbone', rough: [0.85, 0.2], scale: 1.2 },
-  carrelage: { label: 'Carrelage', tex: 'tiles', rough: [0.6, 0.05], scale: 2.4 },
-  tomettes:  { label: 'Tomettes',  tex: 'hex', rough: [0.85, 0.3], scale: 0.6 },
-  beton:     { label: 'Béton ciré', tex: 'concrete', rough: [0.8, 0.15], scale: 3 },
-  moquette:  { label: 'Moquette',  tex: 'carpet', rough: [1.0, 0.85], scale: 1 },
-  marbre:    { label: 'Marbre',    tex: 'marble', rough: [0.5, 0.05], scale: 1.5 },
+  parquet:   { ...WOOD, label: 'Lames larges', desc: 'parquet à lames larges', tex: 'planks', scale: 2, cell: 20 },
+  lames:     { ...WOOD, label: 'Lames fines', desc: 'parquet à lames fines', tex: 'woodNarrow', scale: 1.6, cell: 10 },
+  batons:    { ...WOOD, label: 'Bâtons rompus', desc: 'parquet à bâtons rompus', tex: 'woodHerring', scale: 1.8, cell: 9, turn: 45 },
+  hongrie:   { ...WOOD, label: 'Point de Hongrie', desc: 'parquet en point de Hongrie', tex: 'woodChevron', scale: 1.6, cell: 10 },
+  mosaique:  { ...WOOD, label: 'Mosaïque', desc: 'parquet mosaïque (damier de petites lames)', tex: 'woodBasket', scale: 1.8, cell: 30, unit: 'Taille des carrés' },
+  versailles: { ...WOOD, label: 'Versailles', desc: 'parquet Versailles en panneaux', tex: 'woodVersailles', scale: 1, cell: 100, unit: 'Taille des panneaux' },
+  chevrons:  { ...WOOD, label: 'Chevrons croisés', desc: 'parquet à chevrons', tex: 'herringbone', scale: 1.2, cell: 8 },
+  carrelage: { ...TILE, label: 'Grands carreaux', desc: 'carrelage à grands carreaux', tex: 'tiles', scale: 2.4, cell: 60, split: [175, 228] },
+  decale:    { ...TILE, label: 'Rectangles décalés', desc: 'carrelage rectangulaire posé en décalé', tex: 'tilesOffset', scale: 1.2, cell: 60, unit: 'Longueur des carreaux' },
+  damier:    { ...GRAPHIC, label: 'Damier', desc: 'carrelage en damier', tex: 'checker', scale: 1.2, cell: 30, second: 'Deuxième carreau', split: [70, 185] },
+  cabochons: { ...GRAPHIC, label: 'Cabochons', desc: 'carrelage à cabochons', tex: 'cabochon', scale: 1.2, cell: 40, second: 'Cabochons', split: [70, 190] },
+  tomettes:  { ...TILE, label: 'Tomettes', tex: 'hex', rough: [0.85, 0.3], scale: 0.6, cell: 20, split: [165, 200] },
+  hexagones: { ...TILE, label: 'Petits hexagones', desc: 'petit carrelage hexagonal', tex: 'hexSmall', scale: 0.8, cell: 10 },
+  etoiles:   { ...GRAPHIC, label: 'Ciment étoiles', desc: 'carreaux de ciment à motif étoile', tex: 'cementStar', scale: 0.8, cell: 20 },
+  rosaces:   { ...GRAPHIC, label: 'Ciment rosaces', desc: 'carreaux de ciment à rosaces', tex: 'cementRound', scale: 0.8, cell: 20 },
+  zellige:   { ...TILE, label: 'Zellige', desc: 'zelliges artisanaux', tex: 'zellige', rough: [0.4, 0.03], scale: 0.8, cell: 10 },
+  petits:    { ...TILE, label: 'Mini carreaux', desc: 'mosaïque de petits carreaux', tex: 'mosaic', scale: 0.8, cell: 5 },
+  beton:     { group: 'matiere', label: 'Béton ciré', tex: 'concrete', rough: [0.8, 0.15], scale: 3 },
+  terrazzo:  { group: 'matiere', label: 'Terrazzo', tex: 'terrazzo', rough: [0.6, 0.05], scale: 1.2, view: 0.5, second: 'Éclats', split: [80, 240], cell: 3, unit: 'Taille des éclats' },
+  marbre:    { group: 'matiere', label: 'Marbre', tex: 'marble', rough: [0.5, 0.05], scale: 1.5, second: 'Veines', split: [150, 240] },
+  moquette:  { group: 'matiere', label: 'Moquette', tex: 'carpet', rough: [1.0, 0.85], scale: 1 },
+  sisal:     { group: 'matiere', label: 'Jonc de mer', desc: 'jonc de mer tressé', tex: 'jute', rough: [1.0, 0.8], scale: 0.32, cell: 2, unit: 'Taille des mailles' },
 };
 export const WALL_MATERIALS = {
-  peinture:  { label: 'Peinture',  rough: [0.95, 0.35] },
-  enduit:    { label: 'Enduit / chaux', tex: 'concrete', rough: [0.95, 0.6], scale: 2 },
-  brique:    { label: 'Brique',    tex: 'bricks', rough: [0.95, 0.6], scale: 1 },
-  lambris:   { label: 'Lambris bois', tex: 'panel', rough: [0.85, 0.3], scale: 1 },
-  carrelage: { label: 'Faïence',   tex: 'tiles', rough: [0.5, 0.03], scale: 0.6 },
-  papier:    { label: 'Papier peint médaillons', tex: 'wallpaper', rough: [0.9, 0.5], scale: 0.8 },
-  rayures:   { label: 'Papier peint rayures', tex: 'wpStripes', rough: [0.9, 0.5], scale: 0.8 },
-  feuilles:  { label: 'Papier peint feuillage', tex: 'wpLeaves', rough: [0.9, 0.5], scale: 1 },
-  arches:    { label: 'Papier peint arches', tex: 'wpArches', rough: [0.9, 0.5], scale: 0.8 },
-  geo:       { label: 'Papier peint géométrique', tex: 'wpGeo', rough: [0.9, 0.5], scale: 0.6 },
-  fleurs:    { label: 'Papier peint fleuri', tex: 'wpFlowers', rough: [0.9, 0.5], scale: 0.7 },
-  cannage:   { label: 'Papier peint cannage', tex: 'rattan', rough: [0.9, 0.5], scale: 0.5 },
-  beton:     { label: 'Béton ciré', tex: 'concrete', rough: [0.7, 0.2], scale: 3 },
+  peinture:  { group: 'uni', label: 'Peinture', rough: [0.95, 0.35] },
+  enduit:    { group: 'uni', label: 'Enduit / chaux', tex: 'concrete', rough: [0.95, 0.6], scale: 2 },
+  beton:     { group: 'uni', label: 'Béton ciré', tex: 'concrete', rough: [0.7, 0.2], scale: 3 },
+  brique:    { ...TILE, group: 'uni', label: 'Brique', tex: 'bricks', rough: [0.95, 0.6], scale: 1, cell: 25, unit: 'Longueur des briques', split: [198, 202], second: null },
+  pierres:   { ...TILE, group: 'uni', label: 'Pierres', desc: 'pierre de parement', tex: 'stones', rough: [0.95, 0.6], scale: 1.4, cell: 16, unit: 'Hauteur des pierres' },
+  lambris:   { ...WOOD, label: 'Lambris', desc: 'lambris bois', tex: 'panel', rough: [0.85, 0.3], scale: 1, cell: 12.5, split: [165, 210] },
+  tasseaux:  { ...WOOD, label: 'Tasseaux', desc: 'tasseaux de bois verticaux', tex: 'battens', scale: 0.6, cell: 5, second: 'Fond', split: [75, 180], unit: 'Écart des tasseaux' },
+  planches:  { ...WOOD, label: 'Planches', desc: 'bardage de planches horizontales', tex: 'planks', scale: 2, cell: 20 },
+  batons:    { ...WOOD, label: 'Bâtons rompus', desc: 'bois posé en bâtons rompus', tex: 'woodHerring', scale: 1.8, cell: 9, turn: 45 },
+  carrelage: { ...TILE, label: 'Faïence', tex: 'tiles', rough: [0.5, 0.03], scale: 0.6, cell: 15, split: [175, 228] },
+  metro:     { ...TILE, label: 'Métro', desc: 'carrelage métro', tex: 'metro', rough: [0.4, 0.03], scale: 0.6, cell: 15, unit: 'Longueur des carreaux' },
+  baguettes: { ...TILE, label: 'Baguettes', desc: 'carreaux fins posés à la verticale', tex: 'tilesStacked', rough: [0.4, 0.03], scale: 0.5, cell: 25, unit: 'Hauteur des carreaux' },
+  zellige:   { ...TILE, label: 'Zellige', desc: 'zelliges artisanaux', tex: 'zellige', rough: [0.4, 0.03], scale: 0.8, cell: 10 },
+  petits:    { ...TILE, label: 'Mini carreaux', desc: 'mosaïque de petits carreaux', tex: 'mosaic', rough: [0.4, 0.03], scale: 0.4, cell: 2.5 },
+  hexagones: { ...TILE, label: 'Hexagones', desc: 'carrelage hexagonal', tex: 'hexSmall', rough: [0.5, 0.03], scale: 0.8, cell: 10 },
+  ecailles:  { ...TILE, label: 'Écailles', desc: 'carrelage en écailles de poisson', tex: 'scales', rough: [0.4, 0.03], scale: 0.6, cell: 10 },
+  damier:    { ...GRAPHIC, label: 'Damier', desc: 'carrelage en damier', tex: 'checker', scale: 0.6, cell: 15, second: 'Deuxième carreau', split: [70, 185] },
+  etoiles:   { ...GRAPHIC, label: 'Ciment étoiles', desc: 'carreaux de ciment à motif étoile', tex: 'cementStar', scale: 0.8, cell: 20 },
+  rosaces:   { ...GRAPHIC, label: 'Ciment rosaces', desc: 'carreaux de ciment à rosaces', tex: 'cementRound', scale: 0.8, cell: 20 },
+  rayures:   { ...PAPER, label: 'Rayures', desc: 'papier peint à rayures', tex: 'wpStripes', scale: 0.8, cell: 20, split: [214, 240] },
+  finesRayures: { ...PAPER, label: 'Rayures fines', desc: 'papier peint à rayures fines', tex: 'thinStripes', scale: 0.8, cell: 5 },
+  pois:      { ...PAPER, label: 'Pois', desc: 'papier peint à pois', tex: 'dots', scale: 0.6, cell: 10 },
+  vichy:     { ...PAPER, label: 'Vichy', desc: 'papier peint vichy', tex: 'gingham', scale: 0.6, cell: 15, split: [150, 244] },
+  zigzag:    { ...PAPER, label: 'Zigzag', desc: 'papier peint à zigzags', tex: 'zigzag', scale: 0.8, cell: 20 },
+  vagues:    { ...PAPER, label: 'Vagues', desc: 'papier peint à vagues', tex: 'waves', scale: 0.9, cell: 7.5 },
+  geo:       { ...PAPER, label: 'Losanges', desc: 'papier peint géométrique à losanges', tex: 'wpGeo', scale: 0.6, cell: 10, split: [170, 238] },
+  triangles: { ...PAPER, label: 'Triangles', desc: 'papier peint à triangles', tex: 'triangles', scale: 0.9, view: 0.5, cell: 15, split: [110, 244] },
+  arches:    { ...PAPER, label: 'Arches', desc: 'papier peint à arches', tex: 'wpArches', scale: 0.8, cell: 20, split: [190, 236] },
+  eventails: { ...PAPER, label: 'Éventails', desc: 'papier peint art déco à éventails', tex: 'fans', scale: 0.8, cell: 20 },
+  papier:    { ...PAPER, label: 'Médaillons', desc: 'papier peint à médaillons', tex: 'wallpaper', scale: 0.8, cell: 20, split: [185, 238] },
+  damas:     { ...PAPER, label: 'Baroque', desc: 'papier peint baroque damassé', tex: 'damask', scale: 0.9, cell: 45 },
+  feuilles:  { ...PAPER, label: 'Feuillage', desc: 'papier peint à feuillage', tex: 'wpLeaves', scale: 1, view: 0.7, cell: 12, split: [160, 238] },
+  branches:  { ...PAPER, label: 'Branches', desc: 'papier peint à branches', tex: 'branches', scale: 0.9, cell: 30 },
+  jungle:    { ...PAPER, label: 'Palmes', desc: 'papier peint tropical à palmes', tex: 'jungle', scale: 1.4, view: 0.65, cell: 35 },
+  fleurs:    { ...PAPER, label: 'Fleurs', desc: 'papier peint fleuri', tex: 'wpFlowers', scale: 0.7, view: 0.55, cell: 7, split: [150, 240] },
+  champetre: { ...PAPER, label: 'Champêtre', desc: 'papier peint à petites fleurs des champs', tex: 'botanical', scale: 1, view: 0.6, cell: 20 },
+  cannage:   { ...PAPER, label: 'Cannage', desc: 'papier peint cannage', tex: 'rattan', scale: 0.5, cell: 3, split: [165, 222] },
 };
+// Réglages d'un motif enregistrés avec la couleur, tous facultatifs :
+//  color2 = couleur des joints ou du motif (absente : un ton plus foncé que la couleur de base)
+//  size   = agrandissement (1 = taille normale) ; angle = degrés en plus ; nuance = 0 (uni) à 2 (très nuancé)
+export const PATTERN_KEYS = ['color2', 'size', 'angle', 'nuance'];
 
 // ---------------------------------------------------------------------------
 // Nuancier (sert aussi à donner un nom aux couleurs dans le prompt IA).
@@ -73,6 +132,17 @@ export function colorName(hex) {
   }
   return best;
 }
+// « parquet à bâtons rompus noyer satiné, rainures noir, largeur des lames 12 cm » (prompt IA)
+export function describeSurface(spec, table, gloss = 0.3) {
+  const def = table[spec.mat] || Object.values(table)[0];
+  const out = [`${(def.desc || def.label).toLowerCase()} ${colorName(spec.color)} ${glossName(spec.gloss ?? gloss)}`];
+  if (def.second && spec.color2) out.push(`${def.second.toLowerCase()} : ${colorName(spec.color2)}`);
+  if (def.cell && spec.size) out.push(`${def.unit.toLowerCase()} : ${cellSize(def, spec)} cm`);
+  if (def.cell && spec.angle) out.push(spec.angle === 45 ? 'motif posé en diagonale' : 'motif tourné d\'un quart de tour');
+  if (def.nuance && spec.nuance > 1.4) out.push('teintes très nuancées');
+  return out.join(', ');
+}
+export const cellSize = (def, spec) => { const c = def.cell * (spec.size || 1); return c < 10 ? Math.round(c * 2) / 2 : Math.round(c); };
 export function glossName(g) {
   return g < 0.25 ? 'mat' : g < 0.6 ? 'satiné' : 'brillant';
 }
@@ -82,6 +152,7 @@ export function glossName(g) {
 // la couleur choisie vient se multiplier dessus).
 // ---------------------------------------------------------------------------
 const texCache = {};
+const HD = new Set(['woodNarrow', 'woodHerring', 'woodChevron', 'woodBasket', 'jungle', 'terrazzo', 'hexSmall']); // dessins fins sur une grande surface
 function rnd(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 
 function canvasTex(name, size, draw) {
@@ -105,6 +176,7 @@ function noise(g, s, r, a, n, size = 1) {
 const gray = (v, a = 1) => `rgba(${v},${v},${v},${a})`;
 
 const DRAW = {
+  ...PATTERNS,
   fabric(g, s, r) {
     g.fillStyle = gray(235); g.fillRect(0, 0, s, s);
     for (let y = 0; y < s; y += 2) { g.fillStyle = gray(205 + r() * 30, 0.5); g.fillRect(0, y, s, 1); }
@@ -326,15 +398,62 @@ export function texturePreview(name) {
   }
   return previewCache[name];
 }
+// Aperçu d'un motif avec ses vraies couleurs. Le dessin en gris est gardé en petit, puis colorié.
+const THUMB = 112, thumbGray = {};
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+export function patternPreview(def, spec) {
+  if (!def.tex) return null;
+  const id = def.tex + (def.turn || 0);
+  if (!thumbGray[id]) {
+    const big = document.createElement('canvas'), c = document.createElement('canvas'); big.width = big.height = 512; c.width = c.height = THUMB;
+    DRAW[def.tex](big.getContext('2d'), 512, rnd(12345 + def.tex.length * 77));
+    const g = c.getContext('2d', { willReadFrequently: true });
+    const rep = def.view || Math.max(0.3, Math.min(1, (def.cell || 50) * 2.4 / (def.scale * 100))), k = THUMB / 512 / rep; // 2 ou 3 motifs visibles
+    const p = g.createPattern(big, 'repeat'); p.setTransform(new DOMMatrix().rotate(def.turn || 0).scale(k));
+    g.imageSmoothingQuality = 'high'; g.fillStyle = p; g.fillRect(0, 0, THUMB, THUMB);
+    const d = g.getImageData(0, 0, THUMB, THUMB).data; thumbGray[id] = new Uint8Array(THUMB * THUMB).map((_, i) => d[i * 4]);
+    big.width = big.height = 0; // rend la mémoire tout de suite (iPhone)
+  }
+  const c = document.createElement('canvas'); c.width = c.height = THUMB;
+  const g = c.getContext('2d'), im = g.createImageData(THUMB, THUMB), a = hexRgb(spec.color), b = def.second && spec.color2 ? hexRgb(spec.color2) : null;
+  const [lo, hi] = def.split || [0, 1], n = def.nuance ? spec.nuance ?? 1 : 1;
+  thumbGray[id].forEach((v, i) => { // même calcul que le shader plus bas
+    const t = def.split ? Math.min(1, Math.max(0, (hi - v) / (hi - lo))) : 0, body = Math.min(255, MEAN + (v - MEAN) * n);
+    for (let k = 0; k < 3; k++) im.data[i * 4 + k] = a[k] * body / 255 * (1 - t) + (b ? b[k] : a[k] * v / 255) * t;
+    im.data[i * 4 + 3] = 255;
+  });
+  g.putImageData(im, 0, 0);
+  return c.toDataURL();
+}
 export function getTexture(name) {
   if (!name) return null;
-  if (!texCache[name]) texCache[name] = canvasTex(name, 512, DRAW[name]);
+  if (!texCache[name]) texCache[name] = canvasTex(name, HD.has(name) ? 1024 : 512, DRAW[name]);
   return texCache[name];
+}
+
+// Deuxième couleur et nuances : le gris du dessin dit quelle couleur mettre (voir `split`).
+const MEAN = 225; // gris moyen des lames et carreaux
+function tintPattern(m, def, spec) {
+  const [lo, hi] = def.split, u = {
+    pSplit: { value: new THREE.Vector2(lo / 255, hi / 255) }, pNuance: { value: def.nuance ? spec.nuance ?? 1 : 1 },
+    pColor2: { value: new THREE.Color(spec.color2 || '#000000') }, pHas2: { value: def.second && spec.color2 ? 1 : 0 },
+  };
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, u);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec2 pSplit; uniform float pNuance, pHas2; uniform vec3 pColor2;')
+      .replace('#include <map_fragment>', `
+        float pLin = texture2D( map, vMapUv ).r, pGray = pow( pLin, 1.0 / 2.2 );
+        float pMask = clamp( ( pSplit.y - pGray ) / ( pSplit.y - pSplit.x ), 0.0, 1.0 );
+        float pBody = pow( clamp( ${(MEAN / 255).toFixed(4)} + ( pGray - ${(MEAN / 255).toFixed(4)} ) * pNuance, 0.0, 1.0 ), 2.2 );
+        diffuseColor.rgb = mix( diffuseColor.rgb * pBody, mix( diffuseColor.rgb * pLin, pColor2, pHas2 ), pMask );`);
+  };
+  m.customProgramCacheKey = () => 'motif';
 }
 
 // ---------------------------------------------------------------------------
 // Fabrique de matériaux Three.js.
-// spec = { mat, color, gloss } ; kind = 'item' | 'floor' | 'wall'
+// spec = { mat, color, gloss } + réglages du motif (PATTERN_KEYS) ; kind = 'item' | 'floor' | 'wall'
 // ---------------------------------------------------------------------------
 export function makeMaterial(spec, kind = 'item') {
   const table = kind === 'floor' ? FLOOR_MATERIALS : kind === 'wall' ? WALL_MATERIALS : MATERIALS;
@@ -343,7 +462,8 @@ export function makeMaterial(spec, kind = 'item') {
   const rough = THREE.MathUtils.lerp(def.rough[0], def.rough[1], gloss);
   const params = { color: new THREE.Color(spec.color || '#cccccc'), roughness: rough, metalness: def.metal ? 1 : 0 };
   let tex = getTexture(def.tex);
-  if (tex && def.scale && def.scale !== 1) { tex = tex.clone(); tex.repeat.set(1 / def.scale, 1 / def.scale); }
+  const side = (def.scale || 1) * (spec.size || 1), angle = (def.turn || 0) + (spec.angle || 0);
+  if (tex && kind !== 'item' && (side !== 1 || angle)) { tex = tex.clone(); tex.repeat.set(1 / side, 1 / side); tex.rotation = angle * Math.PI / 180; }
   if (tex) { params.map = tex; if (def.bump) { params.bumpMap = tex; params.bumpScale = def.bump; } }
   let m;
   if (def.clearcoat || def.sheen) {
@@ -353,6 +473,7 @@ export function makeMaterial(spec, kind = 'item') {
   } else {
     m = new THREE.MeshStandardMaterial(params);
   }
+  if (tex && def.split && (spec.color2 || (spec.nuance ?? 1) !== 1)) tintPattern(m, def, spec); // sinon, rendu d'origine
   if (def.opacity) { m.transparent = true; m.opacity = def.opacity; m.side = THREE.DoubleSide; m.depthWrite = false; }
   if (def.glass) { m.transparent = true; m.opacity = 0.3; m.envMapIntensity = 1.5; m.depthWrite = false; }
   return m;

@@ -14,7 +14,8 @@ Aucune installation, aucune IA dans l'app : tout tourne dans le navigateur. Il f
 - **Personnaliser** chaque meuble : matière (tissu, velours, cuir, bois, laqué, métal, verre, marbre, rotin…), couleur et curseur « mat ↔ brillant », dimensions au centimètre.
 - **Couleur de base et couleurs différentes** : la couleur de base colore le meuble ; chaque partie (pieds, poignées, plateau…) peut la suivre ou avoir une couleur différente.
 - **Enlever les poignées** des meubles qui en ont.
-- **Repeindre** les murs (chaque face séparément) et changer les sols (parquet, chevrons, carrelage, tomettes, béton ciré…).
+- **Repeindre** les murs (chaque face séparément) et changer les sols : une soixantaine de motifs en images (parquets, carrelages, carreaux de ciment, papiers peints…).
+- **Personnaliser un motif** : couleur des joints ou du dessin, taille des lames ou des carreaux en cm, teintes plus ou moins nuancées, pose en diagonale.
 - **Créer ses propres meubles** dans l'atelier (« Meubles » → « Mes créations ») en assemblant des blocs, cylindres et boules.
 - **Créer un projet avec son propre plan** (bouton de profil → « Nouveau projet ») : photo du plan en fond, pièces à poser et à étirer, puis portes et fenêtres en touchant les murs. Les murs se déduisent des pièces.
 - **Plusieurs versions** de l'aménagement (« Salon v2 »…), qu'on peut copier, renommer, exporter dans un fichier et importer sur un autre téléphone.
@@ -64,6 +65,7 @@ L'app ouverte ou installée compare ensuite `version.json` à sa propre version 
 | `tools/homedesigner.mjs` | Convertit l’appartement du projet homedesigner au format de Kutcho : `node tools/homedesigner.mjs > appartement.json`. |
 | `js/catalog.js` | Le catalogue de meubles (formes générées par code). |
 | `js/materials.js` | Matières, textures procédurales et nuancier. |
+| `js/patterns.js` | Le dessin des motifs de sols et de murs. Pour en ajouter un : une fonction ici, une ligne dans `materials.js`. |
 | `js/apartment.js` | Construction 3D des murs, sols, portes et fenêtres, et format d'un plan. |
 | `js/main.js` | L'application (interactions, panneaux, versions, capture IA). |
 | `js/navigation.js` | Les gestes pour bouger la vue (3D, plan, visite). |
