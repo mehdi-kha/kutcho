@@ -66,4 +66,21 @@ assert.deepEqual(draw.openings.map(o => [o.id, o.room, o.edge]), [['o1', 'B', 'd
 assert.equal(D.overlapping(draw).size, 0);
 draw.rooms.push({ ...D.makeRoom('wc', 'WC', 6.5, 2.5, 1, 1), id: 'W' });
 assert.equal(D.overlapping(draw).size, 2);
+// mesure tapée : les pièces collées suivent, sans vide ni chevauchement, avec leurs portes
+{
+  const d = D.emptyDraw(), at = (id, ...a) => { const r = { ...D.makeRoom('chambre', id, ...a), id }; d.rooms.push(r); return r; };
+  const L = at('L', 0, 0, 5, 4), M = at('M', 5, 0, 3, 3), N = at('N', 8, 0, 2, 3), S = at('S', 0, 4, 4, 2);
+  d.openings.push({ id: 'p', room: 'M', edge: 'b', p: 1, ...D.OPENINGS.door }, { id: 'q', room: 'M', edge: 'a', p: 6.5, ...D.OPENINGS.window });
+  for (const w of [4.5, 6]) {
+    assert(D.resizeRoom(d, L, 'x', w));
+    assert.equal(D.bbox(M.pts).x0, D.bbox(L.pts).x1); assert.equal(D.bbox(N.pts).x0, D.bbox(M.pts).x1);
+    assert.equal(D.bbox(S.pts).x0, 0); assert.equal(D.overlapping(d).size, 0); assert.equal(D.placedOpenings(d).length, 2);
+  }
+  // mur mitoyen déplacé : il reste unique
+  const e = D.edgesOf(L).find(e => e.id === 'b'), wall = D.sameWall(d, e);
+  assert.deepEqual(wall.map(x => x.key).sort(), ['L.b', 'M.d']);
+  assert(D.moveWall(wall, e.c + 0.5)); assert.equal(D.bbox(M.pts).x0, D.bbox(L.pts).x1);
+  const pts = JSON.stringify(d.rooms.map(r => r.pts));
+  assert.equal(D.moveWall(D.sameWall(d, D.edgesOf(L)[1]), 60), false); assert.equal(JSON.stringify(d.rooms.map(r => r.pts)), pts);
+}
 console.log('plan-draw : tout est bon');
