@@ -73,6 +73,7 @@ L'app ouverte ou installée compare ensuite `version.json` à sa propre version 
 | `js/plan-edit.js` | Les changements de plan eux-mêmes, murs en biais compris. Tests : `node tests/plan-edit.test.mjs`. |
 | `js/distances.js` | Place autour d'un meuble, meubles qui se touchent. Tests : `node tests/distances.test.mjs`. |
 | `js/compare.js`, `js/suggestions.js` | L'écran « Comparer », et les idées de meubles selon la pièce. |
+| `js/photo.js` | L'image pour l'IA : format, place de chaque meuble, tapis. Test : `node tests/photo.test.mjs`. |
 | `js/main.js` | L'application (interactions, panneaux, versions, capture IA). |
 | `js/navigation.js` | Les gestes pour bouger la vue (3D, plan, visite). |
 | `js/workshop.js` | L'atelier de création de meubles. |
