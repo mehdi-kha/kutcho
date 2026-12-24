@@ -43,7 +43,7 @@ function showEmpty() {
     ${projects.hasOrphans() ? '<p class="welcome-note">Un aménagement fait avant les comptes est gardé sur cet appareil. Il s\'ouvrira avec le compte Google à qui il appartient.</p>' : ''}
     <p class="hint">Quelqu'un partage son projet avec toi ? Donne-lui l'adresse ${esc(user.email)} : le projet s'ouvrira ici tout seul.</p>
     <button class="btn block" data-w="out">Changer de compte</button>`, {
-    new: () => openPlanEditor({ toast: setProblem, onSave: (plan, name) => projects.openProject(projects.createProject({ name, plan })) }),
+    new: () => openPlanEditor({ toast: setProblem, onSave(plan, name) { const id = projects.createProject({ name, plan }); sessionStorage.setItem('sajun-home:nouveau', id); projects.openProject(id); } }),
     out: signOut,
   });
 }

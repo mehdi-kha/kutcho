@@ -24,6 +24,7 @@ const copy = o => JSON.parse(JSON.stringify(o));
 // Seuls les plans dessinés ici se modifient ici (un plan fait à la main peut avoir des murs en biais).
 export const isEditable = plan => !!plan?.draw;
 
+const DRAFT_NOTE = '<div class="pe-draft">Ton dessin en cours a été repris. <button data-a="restart">Recommencer</button></div>';
 const THE = { door: 'la porte', window: 'la fenêtre', bay: 'la baie vitrée', pass: 'le passage' };
 const the = o => o.type === 'door' ? THE.door : o.type === 'opening' ? THE.pass : (o.sill ?? 0.9) > 0 ? THE.window : THE.bay;
 const tile = d => `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -50,13 +51,15 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = n
   let sel = null;   // { t: 'room', id } | { t: 'wall', edge, p } | { t: 'op', id }
   let mode = null;  // 'scale' (régler la photo) | 'cut' (couper un coin) | 'levels' (choisir ou ajouter un étage)
   let adding = null; // porte ou fenêtre choisie, qui attend qu'on touche son mur (clé de OPENINGS)
+  // Sans plan, on est guidé pièce par pièce : null (libre) | 'on' (choisir une pièce) | 'size' (la mesurer) | 'place' (la coller) | 'floors' (autre étage ?)
+  let coach = null;
   let photoOn = true, guides = [], restored = false;
 
   openLevel(level);
   // Le brouillon survit à une fermeture de l'onglet ; il n'est repris que pour le même plan.
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT));
-    if (d && d.base === base && d.draw?.rooms) { house = d.draw; name = d.name || name; restored = true; step ||= d.step; openLevel(d.level); }
+    if (d && d.base === base && d.draw?.rooms) { house = d.draw; name = d.name || name; restored = true; coach = d.coach ? 'on' : null; step ||= d.step; openLevel(d.level); }
   } catch {}
   if (!step || !draw.rooms.length) step = 'rooms';
 
@@ -70,7 +73,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = n
   }
   let history = [], last = core(house);
   function saveDraft() {
-    const d = { base, name: nameIn.value, step, level: at, draw: house };
+    const d = { base, name: nameIn.value, step, level: at, coach: !!coach, draw: house };
     try { localStorage.setItem(DRAFT, JSON.stringify(d)); }
     catch { try { localStorage.setItem(DRAFT, JSON.stringify({ ...d, draw: JSON.parse(core(house)) })); } catch {} }
   }
@@ -160,7 +163,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = n
     step = s; sel = null; mode = null; adding = null; saveDraft(); render(); panel(); body.scrollTop = 0;
   }
   function goLevel(id) {
-    openLevel(id); hidden = homeless(); sel = null; mode = null; adding = null;
+    openLevel(id); hidden = homeless(); sel = null; if (coach) coach = 'on'; mode = null; adding = null;
     if (!draw.rooms.length) step = 'rooms';
     saveDraft(); fit(); panel(); body.scrollTop = 0;
   }
@@ -289,6 +292,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = n
       return 'Choisis une porte ou une fenêtre, puis touche son mur';
     }
     if (mode === 'levels') return 'Choisis un étage ci-dessous';
+    const now = coachNow(); if (now) return { size: 'Écris ses mesures ci-dessous', place: 'Glisse la pièce à sa place', floors: 'Rien ne manque à cet étage ?', on: draw.rooms.length ? 'Touche une pièce pour la modifier' : '' }[now];
     if (sel?.t === 'room') return 'Tire les ronds, ou écris les mesures';
     return draw.rooms.length ? 'Touche une pièce pour la modifier' : 'Ajoute ta première pièce ci-dessous';
   }
@@ -304,7 +308,10 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = n
   function bars() { // étapes en haut, suite en bas
     const tab = (k, n, l) => `<button data-go="${k}" class="${step === k ? 'on' : ''}" ${step === k ? 'aria-current="step"' : ''}><b>${n}</b>${l}</button>`;
     steps.innerHTML = tab('rooms', 1, 'Pièces') + tab('openings', 2, 'Portes et fenêtres') + tab('3d', 3, 'En 3D');
-    const next = mode === 'scale' ? ['scaleOk', 'Valider la taille']
+    const now = coachNow();
+    const next = now === 'size' ? ['sized', 'C\'est mesuré'] : now === 'place' ? ['placed', 'Elle est à sa place']
+      : now === 'floors' ? ['next', 'Non : portes et fenêtres'] : now === 'on' ? draw.rooms.length ? ['allRooms', 'Toutes les pièces y sont'] : null
+      : mode === 'scale' ? ['scaleOk', 'Valider la taille']
       : mode === 'levels' ? ['none', 'C\'est bon']
       : step === 'openings' && sel?.t === 'op' ? ['none', 'C\'est bon']
       : step === 'openings' ? ['save', house.levels ? 'Voir ma maison en 3D' : 'Voir mon appart en 3D']
@@ -330,8 +337,33 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = n
       const a = body.querySelector('.hint'), b = t.content.querySelector('.hint'); if (a && b) a.innerHTML = b.innerHTML;
     }, 250);
   }
+  // Le dessin guidé, pour qui n'a pas de plan : une seule chose à faire à la fois
+  function coachNow() {
+    if (!coach || mode || step !== 'rooms') return null;
+    if ((coach === 'size' || coach === 'place') && !selRoom() || coach === 'floors' && (sel || !draw.rooms.length)) coach = 'on';
+    return coach === 'on' && sel ? null : coach; // une pièce touchée : ses réglages habituels
+  }
+  function coachHtml(now) {
+    const say = (title, text) => `<h3 class="pe-say">${title}</h3><p class="hint">${text}</p>`, r = selRoom();
+    if (now === 'size') {
+      const { w, d } = innerSize(r), first = drawLevels(house).reduce((n, l) => n + l.draw.rooms.length, 0) === 1;
+      return `${say(`Mesure : ${esc(r.name)}`, 'D\'un mur à l\'autre, au ras du sol, avec un mètre ou l\'appli de mesure de ton téléphone. La largeur va de gauche à droite sur le dessin.')}
+        <div class="dims two">${stepper('Largeur ↔', 'w', Math.round(w * 100))}${stepper('Longueur ↕', 'd', Math.round(d * 100))}${first ? stepper('Hauteur sous plafond', 'ceil', Math.round(draw.wallHeight * 100)) : ''}</div>
+        <p class="hint">Pièce en L ? Mesure le plus grand rectangle, puis coupe un coin.</p>${btns([['cut', 'cut', 'Couper un coin'], ['delRoom', 'bin', 'Supprimer la pièce', 'danger']])}`;
+    }
+    if (now === 'place') return say(`Place : ${esc(r.name)}`, 'Glisse-la sur le dessin, contre la pièce d\'à côté, comme chez toi. Les murs s\'attirent quand ils sont proches.');
+    if (now === 'floors') return `${say('Il y a un autre étage ?', 'Tu dessineras ses pièces de la même façon. L\'escalier se pose ensuite, en 3D.')}
+      <button class="btn block" data-a="levelUp">Oui, au-dessus</button><button class="btn block" data-a="levelDown">Oui, un sous-sol</button>`;
+    const from = !draw.rooms.length && neighbour();
+    return `${draw.rooms.length ? say('Quelle est la pièce d\'à côté ?', 'Passe la porte, et choisis la pièce où tu arrives.')
+      : from ? say(`${esc(levelName(drawLevels(house).find(l => l.id === at)))} : où arrive l'escalier ?`, 'Choisis cette pièce. Les murs de l\'autre étage sont en gris, pour t\'aligner dessus.')
+      : say('Par où entre-t-on chez toi ?', 'Choisis la première pièce derrière la porte d\'entrée.')}${kinds()}
+      ${from ? `<button class="btn block" data-a="copyRooms">Mêmes pièces que : ${esc(levelName(from))}</button>` : ''}
+      <button class="btn small pe-free" data-a="coachOff">Continuer sans être guidé</button>`;
+  }
   function panelHtml() {
-    const o = resolved();
+    const o = resolved(), now = coachNow();
+    if (now) return (restored ? DRAFT_NOTE : '') + coachHtml(now);
     if (mode === 'scale') return `
       <h3>Taille réelle du plan</h3>
       <p class="hint">Choisis une longueur écrite sur ton plan (le mur d'une chambre par exemple). Place un rond à chaque bout, puis écris cette longueur.</p>
@@ -355,10 +387,11 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = n
     }
     const total = areaOf(draw), from = !draw.rooms.length && neighbour();
     return `
-        ${restored ? '<div class="pe-draft">Ton dessin en cours a été repris. <button data-a="restart">Recommencer</button></div>' : ''}
+        ${restored ? DRAFT_NOTE : ''}
         ${from ? `<button class="btn block primary" data-a="copyRooms">Reprendre les murs : ${esc(levelName(from))}</button><p class="hint">Tu changes ensuite les pièces. Sinon, ajoute-les une par une.</p>` : ''}
         ${draw.trace || draw.rooms.length ? '' : `<button class="btn block" data-a="photo">${icon('camera')}Calquer une photo du plan</button>
-          <p class="hint">Bien à plat, vue de dessus. Pour un PDF, fais une capture d'écran. Pas de plan ? Ajoute tes pièces et écris leurs mesures.</p>`}
+          <p class="hint">Bien à plat, vue de dessus. Pour un PDF, fais une capture d'écran.</p>
+          ${at === GROUND ? `<button class="btn block" data-a="coachOn">${icon('pen')}Je n'ai pas de plan</button><p class="hint">On dessine ensemble, une pièce à la fois. Il faut un mètre.</p>` : ''}`}
         <h3>${draw.rooms.length ? 'Ajouter une autre pièce' : 'Ajouter une pièce'}</h3>${kinds()}
         ${draw.rooms.length ? `<p class="hint">Surface intérieure : <b>${m2(total)}</b></p>` : ''}
         ${photo}
@@ -444,7 +477,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = n
       const [x, z] = free.sort((a, b) => grow(a) - grow(b))[0] || [all.x1, all.z0]; // plan le plus compact
       moveRoom(draw, room, x, z);
     } else if (neighbour()) { const b = bbox(neighbour().draw.rooms.flatMap(r => r.pts)); moveRoom(draw, room, b.x0, b.z0); } // sur le coin de l'autre étage
-    draw.rooms.push(room); sel = { t: 'room', id: room.id }; restored = false;
+    draw.rooms.push(room); sel = { t: 'room', id: room.id }; restored = false; if (coach) coach = 'size';
     const b = bbox(room.pts);
     if (sx(b.x0) < 20 || sx(b.x1) > W - 20 || sy(b.z0) < 40 || sy(b.z1) > H - 20) fit();
     commit(); body.scrollTop = 0;
@@ -565,9 +598,14 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = n
     },
     none() { select(null); },
     next() { goStep('openings'); },
+    coachOn() { coach = 'on'; saveDraft(); render(); panel(); body.scrollTop = 0; },
+    coachOff() { coach = null; saveDraft(); render(); panel(); },
+    sized() { document.activeElement?.blur?.(); coach = draw.rooms.length > 1 || neighbour() ? 'place' : 'on'; fit(); coach === 'on' ? select(null) : panel(); body.scrollTop = 0; },
+    placed() { coach = 'on'; select(null); },
+    allRooms() { coach = 'floors'; render(); panel(); body.scrollTop = 0; },
     restart() {
       if (!confirm('Effacer ce dessin en cours et recommencer ?')) return;
-      house = plan?.draw ? copy(plan.draw) : emptyDraw(); openLevel(GROUND); photos.clear(); history = []; last = core(house); restored = false; sel = null; mode = null; adding = null; step = 'rooms';
+      house = plan?.draw ? copy(plan.draw) : emptyDraw(); openLevel(GROUND); photos.clear(); history = []; last = core(house); restored = false; sel = null; mode = null; adding = null; step = 'rooms'; coach = null;
       localStorage.removeItem(DRAFT); fit(); panel();
     },
     cut() { mode = mode === 'cut' ? null : 'cut'; render(); panel(); },
