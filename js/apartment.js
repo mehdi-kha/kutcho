@@ -175,7 +175,7 @@ function addOpening(g, o, sill, oh, T) {
     leaf.userData = { kind: 'door', key: o.key };
     pivot.add(leaf);
     const knob = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, 0.1), new THREE.MeshStandardMaterial({ color: '#888', metalness: 1, roughness: 0.3 }));
-    knob.position.set(dir * (lw - 0.08), 1.0 - (oh - fw) / 2, 0);
+    knob.position.set(dir * (lw / 2 - 0.08), 1.0 - (oh - fw) / 2, 0); // repère : le milieu du battant
     knob.userData = { kind: 'door', key: o.key };
     leaf.add(knob);
     const arc = mk(new THREE.RingGeometry(lw - 0.01, lw, 32, 1, 0, Math.PI / 2), arcMat, false);
