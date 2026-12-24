@@ -25,8 +25,9 @@ import { makeMaterial, meterUV } from './materials.js';
 import { SLAB, wellInRoom } from './plan-draw.js';
 
 const capMat = new THREE.MeshStandardMaterial({ color: '#f1eee9', roughness: 0.9 });
-const topMat = new THREE.MeshStandardMaterial({ color: '#57534e', roughness: 0.9 });
-const roofMat = new THREE.MeshStandardMaterial({ color: '#dcd6cc', roughness: 0.95 });
+const topMat = new THREE.MeshStandardMaterial({ color: '#d9dade', roughness: 0.9 });
+const slabMat = new THREE.MeshStandardMaterial({ color: '#e9e9ec', roughness: 0.9 });
+const roofMat = new THREE.MeshStandardMaterial({ color: '#e1e2e6', roughness: 0.95 });
 const frameMat = new THREE.MeshStandardMaterial({ color: '#f7f6f3', roughness: 0.5 });
 const glassMat = new THREE.MeshStandardMaterial({ color: '#cfe6f0', roughness: 0.05, transparent: true, opacity: 0.25, depthWrite: false });
 const leafMat = new THREE.MeshStandardMaterial({ color: '#faf9f6', roughness: 0.6 });
@@ -80,7 +81,7 @@ export function buildApartment(plan) {
     group.add(mesh);
     floors.push(mesh);
     // épaisseur de dalle sous le sol
-    const slab = new THREE.Mesh(slabGeo(shape, 0.15), topMat);
+    const slab = new THREE.Mesh(slabGeo(shape, 0.15), slabMat);
     slab.position.y = -0.152;
     group.add(slab); slabs.push(slab);
   }

@@ -9,6 +9,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { makeKit, buildShapes, catalogSections, shapeParts, CATALOG, CATEGORIES, FIXED } from './catalog.js';
 import { makeMaterial, MATERIALS } from './materials.js';
 import { ACCENT, LIFT } from './theme.js';
+import { icon } from './icons.js';
 
 const PART_KEYS = ['main', 'second', 'third'];
 const DEFAULT_PARTS = {
@@ -18,7 +19,7 @@ const DEFAULT_PARTS = {
 };
 const KINDS = { box: 'Bloc', cyl: 'Cylindre', sph: 'Boule', cat: 'Meuble' };
 const ADD = [
-  ['box', '▭', 'Bloc'], ['cyl', '◯', 'Cylindre'], ['sph', '●', 'Boule'], ['leg', '┃', 'Pied'], ['cat', '🛋️', 'Meuble'],
+  ['box', 'box', 'Bloc'], ['cyl', 'round', 'Cylindre'], ['sph', 'ball', 'Boule'], ['leg', 'leg', 'Pied'], ['cat', 'sofa', 'Meuble'],
 ];
 const uid = () => Math.random().toString(36).slice(2, 10);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -41,15 +42,15 @@ export function openWorkshop(existing, api) {
   root.className = 'ws';
   root.innerHTML = `
     <div class="ws-top">
-      <button class="round small" data-a="close" aria-label="Fermer">✕</button>
+      <button class="round small" data-a="close" aria-label="Fermer">${icon('close')}</button>
       <input class="ws-name" maxlength="40" value="${esc(ct.label)}" aria-label="Nom du meuble">
-      <button class="round small" data-a="undo" aria-label="Annuler" title="Annuler">↶</button>
-      <button class="round small snap ${snapOn ? 'on' : ''}" data-a="snap" aria-label="Aimant" title="Aimant">🧲</button>
-      <button class="btn primary" data-a="save">✓ Enregistrer</button>
+      <button class="round small" data-a="undo" aria-label="Annuler" title="Annuler">${icon('undo')}</button>
+      <button class="round small snap ${snapOn ? 'on' : ''}" data-a="snap" aria-label="Aimant" title="Aimant">${icon('magnet')}</button>
+      <button class="btn primary" data-a="save">Enregistrer</button>
     </div>
     <div class="ws-view"><canvas></canvas><div class="ws-tip"></div>
-      <button class="round small ws-fit" data-a="fit" aria-label="Recentrer la vue" title="Recentrer">⤢</button></div>
-    <div class="ws-add">${ADD.map(([k, i, l]) => `<button data-add="${k}"><b>${i}</b>${l}</button>`).join('')}</div>
+      <button class="round small ws-fit" data-a="fit" aria-label="Recentrer la vue" title="Recentrer">${icon('size')}</button></div>
+    <div class="ws-add">${ADD.map(([k, i, l]) => `<button data-add="${k}"><b>${icon(i)}</b>${l}</button>`).join('')}</div>
     <div class="ws-panel"></div>`;
   document.body.appendChild(root);
   const canvas = root.querySelector('canvas');
@@ -62,16 +63,16 @@ export function openWorkshop(existing, api) {
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#ece7df');
+  scene.background = new THREE.Color('#ffffff');
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.6;
   const sun = new THREE.DirectionalLight('#fff', 1.5); sun.position.set(2, 4, 3); sun.castShadow = true;
   scene.add(sun, new THREE.HemisphereLight('#fff', '#cfc6b8', 0.7));
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 48), new THREE.MeshStandardMaterial({ color: '#dcd5ca', roughness: 1 }));
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 48), new THREE.MeshStandardMaterial({ color: '#eeeef1', roughness: 1 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-  const grid = new THREE.GridHelper(8, 80, '#bdb3a5', '#cfc7bb'); grid.position.y = 0.001; scene.add(grid);
+  const grid = new THREE.GridHelper(8, 80, '#c4c6cc', '#dfe0e4'); grid.position.y = 0.001; scene.add(grid);
   // flèche « avant du meuble »
-  const front = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.14, 3), new THREE.MeshBasicMaterial({ color: '#b9ad9c' }));
+  const front = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.14, 3), new THREE.MeshBasicMaterial({ color: '#b4b6bd' }));
   front.rotation.x = Math.PI / 2; front.position.set(0, 0.005, 0.9); front.scale.set(1, 1, 0.05); scene.add(front);
   const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 60);
   camera.position.set(1.6, 1.4, 2.2);
@@ -352,7 +353,7 @@ export function openWorkshop(existing, api) {
     const ov = document.createElement('div'); ov.className = 'ws-pick';
     const draw = () => {
       ov.innerHTML = `<div class="ws-pick-in">
-        <div class="ws-head"><h3>Partir d'un meuble</h3><button class="round small" data-x aria-label="Fermer">✕</button></div>
+        <div class="ws-head"><h3>Partir d'un meuble</h3><button class="round small" data-x aria-label="Fermer">${icon('close')}</button></div>
         <p class="hint">Il arrive comme une pièce : tu peux le redimensionner, le recolorer et lui ajouter des formes.</p>
         <div class="row scroll">${CATEGORIES.filter(([k]) => k !== 'perso').map(([k, l]) => `<button class="chip ${k === pickCat ? 'on' : ''}" data-c="${k}">${l}</button>`).join('')}</div>
         <div class="grid">${catalogSections(pickCat).map(([title, types]) => (title ? `<h3 class="grid-title">${esc(title)}</h3>` : '') + types.map(([t, d]) => `<button class="card" data-t="${esc(t)}"><img alt="" data-thumb="${esc(t)}"><span>${esc(d.label)}</span></button>`).join('')).join('')}</div></div>`;
@@ -377,7 +378,7 @@ export function openWorkshop(existing, api) {
     const s = ct.shapes[sel];
     tip.textContent = !ct.shapes.length ? 'Ajoute une forme avec les boutons ci-dessous ↓'
       : !s ? 'Touche une forme pour la choisir · glisse le fond pour tourner la vue'
-      : 'Glisse la forme pour la déplacer · pastilles ⚪ = taille · 🔵 = monter / descendre';
+      : 'Glisse la forme pour la déplacer · pastilles blanches = taille · noire = monter ou descendre';
   }
   function partChip(k, active, attr) {
     return `<button class="chip ${active === k ? 'on' : ''}" data-${attr}="${k}"><span class="dot" style="background:${ct.parts[k].color}"></span>${esc(ct.parts[k].label)}</button>`;
@@ -397,11 +398,11 @@ export function openWorkshop(existing, api) {
         <div class="ws-head"><h3>${isCat ? esc(CATALOG[s.t]?.label || 'Meuble') : KINDS[s.k]} <small>${cm(s.w)} × ${cm(s.d)} × ${cm(s.h)} cm</small></h3>
           <button class="chip" data-a="deselect">✓ OK</button></div>
         <div class="actions ws-acts">
-          <button class="act" data-a="dup"><b>⧉</b>Dupliquer</button>
-          <button class="act" data-a="mirror"><b>⇋</b>Symétrie</button>
-          <button class="act" data-a="rot"><b>↻</b>Tourner</button>
-          ${isCat ? '' : '<button class="act" data-a="legs"><b>╥</b>4 pieds</button>'}
-          <button class="act danger" data-a="del"><b>🗑</b>Supprimer</button>
+          <button class="act" data-a="dup"><b>${icon('copy')}</b>Dupliquer</button>
+          <button class="act" data-a="mirror"><b>${icon('mirror')}</b>Symétrie</button>
+          <button class="act" data-a="rot"><b>${icon('turn')}</b>Tourner</button>
+          ${isCat ? '' : `<button class="act" data-a="legs"><b>${icon('legs')}</b>4 pieds</button>`}
+          <button class="act danger" data-a="del"><b>${icon('bin')}</b>Supprimer</button>
         </div>
         ${isCat && objs[sel]?.userData.catHandles ? `<h4>Poignées</h4><div class="row"><button class="chip ${s.noHandles ? '' : 'on'}" data-handles="1">Avec</button><button class="chip ${s.noHandles ? 'on' : ''}" data-handles="0">Sans</button></div>` : ''}
         ${isCat ? `<h4>Couleurs du modèle</h4><div class="row scroll">${catParts.map(k => partChip(k, ep, 'edit')).join('')}</div>`
@@ -418,9 +419,9 @@ export function openWorkshop(existing, api) {
       const ep = editPart && used.includes(editPart) ? editPart : used[0];
       panel.innerHTML = `
         ${!ct.shapes.length ? `<div class="ws-steps">
-          <div><b>1</b><span>Ajoute des formes, ou pars d'un <b>🛋️ Meuble</b> du catalogue</span></div>
+          <div><b>1</b><span>Ajoute des formes, ou pars d'un <b>Meuble</b> du catalogue</span></div>
           <div><b>2</b><span>Touche une forme, glisse-la, tire ses pastilles pour la taille</span></div>
-          <div><b>3</b><span>Appuie sur <b>✓ Enregistrer</b> : il arrive dans l'appart et dans « Mes créations »</span></div></div>`
+          <div><b>3</b><span>Appuie sur <b>Enregistrer</b> : il arrive dans l'appart et dans « Mes créations »</span></div></div>`
           : `${scope}<p class="hint">Touche une forme dans la vue pour la modifier.</p>
           <h4>Couleurs du modèle</h4><div class="row scroll">${used.map(k => partChip(k, ep, 'edit')).join('')}</div><div class="ws-mat"></div>`}
         <h4>Où se place-t-il ?</h4><div class="row">
@@ -428,7 +429,7 @@ export function openWorkshop(existing, api) {
           <button class="chip ${ct.mount === 'surface' ? 'on' : ''}" data-mount="surface">Posé sur un meuble</button>
           <button class="chip ${ct.mount === 'wall' ? 'on' : ''}" data-mount="wall">Accroché au mur</button></div>
         <p class="hint">La petite flèche au sol montre l'avant du meuble.</p>
-        ${existing && !api.isNew ? '<button class="btn block" data-a="remove" style="color:#a23b2a;margin-top:10px">Supprimer ce meuble de mes créations</button>' : ''}`;
+        ${existing && !api.isNew ? '<button class="btn block" data-a="remove" style="color:var(--danger);margin-top:10px">Supprimer ce meuble de mes créations</button>' : ''}`;
       const mw = panel.querySelector('.ws-mat');
       if (mw && ep) mw.appendChild(api.materialEditor(ct.parts[ep], MATERIALS, () => refreshMats(), () => { changed = true; drawPanelKeepScroll(); }));
     }

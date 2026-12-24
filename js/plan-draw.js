@@ -28,18 +28,18 @@ export const uid = () => Math.random().toString(36).slice(2, 8);
 
 const TILE = { mat: 'carrelage', color: '#cfcdc8', gloss: 0.35 };
 const WOOD = { mat: 'parquet', color: '#cfae84', gloss: 0.25 };
-// [identifiant, icône, nom, largeur, profondeur (intérieures, en m), sol]
+// [identifiant, nom, largeur, profondeur (intérieures, en m), sol]
 export const KINDS = [
-  ['sejour', '🛋️', 'Séjour', 5, 4, WOOD],
-  ['cuisine', '🍳', 'Cuisine', 3, 3, TILE],
-  ['chambre', '🛏️', 'Chambre', 3.5, 3, WOOD],
-  ['sdb', '🛁', 'Salle de bain', 2.2, 2, TILE],
-  ['wc', '🚽', 'WC', 1, 1.5, TILE],
-  ['entree', '🚪', 'Entrée', 2, 1.5, TILE],
-  ['couloir', '↔️', 'Couloir', 3, 1, WOOD],
-  ['bureau', '💻', 'Bureau', 2.5, 3, WOOD],
-  ['placard', '🧺', 'Rangement', 1.5, 1, WOOD],
-  ['balcon', '🌿', 'Balcon', 3, 1.2, { mat: 'carrelage', color: '#cfcdc8', gloss: 0.1 }],
+  ['sejour', 'Séjour', 5, 4, WOOD],
+  ['cuisine', 'Cuisine', 3, 3, TILE],
+  ['chambre', 'Chambre', 3.5, 3, WOOD],
+  ['sdb', 'Salle de bain', 2.2, 2, TILE],
+  ['wc', 'WC', 1, 1.5, TILE],
+  ['entree', 'Entrée', 2, 1.5, TILE],
+  ['couloir', 'Couloir', 3, 1, WOOD],
+  ['bureau', 'Bureau', 2.5, 3, WOOD],
+  ['placard', 'Rangement', 1.5, 1, WOOD],
+  ['balcon', 'Balcon', 3, 1.2, { mat: 'carrelage', color: '#cfcdc8', gloss: 0.1 }],
 ];
 export const kindOf = k => KINDS.find(x => x[0] === k) || KINDS[0];
 export const isOutdoor = room => room.kind === 'balcon';
@@ -326,7 +326,7 @@ export function buildPlan(draw) {
   });
   return {
     wallHeight: draw.wallHeight || 2.5, wallThickness: T,
-    rooms: draw.rooms.map(r => ({ id: r.id, name: r.name, floor: { ...kindOf(r.kind)[5] }, polygon: r.pts.map(p => [...p]), area: r3(innerArea(r)) })),
+    rooms: draw.rooms.map(r => ({ id: r.id, name: r.name, floor: { ...kindOf(r.kind)[4] }, polygon: r.pts.map(p => [...p]), area: r3(innerArea(r)) })),
     walls, furniture: [], draw,
   };
 }

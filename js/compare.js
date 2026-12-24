@@ -1,5 +1,7 @@
 // Comparer deux versions : l'une au-dessus de l'autre, vues du même endroit. Bouger l'une bouge l'autre.
 // La scène est fabriquée par main.js (app.take) ; ici, seulement l'écran et le dessin des deux moitiés.
+import { icon } from './icons.js';
+
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // app : { renderer, scene, camera, canvas, versions(), take(id) → { show(), dispose() }, frame(), done(id | null) }
@@ -7,7 +9,7 @@ export function openCompare(app, ids) {
   const el = document.createElement('div');
   el.className = 'cmp';
   el.innerHTML = `<div class="cmp-half"></div><div class="cmp-half"></div>
-    <div class="cmp-foot"><div class="cmp-head"><p>On continue avec laquelle ? <span>L'autre est gardée.</span></p><button class="round small" data-x aria-label="Fermer">✕</button></div>
+    <div class="cmp-foot"><div class="cmp-head"><p>On continue avec laquelle ? <span>L'autre est gardée.</span></p><button class="round small" data-x aria-label="Fermer">${icon('close')}</button></div>
     <div class="ends"></div></div>`;
   document.getElementById('app').append(el);
   const halves = [...el.querySelectorAll('.cmp-half')], ends = el.querySelector('.ends');

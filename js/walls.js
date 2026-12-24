@@ -11,6 +11,7 @@ import { SWINGS, swingIcon } from './plan-editor.js';
 import { findOpening, addOpening, changeOpening, removeOpening, moveWallBy, spanAt } from './plan-edit.js';
 import { gapsAround } from './distances.js';
 import { ACCENT } from './theme.js';
+import { icon } from './icons.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const cm = v => Math.round(v * 100), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -58,10 +59,10 @@ export function createWalls(app) {
     sheet.open('wall', 'Mur', body => {
       const list = app.levelWalls()[index].openings || [];
       body.innerHTML = `<div class="actions main">
-          <button class="act" data-w="color"><b>🎨</b>Couleur</button>
-          <button class="act" data-w="door"><b>🚪</b>Porte</button>
-          <button class="act" data-w="window"><b>🪟</b>Fenêtre</button>
-          <button class="act" data-w="move"><b>↔</b>Déplacer</button></div>
+          <button class="act" data-w="color"><b>${icon('paint')}</b>Couleur</button>
+          <button class="act" data-w="door"><b>${icon('door')}</b>Porte</button>
+          <button class="act" data-w="window"><b>${icon('window')}</b>Fenêtre</button>
+          <button class="act" data-w="move"><b>${icon('slide')}</b>Déplacer</button></div>
         ${list.length ? `<p class="hint">Déjà sur ce mur : ${list.map((o, i) => `<button class="chip" data-op="${i}">${openingLabel(o)} ${cm(o.width)} cm</button>`).join(' ')}</p>` : ''}`;
       body.querySelectorAll('[data-op]').forEach(b => b.onclick = () => tapOpening(app.keyOf(index, +b.dataset.op)));
       body.querySelectorAll('[data-w]').forEach(b => b.onclick = () => {
@@ -82,9 +83,9 @@ export function createWalls(app) {
     const w = wallAt(f.index), label = openingLabel(f.o), door = f.o.type === 'door';
     sheet.open('opening', label, body => {
       body.innerHTML = `<div class="actions main">
-          ${door ? `<button class="act" data-o="toggle"><b>🚪</b>${app.isClosed(key) ? 'Ouvrir' : 'Fermer'}</button>` : ''}
-          <button class="act" data-o="edit"><b>✥</b>Modifier</button>
-          <button class="act danger" data-o="del"><b>🗑</b>Supprimer</button></div>`;
+          ${door ? `<button class="act" data-o="toggle"><b>${icon('door')}</b>${app.isClosed(key) ? 'Ouvrir' : 'Fermer'}</button>` : ''}
+          <button class="act" data-o="edit"><b>${icon('move')}</b>Modifier</button>
+          <button class="act danger" data-o="del"><b>${icon('bin')}</b>Supprimer</button></div>`;
       body.querySelectorAll('[data-o]').forEach(b => b.onclick = () => {
         const k = b.dataset.o;
         if (k === 'toggle') { app.toggleDoor(key); return sheet.refresh(); }

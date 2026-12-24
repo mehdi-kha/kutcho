@@ -74,6 +74,7 @@ L'app ouverte ou installée compare ensuite `version.json` à sa propre version 
 | `js/distances.js` | Place autour d'un meuble, meubles qui se touchent. Tests : `node tests/distances.test.mjs`. |
 | `js/compare.js`, `js/suggestions.js` | L'écran « Comparer », et les idées de meubles selon la pièce. |
 | `js/main.js` | L'application (interactions, panneaux, versions, capture IA). |
+| `js/icons.js`, `css/style.css` | L'apparence « Maquette » : page blanche, grands mots, bleu pour l'action principale seulement, pictogrammes au trait (pas d'émojis, pas d'ombres). Lettres : Instrument Sans, dans `vendor/fonts/`. |
 | `js/navigation.js` | Les gestes pour bouger la vue (3D, plan, visite). |
 | `js/workshop.js` | L'atelier de création de meubles. |
 | `js/projects.js` | Les projets : plan ouvert, liste, partage. |

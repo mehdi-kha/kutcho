@@ -4,6 +4,7 @@ import * as projects from './projects.js';
 import { CATALOG, CATEGORIES, FIXED, buildFurniture, catalogSections, registerCustom, unregisterCustom } from './catalog.js';
 import { MATERIALS, FLOOR_MATERIALS, WALL_MATERIALS, SURFACE_GROUPS, PATTERN_KEYS, PALETTE, makeMaterial, colorName, glossName, texturePreview, patternPreview, describeSurface, cellSize } from './materials.js';
 import { ACCENT, LIFT } from './theme.js';
+import { icon } from './icons.js';
 import { buildApartment, DEFAULT_WALL, polygonArea, planBounds, openingKey } from './apartment.js';
 import { createNavigation } from './navigation.js';
 import { openWorkshop } from './workshop.js';
@@ -103,7 +104,7 @@ let saveTimer = null, saveFailed = false; // saveFailed : le travail n'existe qu
 function writeStore() {
   saveTimer = null;
   try { localStorage.setItem(KEY, JSON.stringify(store)); saveFailed = false; }
-  catch (e) { saveFailed = true; toast('⚠️ Sauvegarde impossible (mémoire pleine ?)'); }
+  catch (e) { saveFailed = true; toast('Sauvegarde impossible (mémoire pleine ?)'); }
   sync.localChange(); projectSync.localChange();
 }
 function saveStore() {
@@ -171,7 +172,7 @@ function showPlan(plan) {
 function changePlan(plan) {
   const old = { ...PLAN };
   try { projects.updateProject(projects.currentId, { plan }); }
-  catch (e) { console.warn('plan', e); toast('⚠️ Enregistrement impossible (mémoire pleine ?)', 4000); return null; }
+  catch (e) { console.warn('plan', e); toast('Enregistrement impossible (mémoire pleine ?)', 4000); return null; }
   const spot = (levels, item) => {
     for (const [i, w] of (levels.find(l => l.id === levelIdOf(item))?.walls || []).entries()) {
       const o = w.openings?.find((o, k) => openingKey(o, i, k) === item.win); if (!o) continue;
@@ -210,7 +211,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.NeutralToneMapping;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#ece7df');
+scene.background = new THREE.Color('#ffffff');
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.55;
@@ -249,7 +250,7 @@ scene.add(belowGroup);
 // Le terrain cache le sous-sol quand on regarde un étage au-dessus du sol
 const ground = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: scene.background, toneMapped: false }));
 ground.visible = false; scene.add(ground);
-const grid = new THREE.GridHelper(Math.ceil(Math.max(size.x, size.y)) + 4, Math.ceil(Math.max(size.x, size.y)) + 4, '#b9b0a3', '#d2cabe');
+const grid = new THREE.GridHelper(Math.ceil(Math.max(size.x, size.y)) + 4, Math.ceil(Math.max(size.x, size.y)) + 4, '#c4c6cc', '#dfe0e4');
 grid.position.set(Math.round(center.x), 0.006, Math.round(center.y));
 grid.material.transparent = true; grid.material.opacity = 0.5; grid.material.depthWrite = false;
 grid.visible = false;
@@ -693,7 +694,7 @@ function pickPhoto(item) {
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       item.photo = c.toDataURL('image/jpeg', 0.82);
       URL.revokeObjectURL(url);
-      rebuildItem(item); commit(); refreshSheet(); toast('Photo ajoutée 🖼️');
+      rebuildItem(item); commit(); refreshSheet(); toast('Photo ajoutée');
     };
     img.onerror = () => toast('Impossible de lire cette image');
     img.src = url;
@@ -1538,13 +1539,13 @@ function surfaceEditor(spec, table, onChange, onCommit) {
         ${has2 ? `<div class="row two" role="group" aria-label="Couleur à changer">
           <button class="chip ${second ? '' : 'on'}" data-second="" aria-pressed="${!second}"><span class="dot" style="background:${spec.color}"></span>Fond</button>
           <button class="chip ${second ? 'on' : ''}" data-second="1" aria-pressed="${second}">${spec.color2 ? `<span class="dot" style="background:${spec.color2}"></span>` : ''}${esc(def.second === 'Fond' ? 'Entre les lattes' : def.second)}</button>
-          ${second && spec.color2 ? '<button class="chip" data-auto="1">↺ Automatique</button>' : ''}</div>` : ''}
+          ${second && spec.color2 ? '<button class="chip" data-auto="1">Automatique</button>' : ''}</div>` : ''}
         <div class="swatches">${swatches(color)}</div></div>
       ${def.cell ? `<div class="section"><h3>Personnaliser le motif</h3>
         <label class="slider"><span class="lbl">${esc(def.unit)}</span><input type="range" min="-100" max="100" step="2" data-size value="${Math.round(Math.log(spec.size || 1) / Math.log(SIZE_MAX) * 100)}"><b class="val">${cellSize(def, spec)} cm</b></label>
         ${def.nuance ? `<label class="slider"><span class="lbl">Teintes</span><span>Unies</span><input type="range" min="0" max="200" data-nuance value="${Math.round((spec.nuance ?? 1) * 100)}"><span>Nuancées</span></label>` : ''}
         <div class="row" role="group" aria-label="Sens du motif">${[[0, 'Normal'], [45, 'En diagonale'], [90, 'Quart de tour']].map(([a, l]) => `<button class="chip ${(spec.angle || 0) === a ? 'on' : ''}" data-angle="${a}" aria-pressed="${(spec.angle || 0) === a}">${l}</button>`).join('')}</div>
-        ${PATTERN_KEYS.some(k => k in spec) ? `<button class="btn block" data-reset="1">↺ Remettre ${shape} d'origine</button>` : ''}</div>` : ''}
+        ${PATTERN_KEYS.some(k => k in spec) ? `<button class="btn block" data-reset="1">${icon('reset')}Remettre ${shape} d'origine</button>` : ''}</div>` : ''}
       <div class="section"><h3>Reflets</h3><div class="slider"><span>Mat</span><input type="range" min="0" max="100" data-gloss value="${Math.round((spec.gloss ?? 0.3) * 100)}"><span>Brillant</span></div></div>`;
     const m = wrap.querySelector('.motifs');
     if (sameGroup && strip !== undefined) m.scrollLeft = strip;
@@ -1593,16 +1594,16 @@ function openItemSheet() {
     const base = basePart(def);
     if (!parts.includes(sheetState.part)) sheetState.part = base;
     const same = cur().items.filter(i => i.type === item.type).length;
-    const TOOLS = [['move', '✥', 'Déplacer'], ['rotate', '⟳', 'Tourner'], ['color', '🎨', 'Couleurs'], ['more', '⋯', 'Plus']];
+    const TOOLS = [['move', 'Déplacer'], ['rotate', 'Tourner'], ['color', 'Couleurs'], ['more', 'Plus']];
     const custom = !!def.custom;
     const panels = {
       none: '',
-      move: `<p class="gap-note" id="gap-note" role="status"></p><div class="move-row"><p class="hint">Fais glisser le meuble avec le doigt.${def.mount === 'wall' ? ' Il se colle tout seul au mur le plus proche.' : def.mount === 'surface' ? ' Il se pose tout seul sur le meuble en dessous.' : ''}</p>${def.mount === 'wall' ? '' : '<button class="btn" data-a="rot90">↻ Quart de tour</button>'}</div>`,
+      move: `<p class="gap-note" id="gap-note" role="status"></p><div class="move-row"><p class="hint">Fais glisser le meuble avec le doigt.${def.mount === 'wall' ? ' Il se colle tout seul au mur le plus proche.' : def.mount === 'surface' ? ' Il se pose tout seul sur le meuble en dessous.' : ''}</p>${def.mount === 'wall' ? '' : `<button class="btn" data-a="rot90">${icon('turn')}Quart de tour</button>`}</div>`,
       rotate: `<p class="hint tool-hint">Fais tourner ton doigt autour du meuble, ou utilise les boutons.</p>
         <div class="actions">
-          <button class="act" data-a="rotL"><b>⟲</b>Un peu</button>
-          <button class="act" data-a="rotR"><b>⟳</b>Un peu</button>
-          <button class="act" data-a="rot90"><b>↻</b>Quart de tour</button>
+          <button class="act" data-a="rotL"><b>${icon('reset')}</b>Un peu</button>
+          <button class="act" data-a="rotR"><b>${icon('turn')}</b>Un peu</button>
+          <button class="act" data-a="rot90"><b>${icon('turn')}</b>Quart de tour</button>
         </div>
         <label class="slider"><span id="rot-val">${Math.round(item.rot || 0)}°</span><input type="range" min="-180" max="180" step="5" data-pos="rot" value="${Math.round(item.rot || 0)}" aria-label="Rotation"></label>`,
       scale: `<p class="hint tool-hint">Tire les ronds de couleur (celui du dessus règle la hauteur), ou écris les mesures.</p>
@@ -1612,12 +1613,12 @@ function openItemSheet() {
           <label class="field">Hauteur (cm)<input type="number" inputmode="numeric" data-dim="h" value="${Math.round(item.h * 100)}"></label>
           <label class="field" style="grid-column: 1 / -1">Distance du sol (cm)<input type="number" inputmode="numeric" data-pos="y" value="${Math.round((item.y || 0) * 100)}"></label>
         </div>
-        <button class="btn block" data-a="resetSize">↺ Taille d'origine</button>`,
+        <button class="btn block" data-a="resetSize">${icon('reset')}Taille d'origine</button>`,
       more: `<div class="actions main">
-          <button class="act" data-tool="scale"><b>⤢</b>Taille</button>
-          <button class="act" data-a="dup"><b>⧉</b>Dupliquer</button>
-          <button class="act" data-a="${custom ? 'workshop' : 'copyWorkshop'}"><b>🛠️</b>Forme</button>
-          <button class="act danger" data-a="del"><b>🗑</b>Supprimer</button>
+          <button class="act" data-tool="scale"><b>${icon('size')}</b>Taille</button>
+          <button class="act" data-a="dup"><b>${icon('copy')}</b>Dupliquer</button>
+          <button class="act" data-a="${custom ? 'workshop' : 'copyWorkshop'}"><b>${icon('shape')}</b>Forme</button>
+          <button class="act danger" data-a="del"><b>${icon('bin')}</b>Supprimer</button>
         </div>`,
       color: `
         ${parts.length ? '<div class="scope" id="scope"></div>' : ''}
@@ -1635,12 +1636,12 @@ function openItemSheet() {
           ${others ? `<button class="chip" data-a="sameHandles">Pareil sur les ${same} « ${esc(def.label)} »</button>` : ''}
         </div></div>` : ''}`,
     };
-    const tools = TOOLS.map(([k, i, l]) => `<button data-tool="${k}" class="${tool === k ? 'on' : !tool && k === 'move' ? 'go' : ''}" aria-pressed="${tool === k}"><b>${i}</b>${l}</button>`).join('');
+    const tools = TOOLS.map(([k, l]) => `<button data-tool="${k}" class="${tool === k ? 'on' : !tool && k === 'move' ? 'go' : ''}" aria-pressed="${tool === k}">${l}</button>`).join('');
     body.innerHTML = moving ? `${panels[tool]}<div class="ends"><button class="btn" data-end="">Annuler</button><button class="btn primary" data-end="1">C'est bon</button></div>`
       : `<div class="tools" role="group" aria-label="Que veux-tu faire ?">${tools}</div>
       ${panels[tool || 'none']}
-      ${!tool && def.stairs && levelAt(1) ? `<button class="btn block primary" data-a="upstairs">↑ Monter : ${esc(levelName(levelAt(1)))}</button>` : ''}
-      ${!tool && def.photo ? `<div class="row photo-row"><button class="btn" style="flex:1" data-a="photo">🖼️ ${item.photo ? 'Changer la photo' : 'Mettre ma photo'}</button>${item.photo ? '<button class="btn" data-a="nophoto">Retirer</button>' : ''}</div>` : ''}`;
+      ${!tool && def.stairs && levelAt(1) ? `<button class="btn block primary" data-a="upstairs">${icon('up')}Monter : ${esc(levelName(levelAt(1)))}</button>` : ''}
+      ${!tool && def.photo ? `<div class="row photo-row"><button class="btn" style="flex:1" data-a="photo">${icon('image')}${item.photo ? 'Changer la photo' : 'Mettre ma photo'}</button>${item.photo ? '<button class="btn" data-a="nophoto">Retirer</button>' : ''}</div>` : ''}`;
     body.querySelectorAll('[data-end]').forEach(b => b.onclick = () => endDraft(!!b.dataset.end));
     const strip = body.querySelector('.part-list'), chosen = strip?.querySelector('.on');
     if (chosen) strip.scrollLeft = chosen.offsetLeft - strip.offsetLeft - 40;
@@ -1666,7 +1667,7 @@ function openItemSheet() {
       if (!follows) {
         ed.appendChild(materialEditor(spec, MATERIALS, () => applyPart(item, part), () => { commit(); refreshPartList(item); }));
         const back = document.createElement('button');
-        back.className = 'btn block'; back.id = 'part-origin'; back.textContent = custom ? '↺ Remettre la couleur du modèle' : "↺ Remettre la couleur d'origine";
+        back.className = 'btn block'; back.id = 'part-origin'; back.innerHTML = icon('reset') + (custom ? 'Remettre la couleur du modèle' : "Remettre la couleur d'origine");
         back.onclick = () => { Object.assign(spec, { mat: o.mat, color: o.color, gloss: o.gloss ?? 0.3 }); applyPart(item, part); commit(); refreshSheet(); };
         ed.appendChild(back);
         refreshPartList(item);
@@ -1815,7 +1816,7 @@ function openCatalog() {
   sheetState.cat = null; sheetState.query = '';
   openSheet('catalog', 'Ajouter un meuble', body => {
     body.innerHTML = `
-      <div class="search"><span aria-hidden="true">🔍</span><input type="search" id="cat-q" placeholder="Canapé, lampe, frigo…" aria-label="Chercher un meuble" autocomplete="off" autocorrect="off" enterkeyhint="search" value="${esc(sheetState.query)}"></div>
+      <div class="search">${icon('search')}<input type="search" id="cat-q" placeholder="Canapé, lampe, frigo…" aria-label="Chercher un meuble" autocomplete="off" autocorrect="off" enterkeyhint="search" value="${esc(sheetState.query)}"></div>
       <div id="cat-list"></div>`;
     const list = body.querySelector('#cat-list'), q = body.querySelector('#cat-q');
     const card = ([t, d]) => `<button class="card" data-type="${esc(t)}"><img alt="" data-thumb="${esc(t)}"><span>${esc(d.label)}<small>${d.dims.map(x => Math.round(x * 100)).join(' × ')} cm</small></span></button>`;
@@ -1825,20 +1826,20 @@ function openCatalog() {
       if (query) {
         const found = searchCatalog(query);
         list.innerHTML = found.length ? `<div class="grid">${found.map(card).join('')}</div>`
-          : `<p class="hint">Rien trouvé pour « ${esc(query)} ». Essaie un mot plus simple, ou fabrique-le toi-même.</p><button class="btn block" data-new="1">🛠️ Créer un meuble</button>`;
+          : `<p class="hint">Rien trouvé pour « ${esc(query)} ». Essaie un mot plus simple, ou fabrique-le toi-même.</p><button class="btn block" data-new="1">${icon('shape')}Créer un meuble</button>`;
       } else if (!cat) {
         const rank = ([k]) => k === 'ikea' ? 0 : k === 'perso' ? 2 : 1, cats = [...CATEGORIES].sort((x, y) => rank(x) - rank(y));
         const room = focused || roomAt(controls.target.x, controls.target.z), ideas = room ? suggestionsFor(room, PLAN.draw).filter(t => CATALOG[t]) : [];
         list.innerHTML = `<button class="shop" data-shop><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v8H3zM7 8v3M11 8v4M15 8v3M19 8v4"/></svg><span>Un meuble vu en magasin ?<small>Donne ses mesures et essaie-le ici</small></span><b class="caret">›</b></button>
           ${ideas.length ? `<div class="section"><h3>Idées · ${esc(room.name)}</h3></div><div class="grid">${ideas.map(t => card([t, CATALOG[t]])).join('')}</div>` : ''}
-          <div class="section"><h3>Tout le catalogue</h3></div><div class="grid cats">${cats.map(([k, l]) => `<button class="card" data-cat="${k}">${k === 'perso' ? '<div class="ph">🛠️</div>' : `<img alt="" data-thumb="${CAT_IMG[k]}">`}<span>${l}</span></button>`).join('')}</div>`;
+          <div class="section"><h3>Tout le catalogue</h3></div><div class="grid cats">${cats.map(([k, l]) => `<button class="card" data-cat="${k}">${k === 'perso' ? `<div class="ph">${icon('shape')}</div>` : `<img alt="" data-thumb="${CAT_IMG[k]}">`}<span>${l}</span></button>`).join('')}</div>`;
       } else {
         const sections = catalogSections(cat);
         list.innerHTML = `<div class="cat-head"><button class="btn back" data-cat="">‹ Catégories</button><h3>${CATEGORIES.find(([k]) => k === cat)[1]}</h3></div>
           ${cat === 'ikea' ? '<p class="hint first">Kutcho n\'est pas affilié à IKEA.</p>' : ''}
           ${sections.length > 1 ? `<div class="row scroll jump">${sections.map(([title], i) => `<button class="chip" data-jump="${i}">${esc(title)}</button>`).join('')}</div>` : ''}
           <div class="grid">
-            ${cat === 'perso' ? '<button class="card" data-new="1"><div class="ph">🛠️</div><span>Créer un meuble</span></button>' : ''}
+            ${cat === 'perso' ? `<button class="card" data-new="1"><div class="ph">${icon('shape')}</div><span>Créer un meuble</span></button>` : ''}
             ${sections.map(([title, types], i) => (title ? `<h3 class="grid-title" data-sec="${i}">${esc(title)}</h3>` : '') + types.map(card).join('')).join('')}
           </div>
           ${cat === 'perso' ? '<p class="hint">Assemble des formes simples pour créer un meuble qui n\'est pas dans le catalogue.</p>' : ''}`;
@@ -1977,7 +1978,7 @@ function openRoom(room) {
     const faces = facesOf(room);
     body.innerHTML = `
       <div class="ends"><button class="btn primary" data-r="add">＋ Ajouter ici</button><button class="btn" data-r="enter">Entrer</button></div>
-      <div class="ends">${faces.length ? '<button class="btn" data-r="walls">🎨 Murs</button>' : ''}<button class="btn" data-r="floor">🎨 Sol</button></div>`;
+      <div class="ends">${faces.length ? `<button class="btn" data-r="walls">${icon('paint')}Murs</button>` : ''}<button class="btn" data-r="floor">${icon('paint')}Sol</button></div>`;
     const on = (k, fn) => { const b = body.querySelector(`[data-r=${k}]`); if (b) b.onclick = fn; };
     on('add', openCatalog);
     on('enter', () => { closeSheet(); setView('eye', room); });
@@ -1989,13 +1990,13 @@ function openRoom(room) {
 
 // --- Montrer : image, invitation, photo réaliste, liste des meubles ---
 function openShow() {
-  const row = (k, icon, t, s) => `<button class="li" data-s="${k}"><span style="font-size:24px">${icon}</span><span class="grow" style="text-align:left"><span class="t">${t}</span><span class="s">${s}</span></span><span class="caret">›</span></button>`;
+  const row = (k, i, t, s) => `<button class="li" data-s="${k}">${icon(i)}<span class="grow"><span class="t">${t}</span><span class="s">${s}</span></span><span class="caret">›</span></button>`;
   openSheet('show', 'Montrer', body => {
     body.innerHTML = `<div class="list">
-      ${row('image', '🖼️', 'Envoyer une image', 'Ce que tu vois en ce moment')}
-      ${row('invite', '👥', 'Inviter quelqu\'un', 'Pour voir et changer l\'appart avec toi')}
-      ${row('photo', '📷', 'Photo réaliste', 'Une IA transforme ton image en vraie photo')}
-      ${row('list', '🧾', 'Liste des meubles', 'Avec leurs mesures, pour les achats')}</div>`;
+      ${row('image', 'image', 'Envoyer une image', 'Ce que tu vois en ce moment')}
+      ${row('invite', 'people', 'Inviter quelqu\'un', 'Pour voir et changer l\'appart avec toi')}
+      ${row('photo', 'camera', 'Photo réaliste', 'Une IA transforme ton image en vraie photo')}
+      ${row('list', 'list', 'Liste des meubles', 'Avec leurs mesures, pour les achats')}</div>`;
     const on = { image: sendImage, invite: () => shareProject(projects.current()), photo: openCapture, list: openList };
     body.querySelectorAll('[data-s]').forEach(b => b.onclick = on[b.dataset.s]);
   });
@@ -2045,7 +2046,7 @@ function uniqueName(base) {
 function bindMenus(body) {
   body.querySelectorAll('[data-menu]').forEach(b => b.onclick = () => { sheetState.menu = sheetState.menu === b.dataset.menu ? null : b.dataset.menu; refreshSheet(); });
 }
-const menuButton = id => `<button class="ib" data-menu="${esc(id)}" aria-label="Plus d'actions" aria-expanded="${sheetState.menu === id}">⋯</button>`;
+const menuButton = id => `<button class="ib" data-menu="${esc(id)}" aria-label="Plus d'actions" aria-expanded="${sheetState.menu === id}">${icon('more')}</button>`;
 function openVersions() {
   sheetState.menu = null;
   openSheet('versions', 'Mes versions', body => {
@@ -2057,13 +2058,13 @@ function openVersions() {
           ${menuButton(v.id)}
         </div>
         ${sheetState.menu === v.id ? `<div class="menu">
-          <button class="btn" data-ren="${v.id}">✏️ Renommer</button><button class="btn" data-dup="${v.id}">⧉ Copier</button>
-          <button class="btn" data-exp="${v.id}">📤 Envoyer en fichier</button><button class="btn danger" data-del="${v.id}">🗑 Supprimer</button></div>` : ''}`).join('')}</div>
+          <button class="btn" data-ren="${v.id}">${icon('pen')}Renommer</button><button class="btn" data-dup="${v.id}">${icon('copy')}Copier</button>
+          <button class="btn" data-exp="${v.id}">${icon('send')}Envoyer en fichier</button><button class="btn danger" data-del="${v.id}">${icon('bin')}Supprimer</button></div>` : ''}`).join('')}</div>
       <div class="section"><h3>Nouvelle version</h3>
-        <button class="btn block primary" data-new="dup">⧉ Copier la version actuelle</button>
+        <button class="btn block primary" data-new="dup">${icon('copy')}Copier la version actuelle</button>
         <div class="row" style="margin-top:8px">
-          ${PLAN.furniture.length ? '<button class="btn" style="flex:1" data-new="plan">🏠 Appart de départ</button>' : ''}
-          <button class="btn" style="flex:1" data-new="empty">⬜ Appart vide</button></div>
+          ${PLAN.furniture.length ? '<button class="btn" style="flex:1" data-new="plan">Appart de départ</button>' : ''}
+          <button class="btn" style="flex:1" data-new="empty">Appart vide</button></div>
         <p class="hint">Essaie une autre idée sans perdre celle-ci. Tout s'enregistre tout seul.</p>
       </div>`;
     bindMenus(body);
@@ -2225,14 +2226,14 @@ $('#file-import').addEventListener('change', async e => {
 // main.js ne s'ouvre qu'avec un compte (voir start.js). La connexion est revérifiée ici, sans attendre : hors ligne on continue.
 let cloudUser = null, cloudStatus = navigator.onLine === false ? 'offline' : 'syncing';
 const STATUS = {
-  syncing: ['☁️ …', '🔄 Enregistrement en ligne…'],
-  ok: ['☁️ ✓', '✓ Tout est enregistré en ligne'],
-  offline: ['📴', '📴 Hors ligne : tout est gardé dans le téléphone, l\'envoi reprendra tout seul'],
-  denied: ['⚠️', '⚠️ Ce compte n\'a plus accès à ce projet. Il reste dans ce téléphone.'],
-  lost: ['⚠️', '⚠️ Ce projet n\'est plus partagé avec toi. Il reste dans ce téléphone, sans être enregistré en ligne.'],
-  other: ['⚠️', '⚠️ Ce projet appartient à un autre compte. Il n\'est pas enregistré en ligne avec celui-ci.'],
-  tooNew: ['⚠️', '⚠️ L\'app a été mise à jour : ferme-la et rouvre-la pour continuer à enregistrer en ligne'],
-  error: ['⚠️', '⚠️ Problème d\'enregistrement en ligne. Tout est gardé dans le téléphone, nouvel essai bientôt.'],
+  syncing: ['', 'Enregistrement en ligne…'],
+  ok: ['', '✓ Tout est enregistré en ligne'],
+  offline: ['!', 'Hors ligne : tout est gardé dans le téléphone, l\'envoi reprendra tout seul'],
+  denied: ['!', 'Ce compte n\'a plus accès à ce projet. Il reste dans ce téléphone.'],
+  lost: ['!', 'Ce projet n\'est plus partagé avec toi. Il reste dans ce téléphone, sans être enregistré en ligne.'],
+  other: ['!', 'Ce projet appartient à un autre compte. Il n\'est pas enregistré en ligne avec celui-ci.'],
+  tooNew: ['!', 'L\'app a été mise à jour : ferme-la et rouvre-la pour continuer à enregistrer en ligne'],
+  error: ['!', 'Problème d\'enregistrement en ligne. Tout est gardé dans le téléphone, nouvel essai bientôt.'],
 };
 // Une seule action à la fois : on n'applique pas ce qui arrive d'ailleurs pendant qu'un doigt est posé.
 const pressing = new Set();
@@ -2294,13 +2295,13 @@ function bareVersion(v) {
 }
 function showCloud() {
   // rien à signaler quand tout va bien ; le détail est dans le panneau du profil
-  $('#cloud-state').textContent = ['ok', 'syncing'].includes(cloudStatus) ? '' : STATUS[cloudStatus]?.[0] || '';
+  $('#cloud-state').textContent = STATUS[cloudStatus]?.[0] || '';
   $('#avatar').textContent = (cloudUser?.name || projects.account || '?').trim()[0].toUpperCase();
   const el = $('#sheet-body .account');
   if (el) el.outerHTML = accountHtml();
 }
 function accountHtml() {
-  return `<div class="account"><div class="grow"><div class="t">☁️ ${esc(cloudUser?.name || projects.account)}</div>
+  return `<div class="account"><div class="grow"><div class="t">${esc(cloudUser?.name || projects.account)}</div>
     <div class="s">${STATUS[cloudStatus]?.[1] || ''}</div>${['denied', 'lost', 'other'].includes(cloudStatus) ? `<div class="s">${esc(projects.account)}</div>` : ''}</div></div>`;
 }
 function bindAccount(body) {
@@ -2344,30 +2345,30 @@ function openProjects() {
       <div class="list">${projects.allProjects().filter(p => p.plan && projects.isMine(p)).map(p => `
         <div class="li ${p.id === projects.currentId ? 'on' : ''}" data-p="${esc(p.id)}">
           <div class="grow"><div class="t">${p.id === projects.currentId ? '✓ ' : ''}${esc(p.nom)}</div><div class="s">${esc(info(p))}</div></div>
-          <button class="btn small" data-act="share">👥 Partager</button>${menuButton(p.id)}
+          <button class="btn small" data-act="share">${icon('people')}Partager</button>${menuButton(p.id)}
         </div>
         ${sheetState.menu === p.id ? `<div class="menu" data-p="${esc(p.id)}">
-          <button class="btn" data-act="rename">✏️ Renommer</button><button class="btn danger" data-act="del">${projectSync.isOwner(p) ? '🗑 Supprimer' : '🚪 Quitter'}</button></div>` : ''}`).join('')}</div>
+          <button class="btn" data-act="rename">${icon('pen')}Renommer</button><button class="btn danger" data-act="del">${projectSync.isOwner(p) ? 'Supprimer' : 'Quitter'}</button></div>` : ''}`).join('')}</div>
       <button class="btn block" data-newproj>＋ Nouveau projet</button>
       <p class="hint">Un projet = un appartement.</p></div>
       <div class="section"><h3>Cet appartement · ${m2(ROOMS.reduce((a, r) => a + roomArea(r), 0))}</h3>
-        ${isEditable(PLAN) ? '<button class="btn block" data-editplan>📐 Modifier le plan</button><p class="hint">Pièces, portes, fenêtres et étages. Tes meubles et tes couleurs sont conservés.</p>' : ''}
+        ${isEditable(PLAN) ? '<button class="btn block" data-editplan>Modifier le plan</button><p class="hint">Pièces, portes, fenêtres et étages. Tes meubles et tes couleurs sont conservés.</p>' : ''}
         <p class="hint">Pour déplacer un mur, une porte ou une fenêtre, touche-le dans la 3D.</p>
-        ${canRestore(PLAN) ? '<button class="btn block" data-origin>↺ Revenir aux murs d\'origine</button>' : ''}
+        ${canRestore(PLAN) ? '<button class="btn block" data-origin>Revenir aux murs d\'origine</button>' : ''}
         <p class="hint" style="margin:12px 0 6px">Murs à l'écran</p>
         <div class="row" role="group" aria-label="Hauteur des murs à l'écran">
           ${[['auto', 'Automatiques'], ['high', 'Hauts'], ['low', 'Bas']].map(([k, l]) => `<button class="chip ${wallMode === k ? 'on' : ''}" data-wm="${k}" aria-pressed="${wallMode === k}">${l}</button>`).join('')}</div>
         <p class="hint" style="margin:12px 0 6px">Toutes les portes</p>
         <div class="row"><button class="chip" data-doors="open">Ouvrir</button><button class="chip" data-doors="close">Fermer</button></div></div>
       <div class="section"><h3>Réglages</h3>
-        <label class="li switch"><span class="grow"><span class="t">🧲 Aimant</span><span class="s">Les meubles se collent aux murs et s'alignent</span></span><input type="checkbox" role="switch" data-snap ${snapOn ? 'checked' : ''}></label>
-        <button class="btn block" data-help>❓ Mode d'emploi</button>
+        <label class="li switch"><span class="grow"><span class="t">Aimant</span><span class="s">Les meubles se collent aux murs et s'alignent</span></span><input type="checkbox" role="switch" data-snap ${snapOn ? 'checked' : ''}></label>
+        <button class="btn block" data-help>${icon('help')}Mode d'emploi</button>
         <div class="li app-version"><div class="grow"><div class="t">Version de l'app</div><div class="s">${esc(update.label())}</div><div class="s" data-update-state role="status">${updateState}</div></div>
           <button class="btn small" data-update>Mettre à jour</button></div></div>
       <details class="section more-files"><summary>Sauvegarde dans un fichier</summary>
         <p class="hint">Tout est déjà enregistré en ligne. Un fichier sert à garder une copie ou à l'envoyer.</p>
-        <div class="row" style="margin-top:8px"><button class="btn" style="flex:1" data-x="export">⬇️ Exporter</button><button class="btn" style="flex:1" data-x="import">⬆️ Importer</button></div>
-        ${localStorage.getItem(BACKUP_KEY) ? '<button class="btn block" data-x="restore">🛟 Récupérer la dernière session</button>' : ''}
+        <div class="row" style="margin-top:8px"><button class="btn" style="flex:1" data-x="export">Exporter</button><button class="btn" style="flex:1" data-x="import">Importer</button></div>
+        ${localStorage.getItem(BACKUP_KEY) ? '<button class="btn block" data-x="restore">Récupérer la dernière session</button>' : ''}
         <p class="hint">Importer ou récupérer ajoute des versions, sans rien effacer.</p></details>
       <button class="btn block" data-cloud="out" style="margin-top:18px">Se déconnecter</button>`;
     bindMenus(body); bindFiles(body);
@@ -2439,9 +2440,9 @@ function openShare(id) {
     body.innerHTML = `
       <p class="hint" style="margin:0 0 10px">Ces personnes voient et modifient « ${esc(p.nom)} » avec toi. Elles se connectent avec l'adresse Google indiquée ici.</p>
       <div class="list">${p.membres.map(m => `<div class="li"><div class="grow"><div class="t">${esc(m)}</div><div class="s">${m === p.proprietaire ? 'A créé le projet' : 'Peut modifier'}</div></div>
-        ${owner && m !== p.proprietaire ? `<button class="ib" data-rm="${esc(m)}" title="Retirer">✕</button>` : ''}</div>`).join('')}</div>
+        ${owner && m !== p.proprietaire ? `<button class="ib" data-rm="${esc(m)}" title="Retirer">${icon('close')}</button>` : ''}</div>`).join('')}</div>
       ${owner ? '<button class="btn block primary" data-add>＋ Ajouter une personne</button>' : '<p class="hint">Seule la personne qui a créé le projet peut ajouter ou retirer quelqu\'un.</p>'}
-      <button class="btn block" data-link>🔗 Envoyer le lien de l'app</button>`;
+      <button class="btn block" data-link>${icon('link')}Envoyer le lien de l'app</button>`;
     const act = p => p.then(() => refreshSheet(), e => { console.warn('projets', e); toast('Impossible pour le moment, vérifie ta connexion', 3500); });
     const add = body.querySelector('[data-add]');
     if (add) add.onclick = () => {
@@ -2589,10 +2590,10 @@ function openCapture() {
   let style = localStorage.getItem('sajun-home:style') || '', light = 'jour';
   openModal('Photo réaliste', `
     <img class="shot" src="${url}" alt="Capture">
-    <p class="hint">${view !== 'eye' ? '💡 Encore mieux en entrant dans une pièce : touche son nom, puis « Entrer ».' : 'Une appli d\'IA transforme cette image en vraie photo.'}</p>
+    <p class="hint">${view !== 'eye' ? 'Encore mieux en entrant dans une pièce : touche son nom, puis « Entrer ».' : 'Une appli d\'IA transforme cette image en vraie photo.'}</p>
     <div class="section"><h3>Style</h3><div class="row scroll">${STYLES.map(s => `<button class="chip ${s === style ? 'on' : ''}" data-style="${s}">${s || 'Libre'}</button>`).join('')}</div></div>
-    <div class="section"><h3>Lumière</h3><div class="row"><button class="chip on" data-light="jour">☀️ Jour</button><button class="chip" data-light="soir">🌙 Soir</button></div></div>
-    <button class="btn block primary" id="cap-share" style="margin-top:14px">📤 Envoyer l'image</button>
+    <div class="section"><h3>Lumière</h3><div class="row"><button class="chip on" data-light="jour">${icon('sun')}Jour</button><button class="chip" data-light="soir">${icon('moon')}Soir</button></div></div>
+    <button class="btn block primary" id="cap-share" style="margin-top:14px">${icon('send')}Envoyer l'image</button>
     <ol class="steps">
       <li>Choisis ton appli d'IA dans la liste (ou ajoute l'image toi-même dans l'appli).</li>
       <li>Colle le texte : il est déjà copié.</li>
@@ -2600,7 +2601,7 @@ function openCapture() {
     </ol>
     <details class="section"><summary>Voir le texte et l'image</summary>
       <textarea id="prompt" aria-label="Texte pour l'IA" style="margin-top:8px"></textarea>
-      <div class="row" style="margin-top:8px"><button class="btn" style="flex:1" id="cap-copy">📋 Copier le texte</button><button class="btn" style="flex:1" id="cap-dl">⬇️ Garder l'image</button></div>
+      <div class="row" style="margin-top:8px"><button class="btn" style="flex:1" id="cap-copy">Copier le texte</button><button class="btn" style="flex:1" id="cap-dl">Garder l'image</button></div>
     </details>`, body => {
     const ta = body.querySelector('#prompt');
     const regen = () => { ta.value = buildPrompt(style, light); };
@@ -2614,7 +2615,7 @@ function openCapture() {
     });
     const blobP = fetch(url).then(r => r.blob());
     const fname = shotName();
-    body.querySelector('#cap-copy').onclick = async () => toast(await copyText(ta.value) ? 'Texte copié ✔' : 'Copie impossible : sélectionne le texte à la main');
+    body.querySelector('#cap-copy').onclick = async () => toast(await copyText(ta.value) ? 'Texte copié' : 'Copie impossible : sélectionne le texte à la main');
     body.querySelector('#cap-dl').onclick = async () => downloadBlob(await blobP, fname);
     body.querySelector('#cap-share').onclick = async () => {
       const copied = await copyText(ta.value);
@@ -2624,7 +2625,7 @@ function openCapture() {
         catch (e) { if (e.name !== 'AbortError') toast('Partage impossible, enregistre l\'image'); }
       } else {
         downloadBlob(await blobP, fname);
-        toast(copied ? 'Image enregistrée et texte copié ✔' : 'Image enregistrée');
+        toast(copied ? 'Image enregistrée et texte copié' : 'Image enregistrée');
       }
     };
   });
@@ -2635,8 +2636,8 @@ function openCapture() {
 // =============================================================================
 function openTips() { // au premier lancement
   openModal('Bienvenue dans Kutcho', `<div class="tips">
-    <div><b>🗺️</b><p><strong>Bouge la vue comme une carte</strong>Un doigt pour te déplacer, deux doigts pour zoomer et tourner.</p></div>
-    <div><b>👆</b><p><strong>Touche ce que tu veux changer</strong>Le nom d'une pièce, un meuble, un mur ou une porte. Un meuble ne bouge que si tu choisis « Déplacer ».</p></div>
+    <div><b>${icon('map')}</b><p><strong>Bouge la vue comme une carte</strong>Un doigt pour te déplacer, deux doigts pour zoomer et tourner.</p></div>
+    <div><b>${icon('touch')}</b><p><strong>Touche ce que tu veux changer</strong>Le nom d'une pièce, un meuble, un mur ou une porte. Un meuble ne bouge que si tu choisis « Déplacer ».</p></div>
     <div><b>＋</b><p><strong>Ajoute un meuble</strong>Avec le bouton « Ajouter », en bas. Tu peux le chercher par son nom, ou donner les mesures d'un meuble vu en magasin.</p></div>
     </div><button class="btn block primary" id="tips-ok">C'est parti</button>`, body => { body.querySelector('#tips-ok').onclick = closeModal; });
 }
@@ -2652,7 +2653,7 @@ function openHelp() {
     <p><b>Montrer</b> : envoie une image, invite quelqu'un, prépare une photo réaliste ou la liste des meubles.</p>
     <p><b>Ton initiale</b> (en haut à droite) : tes projets, le plan, l'aimant et ton compte.</p>
     <p><b>Meuble introuvable ?</b> « Ajouter », puis « Mes créations » : assemble des formes simples.</p>
-    <p><b>↶</b> annule la dernière action. Tout s'enregistre tout seul.</p>
+    <p>${icon('undo')} annule la dernière action. Tout s'enregistre tout seul.</p>
   </div>`);
 }
 
