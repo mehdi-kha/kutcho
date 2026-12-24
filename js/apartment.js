@@ -108,7 +108,7 @@ export function buildApartment(plan) {
     const g = new THREE.Group();
     g.position.set(ax, 0, az);
     g.rotation.y = Math.atan2(-uz, ux);
-    g.userData = { kind: 'wallGroup', index, a: [ax, az], b: [bx, bz], L, u: [ux, uz], n: [-uz, ux], T, railing: !!w.railing };
+    g.userData = { kind: 'wallGroup', index, a: [ax, az], b: [bx, bz], L, u: [ux, uz], n: [-uz, ux], T, H, railing: !!w.railing };
 
     const matA = makeMaterial(DEFAULT_WALL, 'wall'), matB = makeMaterial(DEFAULT_WALL, 'wall');
     const mats = w.railing ? [railMat, railMat, railMat, railMat, railMat, railMat] : [capMat, capMat, topMat, capMat, matA, matB];
@@ -149,7 +149,7 @@ export function buildApartment(plan) {
 function addOpening(g, o, sill, oh, T) {
   const mk = (geo, mat, cast = true) => {
     const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true;
-    m.userData = { kind: 'opening' }; g.add(m); return m;
+    m.userData = { kind: 'opening', key: o.key }; g.add(m); return m;
   };
   const fw = 0.05, fd = T + 0.02;
   // cadre

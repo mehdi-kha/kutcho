@@ -9,6 +9,11 @@ import { createNavigation } from './navigation.js';
 import { openWorkshop } from './workshop.js';
 import { openPlanEditor, isEditable } from './plan-editor.js';
 import { GROUND, SLAB, levelsOf, levelName, levelTag } from './plan-draw.js';
+import { gapsAround, collision, PASSAGE } from './distances.js';
+import { suggestionsFor, SHOP_TYPES } from './suggestions.js';
+import { openCompare } from './compare.js';
+import { createWalls } from './walls.js';
+import { canRestore, restore } from './plan-edit.js';
 import { createSync } from './sync.js';
 import * as cloud from './cloud.js';
 import * as update from './update.js';
@@ -110,11 +115,11 @@ function flushSave() { if (saveTimer !== null) { clearTimeout(saveTimer); writeS
 addEventListener('pagehide', flushSave);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { flushSave(); sync.flush(); } });
 const cur = () => store.versions.find(v => v.id === store.currentId);
-const itemById = id => cur().items.find(i => i.id === id);
+const itemById = id => moving?.item.id === id ? moving.item : cur().items.find(i => i.id === id);
 
 // --- Annuler ---
 let undoStack = [], lastSnap = null;
-function resetHistory() { undoStack = []; lastSnap = JSON.stringify(cur()); updateUndo(); }
+function resetHistory() { undoStack = []; lastSnap = JSON.stringify({ ...cur(), updated: 0 }); updateUndo(); }
 function commit() {
   const v = cur(); v.updated = Date.now();
   const snap = JSON.stringify({ ...v, updated: 0 });
@@ -125,8 +130,13 @@ function commit() {
   saveStore(); updateUndo();
 }
 function undo() {
+  if (moving) return endDraft(false);
+  if (walls.draft) return walls.end(false);
   if (!undoStack.length) return;
-  const prev = undoStack.pop(); lastSnap = prev;
+  const prev = undoStack.pop();
+  if (prev.plan) { changePlan(prev.plan); updateUndo(); refreshSheet(); toast('Annulé'); return; }
+  if (prev.model) { undoModel(prev); refreshSheet(); toast('Annulé'); return; }
+  lastSnap = prev;
   const v = JSON.parse(prev); v.updated = Date.now();
   const before = new Map(cur().items.map(i => [i.id, JSON.stringify(i)])), after = new Set(v.items.map(i => i.id));
   const touched = v.items.find(i => before.get(i.id) !== JSON.stringify(i)) || cur().items.find(i => !after.has(i.id));
@@ -137,7 +147,51 @@ function undo() {
   if (sheetState.mode === 'item' && !itemById(selectedId)) closeSheet(); else refreshSheet();
   toast('Annulé');
 }
-function updateUndo() { $('#btn-undo').disabled = !undoStack.length; }
+// --- Le plan change (murs, portes, fenêtres : voir walls.js) ---
+// Affiche un plan sans rien enregistrer ; seuls les étages différents sont reconstruits.
+function showPlan(plan) {
+  const next = levelsOf(plan), seen = focused?.id;
+  for (const k of Object.keys(PLAN)) delete PLAN[k];
+  Object.assign(PLAN, plan);
+  for (const l of LEVELS) {
+    const n = next.find(q => q.id === l.id), same = JSON.stringify([l.rooms, l.walls]) === JSON.stringify([n.rooms, n.walls]);
+    Object.assign(l, n); if (same) continue;
+    scene.remove(l.apt.group); l.apt.group.traverse(o => o.geometry?.dispose());
+    for (const w of l.apt.walls) if (!w.data.railing) { w.arr[4].dispose(); w.arr[5].dispose(); }
+    l.apt = buildApartment(l); l.apt.group.visible = false; scene.add(l.apt.group);
+  }
+  apt = level.apt;
+  ROOMS.splice(0, Infinity, ...LEVELS.flatMap(l => l.rooms)); allDoors.splice(0, Infinity, ...LEVELS.flatMap(l => l.apt.doors));
+  bounds.copy(planBounds({ rooms: ROOMS })); spots.clear(); labelled = null;
+  focused = ROOMS.find(r => r.id === seen) || null;
+  layoutLevels(); applySurfaces();
+  for (const d of allDoors) d.pivot.rotation.y = d.target; // une porte fermée le reste
+}
+// Garde un nouveau plan, dans l'appareil et en ligne. Les rideaux suivent leur fenêtre, dans toutes les versions.
+function changePlan(plan) {
+  const old = { ...PLAN };
+  try { projects.updateProject(projects.currentId, { plan }); }
+  catch (e) { console.warn('plan', e); toast('⚠️ Enregistrement impossible (mémoire pleine ?)', 4000); return null; }
+  const spot = (levels, item) => {
+    for (const [i, w] of (levels.find(l => l.id === levelIdOf(item))?.walls || []).entries()) {
+      const o = w.openings?.find((o, k) => openingKey(o, i, k) === item.win); if (!o) continue;
+      const L = Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]); return [0, 1].map(k => w.from[k] + (w.to[k] - w.from[k]) * o.at / L);
+    }
+  };
+  const before = levelsOf(old); showPlan(plan);
+  for (const v of store.versions) for (const it of v.items) if (it.win) {
+    const a = spot(before, it), b = spot(LEVELS, it); if (!a || !b || Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-3) continue;
+    it.x = round3(it.x + b[0] - a[0]); it.z = round3(it.z + b[1] - a[1]); v.updated = Date.now();
+  }
+  lastSnap = JSON.stringify({ ...cur(), updated: 0 });
+  saveStore(); projectSync.localChange(); rebuildScene();
+  return old;
+}
+function keepPlan(plan, msg) {
+  commit(); const old = changePlan(plan); if (!old) return;
+  undoStack.push({ plan: old }); updateUndo(); toast(msg, 5000, true);
+}
+function updateUndo() { $('#btn-undo').hidden = !undoStack.length; }
 
 // =============================================================================
 //  3D : rendu, caméra, lumière
@@ -202,26 +256,28 @@ grid.visible = false;
 scene.add(grid);
 
 let dirty = true;
+let compare = null; // écran « Comparer » ouvert (compare.js)
 let homeTheta = 0; // rotation de la vue bien droite, repère de la boussole
 let viewFresh = false; // la vue n'a pas encore été bougée à la main depuis le dernier cadrage
 function setFresh(on) { viewFresh = on; $('#btn-recenter').classList.toggle('off', on); }
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
+  if (compare) { renderer.setSize(w, h, false); camera.aspect = compare.aspect(); camera.updateProjectionMatrix(); dirty = true; return; }
   const oldAspect = camera.aspect;
   renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.updateProjectionMatrix();
   if (camera.view?.enabled) applyShift();
   dirty = true;
   // téléphone tourné : on recadre si la vue n'a pas été touchée
-  if (viewFresh && view !== 'eye' && (oldAspect < 1) !== (camera.aspect < 1)) setView(view, null, 0);
+  if (viewFresh && view !== 'eye' && (oldAspect < 1) !== (camera.aspect < 1)) setView(view, focused, 0);
 }
 addEventListener('resize', resize);
 new ResizeObserver(resize).observe(canvas);
 visualViewport?.addEventListener('resize', resize);
 
 // --- Vues ---
-let view = '3d';
+let view = '3d', focused = null; // focused : la pièce dont on s'est approché
 let wallMode = localStorage.getItem('sajun-home:walls') || 'auto';
 
 function roomBox(room) {
@@ -230,13 +286,14 @@ function roomBox(room) {
   return b;
 }
 function roomAt(x, z) {
-  return level.rooms.find(r => {
-    let inside = false; const p = r.polygon;
-    for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
-      if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) inside = !inside;
-    }
-    return inside;
-  });
+  return level.rooms.find(r => inPolygon(r.polygon, x, z));
+}
+function inPolygon(p, x, z) {
+  let inside = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) inside = !inside;
+  }
+  return inside;
 }
 
 function nearestRoom(x, z) { // la pièce qu'on regarde
@@ -244,8 +301,8 @@ function nearestRoom(x, z) { // la pièce qu'on regarde
 }
 // On « vole » d'une vue à l'autre pour ne pas perdre ses repères ; ms = 0 : sans animation
 function setView(mode, room = null, ms = 700) {
-  view = mode;
-  document.querySelectorAll('.views button').forEach(b => b.classList.toggle('on', b.dataset.view === mode));
+  view = mode; focused = mode === 'eye' ? null : room;
+  updateChrome();
   const b = room ? roomBox(room) : bounds;
   const c = b.getCenter(new THREE.Vector2()), s = b.getSize(new THREE.Vector2());
   // téléphone en portrait + appart plus large que profond : on le présente « debout »
@@ -263,7 +320,7 @@ function setView(mode, room = null, ms = 700) {
     const dist = Math.max(sw / camera.aspect, sd) / (2 * tanH) * 1.12 + 0.5;
     position.add(new THREE.Vector3(turn ? 0.001 : 0, dist, turn ? 0 : 0.001));
   } else if (mode === '3d') {
-    const dist = Math.max(sw / Math.min(camera.aspect, 1.6), sd) / (2 * tanH) * (turn ? 1.16 : 1.02) + (turn ? 1.8 : 2);
+    const dist = Math.max(sw / Math.min(camera.aspect, 1.6), sd) / (2 * tanH) * (turn ? 1.16 : 1.02) * (compare ? 1.2 : 1) + (turn ? 1.8 : 2);
     position.add((turn ? new THREE.Vector3(0.9, 1, -0.12) : new THREE.Vector3(0.12, 1, 0.9)).normalize().multiplyScalar(dist));
   } else {
     const r = room || nearestRoom(controls.target.x, controls.target.z);
@@ -321,6 +378,64 @@ function walkTo(p) {
   setFresh(false);
   controls.walkTo(from.x + dx / d * go, from.z + dz / d * go);
 }
+// Les boutons autour de l'appart suivent la vue : tout l'appart, une pièce, ou la visite
+const wholeName = () => LEVELS.length > 1 ? 'Toute la maison' : 'Tout l\'appart';
+function updateChrome() {
+  const back = $('#btn-back'), plan = $('#btn-plan');
+  back.hidden = view !== 'eye' && !focused; $('#btn-versions').hidden = !back.hidden;
+  back.textContent = view === 'eye' ? '‹ Sortir' : `‹ ${wholeName()}`;
+  plan.hidden = view === 'eye'; plan.classList.toggle('on', view === 'plan');
+  plan.textContent = view === 'plan' ? '3D' : 'Plan';
+  plan.setAttribute('aria-label', view === 'plan' ? 'Revenir à la vue 3D' : 'Voir le plan de dessus');
+}
+function goBack() {
+  if (view === 'eye') { const r = nearestRoom(camera.position.x, camera.position.z); view = '3d'; openRoom(r); }
+  else { closeSheet(); setView(view); }
+}
+// Le point d'une pièce le plus loin de ses murs : c'est là qu'on écrit son nom
+const spots = new Map();
+function roomSpot(room) {
+  if (!spots.has(room)) {
+    const b = roomBox(room), p = room.polygon, N = 14; let best = null;
+    for (let i = 1; i < N; i++) for (let j = 1; j < N; j++) {
+      const x = b.min.x + (b.max.x - b.min.x) * i / N, z = b.min.y + (b.max.y - b.min.y) * j / N;
+      if (roomAt(x, z) !== room) continue;
+      let d = Infinity;
+      p.forEach(([ax, az], k) => { const [bx, bz] = p[(k + 1) % p.length], L = (bx - ax) ** 2 + (bz - az) ** 2 || 1, t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L)); d = Math.min(d, Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t)); });
+      d -= Math.hypot(x - (b.min.x + b.max.x) / 2, z - (b.min.y + b.max.y) / 2) * 0.05; // à égalité, vers le milieu
+      if (!best || d > best.d) best = { d, x, z };
+    }
+    const c = b.getCenter(new THREE.Vector2());
+    spots.set(room, best ? new THREE.Vector3(best.x, 0, best.z) : new THREE.Vector3(c.x, 0, c.y));
+  }
+  return spots.get(room);
+}
+let labelled = null; // étage dont les noms sont affichés
+function updateLabels() {
+  const el = $('#labels'), show = view !== 'eye' && !selectedId && [null, 'room'].includes(sheetState.mode);
+  el.hidden = !show; if (!show) return;
+  if (labelled !== level) {
+    labelled = level;
+    el.innerHTML = level.rooms.map(r => `<button data-room="${esc(r.id)}">${esc(r.name)}</button>`).join('');
+    el.querySelectorAll('button').forEach((b, i) => { b.onclick = () => openRoom(level.rooms[i]); b.area = roomArea(level.rooms[i]); });
+  }
+  const W = canvas.clientWidth, H = canvas.clientHeight, placed = [], p = new THREE.Vector3();
+  const list = [...el.children].map((b, i) => ({ b, room: level.rooms[i] })).sort((x, y) => y.b.area - x.b.area);
+  for (const { b, room } of list) {
+    p.copy(roomSpot(room)).project(camera);
+    const w = b.w ||= b.offsetWidth || 60, h = 30, x = (p.x + 1) / 2 * W - w / 2, y0 = (1 - p.y) / 2 * H - h / 2;
+    const free = y => placed.every(q => x + w < q.x || q.x + q.w < x || y + h < q.y || q.y + h < y);
+    const y = [y0, y0 - 32, y0 + 32].find(free); // deux noms qui se gênent s'écartent un peu ; sinon le plus petit s'efface
+    b.hidden = y === undefined || p.z > 1 || room === focused;
+    if (b.hidden) continue;
+    placed.push({ x, y, w }); b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+  }
+}
+function labelAt(e) {
+  if ($('#labels').hidden) return null;
+  const b = [...$('#labels').children].find(b => { if (b.hidden) return false; const q = b.getBoundingClientRect(); return e.clientX > q.left - 6 && e.clientX < q.right + 6 && e.clientY > q.top - 8 && e.clientY < q.bottom + 8; });
+  return b && level.rooms.find(r => r.id === b.dataset.room);
+}
 // Un petit rappel la première fois qu'on ouvre une vue
 function hintOnce(key, msg) {
   if (localStorage.getItem('sajun-home:hint:' + key)) return;
@@ -366,7 +481,7 @@ function showLevel(id) {
   const next = LEVELS.find(l => l.id === id);
   if (!next) return false;
   if (next === level) return true;
-  if (['item', 'surface'].includes(sheetState.mode)) closeSheet();
+  if (['item', 'surface', 'wall', 'opening'].includes(sheetState.mode)) closeSheet();
   selectedId = null; walking = null;
   level = next; apt = level.apt;
   rebuildScene(); drawLevelPicker();
@@ -399,10 +514,11 @@ function updateWalls() {
   const cam = camera.position, t = controls.target;
   const dx = t.x - cam.x, dz = t.z - cam.z, len = Math.hypot(dx, dz) || 1;
   const px = -dz / len, pz = dx / len;
+  const whole = walls.index;
   for (const w of apt.walls) {
     if (w.data.railing) continue;
     let sy = 1;
-    if (view !== 'plan') {
+    if (view !== 'plan' && w.index !== whole) {
       if (wallMode === 'low') sy = 0.36;
       else if (wallMode === 'auto') {
         const a = { x: w.data.a[0], z: w.data.a[1] }, b = { x: w.data.b[0], z: w.data.b[1] };
@@ -463,6 +579,42 @@ function partLabel(item, part) {
   if (!item.noHandles) return l;
   const s = l.replace(/\s*&\s*poignées?$/i, '').replace(/^poignées?\s*&\s*/i, '');
   return s[0].toUpperCase() + s.slice(1);
+}
+// Un meuble fait dans l'atelier suit son modèle (« Mes créations ») pour la forme, et pour chaque couleur ou taille
+// restée identique à celle du modèle. Ce qui a été changé sur ce meuble-là est à lui : le modèle n'y touche plus.
+const modelOf = item => store.customTypes.find(c => 'custom:' + c.id === item.type);
+const samePart = (a, b) => !!a && !!b && !a.base && a.mat === b.mat && a.color === b.color && (a.gloss ?? 0.3) === (b.gloss ?? 0.3);
+const plainPart = p => ({ mat: p.mat, color: p.color, gloss: p.gloss ?? 0.3 });
+const ownColors = (item, ct = modelOf(item)) => Object.keys(ct.parts).filter(k => !samePart(partSpec(item, k), ct.parts[k]));
+const copiesOf = ct => store.versions.flatMap(v => v.items.filter(it => it.type === 'custom:' + ct.id));
+function putModel(ct) {
+  const i = store.customTypes.findIndex(c => c.id === ct.id);
+  if (i >= 0) store.customTypes[i] = ct; else store.customTypes.push(ct);
+  registerCustom(ct); thumbs.delete('custom:' + ct.id);
+}
+// Change un modèle déjà posé : ses exemplaires suivent, dans toutes les versions, et on peut annuler.
+function changeModel(ct) {
+  commit();
+  const old = store.customTypes.find(c => c.id === ct.id), items = copiesOf(ct), before = items.map(it => [it.id, JSON.stringify([it.parts, it.w, it.d, it.h])]);
+  let kept = 0;
+  for (const it of items) {
+    if (ownColors(it, old).length) kept++;
+    for (const [k, p] of Object.entries(ct.parts)) if (!it.parts[k] || samePart(it.parts[k], old.parts[k])) it.parts[k] = plainPart(p);
+    for (const k of Object.keys(it.parts)) if (!ct.parts[k]) delete it.parts[k];
+    ['w', 'd', 'h'].forEach((k, i) => { if (Math.abs(it[k] - old.dims[i]) < 0.002) it[k] = ct.dims[i]; });
+  }
+  putModel(ct); undoStack.push({ model: old, before }); modelChanged(items);
+  return { count: items.length, kept };
+}
+function modelChanged(items) {
+  for (const v of store.versions) if (v.items.some(it => items.includes(it))) v.updated = Date.now();
+  lastSnap = JSON.stringify({ ...cur(), updated: 0 });
+  saveStore(); rebuildScene(); updateUndo();
+}
+function undoModel({ model, before }) {
+  const was = new Map(before), items = copiesOf(model).filter(it => was.has(it.id));
+  for (const it of items) [it.parts, it.w, it.d, it.h] = JSON.parse(was.get(it.id));
+  putModel(model); modelChanged(items);
 }
 function disposeObj(obj) {
   obj.traverse(o => {
@@ -697,10 +849,58 @@ function pickHandle(e) {
   const hit = raycaster.intersectObjects(meshes, false)[0];
   return hit ? { ...hit.object.userData.handle, point: hit.point } : null;
 }
+// Déplacer, tourner ou changer la taille se fait sur un brouillon : rien n'est gardé avant « C'est bon ».
+let moving = null; // { item (le brouillon), isNew }
+function startDraft(item, isNew = false) {
+  moving = { item: isNew ? item : JSON.parse(JSON.stringify(item)), isNew };
+  document.body.classList.add('drafting');
+  if (view !== 'eye' && !focused) { const room = roomAt(item.x, item.z); if (room) setView(view, room); } // de près, on place mieux
+}
+function endDraft(keep) {
+  const { item, isNew } = moving, v = cur(), at = v.items.findIndex(i => i.id === item.id);
+  moving = null; tool = null; drag = null; controls.enabled = true;
+  document.body.classList.remove('drafting');
+  if (keep) { if (isNew) v.items.push(item); else if (at >= 0) v.items[at] = item; }
+  else if (isNew) { const o = itemObjs.get(item.id); if (o) { itemsGroup.remove(o); disposeObj(o); itemObjs.delete(item.id); } }
+  else if (at >= 0) rebuildItem(v.items[at]);
+  if (keep && CATALOG[item.type].stairs) layoutLevels();
+  commit(); dirty = true;
+  if (!itemById(item.id)) select(null); else { showOutline(); if (sheetState.mode === 'item') openItemSheet(); }
+}
+// Distances autour du meuble qu'on place, écrites sur le sol, et un mot dans le panneau
+const BESIDE = 0.12; // plus près que ça, les meubles sont côte à côte : ce n'est pas un passage
+const SEAT = /chaise|tabouret|banc|pouf/i, TABLE = /table|bureau|bar|îlot|mange-debout/i;
+function measure(item) {
+  const def = CATALOG[item.type];
+  if (def.mount === 'surface' || def.mount === 'ceiling') return null;
+  const y0 = item.y || 0, rug = i => i.h < 0.05;
+  const others = rug(item) ? [] : cur().items.filter(i => i.id !== item.id && isHere(i) && CATALOG[i.type] && !rug(i) && CATALOG[i.type].mount !== 'surface'
+    && Math.min((i.y || 0) + i.h, y0 + item.h) - Math.max(i.y || 0, y0) > 0.02);
+  const walls = apt.walls.map(w => w.data), name = o => CATALOG[o.type].label;
+  const hit = collision(item, walls, others.filter(o => !(SEAT.test(def.label) && TABLE.test(name(o))) && !(TABLE.test(def.label) && SEAT.test(name(o)))), def.mount === 'wall' ? 0.08 : 0.03);
+  const gaps = gapsAround(item, walls, others).filter(g => g.gap >= 0.05);
+  const cm = v => `${Math.round(v * 100)} cm`, least = gaps.filter(g => g.gap > BESIDE).sort((a, b) => a.gap - b.gap)[0];
+  const note = hit ? `Trop serré : ${cm(hit.depth)} ${hit.what ? `dans « ${name(hit.what)} »` : 'dans le mur'}`
+    : !least ? '' : least.gap < PASSAGE ? `Passage étroit : ${cm(least.gap)} ${least.what ? `avec « ${name(least.what)} »` : 'jusqu\'au mur'}` : `Il reste au moins ${cm(least.gap)} pour passer autour`;
+  return { gaps, note, tight: !!hit || (!!least && least.gap < PASSAGE) };
+}
+function updateGaps() {
+  const el = $('#gaps'), m = moving && measure(moving.item), note = $('#gap-note'), y = 0.03 + (moving?.item.y || 0);
+  if (note) { note.textContent = m?.note || ''; note.classList.toggle('tight', !!m?.tight); }
+  const lines = m ? m.gaps.map(g => ({ ...g, from: [g.from[0], y, g.from[1]], to: [g.to[0], y, g.to[1]], tight: g.gap > BESIDE && g.gap < PASSAGE })) : walls.gaps();
+  if (!lines.length) { if (el.firstChild) el.innerHTML = ''; return; }
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  const px = ([x, y, z]) => { const p = new THREE.Vector3(x, y, z).project(camera); return p.z > 1 ? null : [(p.x + 1) / 2 * W, (1 - p.y) / 2 * H]; };
+  el.innerHTML = lines.map(g => {
+    const a = px(g.from), b = px(g.to); if (!a || !b) return '';
+    const t = `${Math.round(g.gap * 100)} cm`, w = t.length * 7.5 + 12, x = (a[0] + b[0]) / 2, yy = (a[1] + b[1]) / 2;
+    return `<g class="${g.tight ? 'tight' : ''}"><line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/><rect x="${x - w / 2}" y="${yy - 11}" width="${w}" height="22" rx="11"/><text x="${x}" y="${yy + 4.5}">${t}</text></g>`;
+  }).join('');
+}
 function select(id, withTool = null) {
   if (id !== selectedId) tool = withTool || (id && tool === 'color' ? 'color' : null); // colorier plusieurs meubles à la suite
   selectedId = id;
-  showOutline();
+  showOutline(); updateGaps();
   if (id) openItemSheet(); else if (sheetState.mode === 'item') closeSheet();
 }
 
@@ -870,16 +1070,25 @@ function viewCenterPoint() {
 }
 // Un escalier va jusqu'au sol de l'étage du dessus
 const dimsOf = type => { const [w, d, h] = CATALOG[type].dims; return { w, d, h: CATALOG[type].stairs ? round3(level.wallHeight + SLAB) : h }; };
-function addItem(type) {
-  tool = 'move';
-  const item = newItem(type, { ...(level.id === GROUND ? {} : { level: level.id }), ...(CATALOG[type].stairs ? dimsOf(type) : {}) }, level.wallHeight);
-  const p = viewCenterPoint();
-  cur().items.push(item);
+function addItem(type, size = {}) {
+  const stairs = CATALOG[type].stairs;
+  const item = newItem(type, { ...(level.id === GROUND ? {} : { level: level.id }), ...(stairs ? dimsOf(type) : {}), ...size }, level.wallHeight);
+  const p = freePlace(item, viewCenterPoint());
+  item.x = p.x; item.z = p.z;
+  startDraft(item, true);
   createItemObj(item);
   placeItem(item, p.x, p.z);
-  commit();
   select(item.id, 'move');
-  toast(`${CATALOG[type].label} : fais-le glisser pour le placer`);
+}
+// Première place libre autour du point visé, dans la même pièce ; à défaut, le point lui-même
+function freePlace(item, p) {
+  if (CATALOG[item.type].mount) return p;
+  const room = roomAt(p.x, p.z), walls = apt.walls.map(w => w.data);
+  const others = cur().items.filter(i => isHere(i) && i.h >= 0.05 && (i.y || 0) < item.h);
+  if (!room || item.h < 0.05) return p;
+  const tries = [];
+  for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++) tries.push({ x: p.x + i * 0.25, z: p.z + j * 0.25, d: Math.hypot(i, j) });
+  return tries.sort((a, b) => a.d - b.d).find(q => roomAt(q.x, q.z) === room && !collision({ ...item, x: q.x, z: q.z }, walls, others)) || p;
 }
 
 // =============================================================================
@@ -887,6 +1096,16 @@ function addItem(type) {
 // =============================================================================
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
+const walls = createWalls({
+  camera, canvas, toast, preview: showPlan, keep: keepPlan, toggleDoor,
+  sheet: { open: openSheet, close: closeSheet, refresh: refreshSheet },
+  plan: () => ({ ...PLAN }), level: () => level, levelId: () => level.id, levelWalls: () => level.walls, apt: () => apt, roomAt,
+  keyOf: (index, i) => openingKey(level.walls[index].openings[i], index, i),
+  isClosed: key => !!cur().doors?.[key], versions: () => store.versions.length,
+  ray(e) { setRay(e); return raycaster; }, redraw() { dirty = true; if (sheetState.mode) keepInView(); },
+  paint: (key, point) => openSurfaceSheet({ kind: 'wall', key, point }),
+  approach(room, outside) { if (view === 'eye' ? outside : room && focused !== room) setView(view === 'eye' ? '3d' : view, room); }, // on ne pousse pas un mur depuis l'intérieur
+});
 function setRay(e) {
   const r = canvas.getBoundingClientRect();
   ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -901,6 +1120,7 @@ function firstHit(e) {
     if (!o.visible) continue;
     const k = o.userData.kind;
     if (k === 'door') { if (o.parent?.parent?.visible === false || !isShown(o)) continue; return { type: 'door', key: o.userData.key }; }
+    if (k === 'opening' && o.userData.key && isShown(o)) return { type: 'opening', key: o.userData.key };
     if (k === 'opening' || k === 'arc') continue;
     if (k === 'floor') return { type: 'floor', roomId: o.userData.roomId, point: h.point };
     if (k === 'wall') {
@@ -910,7 +1130,7 @@ function firstHit(e) {
         const { a, n } = w.data;
         side = ((camera.position.x - a[0]) * n[0] + (camera.position.z - a[1]) * n[1]) >= 0 ? 'a' : 'b';
       }
-      return { type: 'wall', key: w.keys[side], point: h.point };
+      return { type: 'wall', key: w.keys[side], index: w.index, point: h.point };
     }
     while (o && !o.userData.itemId) o = o.parent;
     if (o?.userData.levelId) return { type: 'level', id: o.userData.levelId, point: h.point };
@@ -957,6 +1177,7 @@ function startDrag(hit, e) {
 // null (aucun : le doigt fait tourner la vue), 'move' (déplacer), 'rotate' (tourner), 'scale' (taille), 'color' (couleurs)
 let tool = null;
 function setTool(t) {
+  if (['move', 'rotate', 'scale'].includes(t) && !moving) startDraft(itemById(selectedId));
   tool = t;
   updateHandleScale(); dirty = true;
   if (sheetState.mode === 'item') { refreshSheet(); $('#sheet-body').scrollTop = 0; }
@@ -1003,6 +1224,10 @@ canvas.addEventListener('pointerdown', e => {
     }
     drag = { id: selectedId, resize: R, moved: false, pointerId: e.pointerId };
     canvas.setPointerCapture(e.pointerId);
+    return;
+  }
+  if (walls.draft) {
+    if (walls.pointerDown(e)) { controls.enabled = false; canvas.setPointerCapture(e.pointerId); }
     return;
   }
   // sans outil choisi, le doigt fait tourner la vue : un meuble ne bouge jamais par erreur
@@ -1053,6 +1278,7 @@ function applyResize(e, item) {
 }
 canvas.addEventListener('pointermove', e => {
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (walls.grabbing) return walls.pointerMove(e);
   if (!drag) return;
   const item = itemById(drag.id); if (!item) return;
   if (drag.resize) { if (e.pointerId === drag.pointerId) applyResize(e, item); return; }
@@ -1092,12 +1318,13 @@ canvas.addEventListener('pointermove', e => {
 function pointerEnd(e) {
   const wasTap = tap && pointers.size === 1 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12 && performance.now() - tap.t < 600;
   pointers.delete(e.pointerId);
+  if (walls.grabbing) { if (walls.pointerUp(e)) { controls.enabled = true; tap = null; } return; }
   if (drag) {
     if (pointers.size === 0) {
       controls.enabled = true;
-      const { moved, resize, spin, twist } = drag;
+      const { moved } = drag;
       drag = null;
-      if (moved) { commit(); refreshSheet(); toast(resize ? 'Taille changée' : spin || twist ? 'Meuble tourné' : 'Meuble déplacé', 3000, true); }
+      if (moved) { dirty = true; refreshSheet(); }
       tap = null;
     }
     return;
@@ -1109,19 +1336,29 @@ canvas.addEventListener('pointerup', pointerEnd);
 canvas.addEventListener('pointercancel', pointerEnd);
 
 function handleTap(e) {
+  if (compare) return;
+  if (moving) { if (selectedUnder(e) === null) toast('Termine avec « C\'est bon » ou « Annuler »'); return; }
+  if (walls.draft) return;
+  const named = labelAt(e); if (named) return openRoom(named);
   const hit = firstHit(e);
   if (view === 'eye' && !selectedId) { // en visite, toucher le sol (ou un tapis) fait avancer
     const flat = hit?.type === 'item' && itemById(hit.id).h < 0.05 && hit.point.y < 0.1;
     if (hit?.type === 'floor' || flat) { closeSheet(); walkTo(hit.point); return; }
   }
-  if (hit?.type === 'door') { toggleDoor(hit.key); return; }
+  if (hit?.type === 'door' && view === 'eye') { toggleDoor(hit.key); return; } // en visite, une porte s'ouvre
   if (hit?.type === 'item') { select(hit.id); return; }
   if (hit?.type === 'level') { showLevel(hit.id); toast(levelName(level), 1500); return; } // l'escalier qui descend
   if (!hit || hit.type === 'floor') { const near = nearItem(e); if (near && near !== selectedId) { select(near); return; } }
   if (selectedId) { select(null); return; }
-  if (hit?.type === 'wall') openSurfaceSheet({ kind: 'wall', key: hit.key, point: hit.point });
-  else if (hit?.type === 'floor') openSurfaceSheet({ kind: 'floor', key: hit.roomId, point: hit.point });
-  else if (sheetState.mode === 'surface') closeSheet();
+  if (hit?.type === 'door' || hit?.type === 'opening') walls.tapOpening(hit.key);
+  else if (hit?.type === 'wall') { // en train de peindre : on passe d'un mur à l'autre
+    if (sheetState.mode === 'surface' && sheetState.surface.kind === 'wall') openSurfaceSheet({ kind: 'wall', key: hit.key, point: hit.point });
+    else walls.tapWall(hit.index, hit.point);
+  }
+  else if (hit?.type === 'floor') { // le sol, c'est la pièce ; il ne change de couleur que si on a déjà choisi « Sol »
+    if (sheetState.mode === 'surface' && sheetState.surface.kind === 'floor') openSurfaceSheet({ kind: 'floor', key: hit.roomId, point: hit.point });
+    else openRoom(ROOMS.find(r => r.id === hit.roomId));
+  } else closeSheet();
 }
 
 // =============================================================================
@@ -1130,17 +1367,18 @@ function handleTap(e) {
 let toastTimer;
 // undoable : ajoute un bouton « Annuler » dans le message
 function toast(msg, ms = 2400, undoable = false) {
-  const t = $('#toast'); t.textContent = msg; t.classList.add('show'); t.classList.toggle('act', undoable);
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show'); t.classList.toggle('undoable', undoable);
   if (undoable) {
     const b = document.createElement('button'); b.textContent = 'Annuler'; b.onclick = undo; t.append(b);
   }
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show', 'act'), ms);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show', 'undoable'), ms);
 }
 
 const sheetState = { mode: null, render: null, subject: null, part: 'main', cat: null, query: '', surface: null };
 // subject : ce que montre le panneau (un meuble, un mur…) ; un autre panneau s'ouvre toujours en haut
 function openSheet(mode, title, render, subject = mode) {
   const fresh = sheetState.mode !== mode || sheetState.subject !== subject;
+  if (!['wall', 'opening', 'draft'].includes(mode)) walls.clear();
   Object.assign(sheetState, { mode, render, subject });
   const sh = $('#sheet'), body = $('#sheet-body');
   sh.dataset.mode = mode;
@@ -1158,6 +1396,9 @@ function refreshSheet() {
   sheetState.render(body); body.scrollTop = st;
 }
 function closeSheet() {
+  if (moving) endDraft(false); // fermer sans « C'est bon », c'est annuler
+  if (walls.draft) return walls.end(false);
+  walls.clear();
   const wasItem = sheetState.mode === 'item';
   sheetState.mode = null;
   $('#sheet').classList.add('hidden');
@@ -1199,21 +1440,22 @@ function applyShift() {
   dirty = true;
 }
 function keepInView() {
-  if (drag) return; // rien ne doit glisser sous le doigt ; on recadre quand il se lève
+  if (drag || walls.grabbing) return; // rien ne doit glisser sous le doigt ; on recadre quand il se lève
   const W = canvas.clientWidth, H = canvas.clientHeight, p = new THREE.Vector3();
-  const obj = sheetState.mode === 'item' && itemObjs.get(selectedId), surf = sheetState.mode === 'surface' && sheetState.surface;
+  const obj = sheetState.mode === 'item' && itemObjs.get(selectedId), surf = sheetState.mode === 'surface' ? sheetState.surface : sheetState.mode === 'room' && {}, wall = walls.center();
   shift.tx = shift.ty = 0;
-  if ((obj || surf) && W && H) {
-    if (obj) new THREE.Box3().setFromObject(obj.children[0]).getCenter(p);
+  if ((obj || surf || wall) && W && H) {
+    if (wall) p.copy(wall);
+    else if (obj) new THREE.Box3().setFromObject(obj.children[0]).getCenter(p);
     else p.copy(surf.point || controls.target);
     camera.updateMatrixWorld();
     if (p.clone().applyMatrix4(camera.matrixWorldInverse).z < 0) { // devant la caméra
       p.project(camera);
       const px = (p.x + 1) / 2 * W + shift.x, py = (1 - p.y) / 2 * H + shift.y; // position sans décalage
       const sh = $('#sheet'), side = sh.offsetWidth < W * 0.7;
-      const x1 = side ? sh.offsetLeft : W, y1 = side ? H : sh.offsetTop, y0 = side ? 0 : 110; // sous les boutons du haut
-      if (px < 40 || px > x1 - 40) shift.tx = px - x1 / 2;
-      if (py < y0 + 30 || py > y1 - 50) shift.ty = py - (y0 + y1) / 2;
+      const x1 = side ? sh.offsetLeft : W, edge = wall ? 90 : 40, y1 = side ? H : sh.offsetTop, y0 = side ? 0 : 110; // sous les boutons du haut
+      if (px < edge || px > x1 - edge) shift.tx = px - x1 / 2;
+      if (py < y0 + 30 || py > y1 - 50 || sheetState.mode === 'room') shift.ty = py - (y0 + y1) / 2;
     }
   }
   dirty = true;
@@ -1351,11 +1593,11 @@ function openItemSheet() {
     const base = basePart(def);
     if (!parts.includes(sheetState.part)) sheetState.part = base;
     const same = cur().items.filter(i => i.type === item.type).length;
-    const TOOLS = [['move', '✥', 'Déplacer'], ['rotate', '⟳', 'Tourner'], ['scale', '⤢', 'Taille'], ['color', '🎨', 'Couleurs']];
+    const TOOLS = [['move', '✥', 'Déplacer'], ['rotate', '⟳', 'Tourner'], ['color', '🎨', 'Couleurs'], ['more', '⋯', 'Plus']];
     const custom = !!def.custom;
     const panels = {
       none: '',
-      move: `<p class="hint tool-hint">Fais glisser le meuble avec le doigt.${def.mount === 'wall' ? ' Il se colle tout seul au mur le plus proche.' : def.mount === 'surface' ? ' Il se pose tout seul sur le meuble en dessous.' : ''}</p>`,
+      move: `<p class="gap-note" id="gap-note" role="status"></p><div class="move-row"><p class="hint">Fais glisser le meuble avec le doigt.${def.mount === 'wall' ? ' Il se colle tout seul au mur le plus proche.' : def.mount === 'surface' ? ' Il se pose tout seul sur le meuble en dessous.' : ''}</p>${def.mount === 'wall' ? '' : '<button class="btn" data-a="rot90">↻ Quart de tour</button>'}</div>`,
       rotate: `<p class="hint tool-hint">Fais tourner ton doigt autour du meuble, ou utilise les boutons.</p>
         <div class="actions">
           <button class="act" data-a="rotL"><b>⟲</b>Un peu</button>
@@ -1371,7 +1613,14 @@ function openItemSheet() {
           <label class="field" style="grid-column: 1 / -1">Distance du sol (cm)<input type="number" inputmode="numeric" data-pos="y" value="${Math.round((item.y || 0) * 100)}"></label>
         </div>
         <button class="btn block" data-a="resetSize">↺ Taille d'origine</button>`,
+      more: `<div class="actions main">
+          <button class="act" data-tool="scale"><b>⤢</b>Taille</button>
+          <button class="act" data-a="dup"><b>⧉</b>Dupliquer</button>
+          <button class="act" data-a="${custom ? 'workshop' : 'copyWorkshop'}"><b>🛠️</b>Forme</button>
+          <button class="act danger" data-a="del"><b>🗑</b>Supprimer</button>
+        </div>`,
       color: `
+        ${parts.length ? '<div class="scope" id="scope"></div>' : ''}
         ${parts.length > 1 ? `<div class="section"><h3>Quelle partie ?</h3><div class="part-list">${parts.map(p => {
           const spec = partSpec(item, p), isBase = p === base;
           return `<button class="part ${p === sheetState.part ? 'on' : ''}" data-part="${p}" aria-pressed="${p === sheetState.part}">
@@ -1379,25 +1628,20 @@ function openItemSheet() {
             <span class="pname">${isBase ? 'Couleur de base' : esc(partLabel(item, p))}<small>${isBase ? esc(partLabel(item, p)) : followsBase(item, p) ? 'Comme la couleur de base' : `Couleur différente · ${esc(colorName(spec.color))}`}</small></span></button>`;
         }).join('')}</div></div>` : ''}
         <div id="mat-ed">${parts.length ? '' : '<p class="hint">Les couleurs de ce meuble ne se changent pas.</p>'}</div>
-        ${same > 1 && parts.length ? `<button class="btn block" data-a="applySame">Mettre ces couleurs sur les ${same} « ${esc(def.label)} »</button>` : ''}
+        ${same > 1 && parts.length && !custom ? `<button class="btn block" data-a="applySame">Mettre ces couleurs sur les ${same} « ${esc(def.label)} »</button>` : ''}
         ${hasHandles ? `<div class="section"><h3>Poignées</h3><div class="row" role="group" aria-label="Poignées">
           <button class="chip ${item.noHandles ? '' : 'on'}" data-handles="1" aria-pressed="${!item.noHandles}">Avec</button>
           <button class="chip ${item.noHandles ? 'on' : ''}" data-handles="0" aria-pressed="${!!item.noHandles}">Sans</button>
           ${others ? `<button class="chip" data-a="sameHandles">Pareil sur les ${same} « ${esc(def.label)} »</button>` : ''}
         </div></div>` : ''}`,
     };
-    body.innerHTML = `
-      <div class="tools" role="group" aria-label="Que veux-tu faire ?">${TOOLS.map(([k, i, l]) =>
-        `<button data-tool="${k}" class="${tool === k ? 'on' : ''}" aria-pressed="${tool === k}"><b>${i}</b>${l}</button>`).join('')}</div>
+    const tools = TOOLS.map(([k, i, l]) => `<button data-tool="${k}" class="${tool === k ? 'on' : !tool && k === 'move' ? 'go' : ''}" aria-pressed="${tool === k}"><b>${i}</b>${l}</button>`).join('');
+    body.innerHTML = moving ? `${panels[tool]}<div class="ends"><button class="btn" data-end="">Annuler</button><button class="btn primary" data-end="1">C'est bon</button></div>`
+      : `<div class="tools" role="group" aria-label="Que veux-tu faire ?">${tools}</div>
       ${panels[tool || 'none']}
       ${!tool && def.stairs && levelAt(1) ? `<button class="btn block primary" data-a="upstairs">↑ Monter : ${esc(levelName(levelAt(1)))}</button>` : ''}
-      ${tool && tool !== 'move' ? '' : `
-        ${def.photo ? `<div class="row photo-row"><button class="btn" style="flex:1" data-a="photo">🖼️ ${item.photo ? 'Changer la photo' : 'Mettre ma photo'}</button>${item.photo ? '<button class="btn" data-a="nophoto">Retirer</button>' : ''}</div>` : ''}
-        <div class="actions main">
-          <button class="act" data-a="dup"><b>⧉</b>Dupliquer</button>
-          <button class="act" data-a="${custom ? 'workshop' : 'copyWorkshop'}"><b>🛠️</b>${custom ? 'Atelier' : 'Personnaliser'}</button>
-          <button class="act danger" data-a="del"><b>🗑</b>Supprimer</button>
-        </div>`}`;
+      ${!tool && def.photo ? `<div class="row photo-row"><button class="btn" style="flex:1" data-a="photo">🖼️ ${item.photo ? 'Changer la photo' : 'Mettre ma photo'}</button>${item.photo ? '<button class="btn" data-a="nophoto">Retirer</button>' : ''}</div>` : ''}`;
+    body.querySelectorAll('[data-end]').forEach(b => b.onclick = () => endDraft(!!b.dataset.end));
     const strip = body.querySelector('.part-list'), chosen = strip?.querySelector('.on');
     if (chosen) strip.scrollLeft = chosen.offsetLeft - strip.offsetLeft - 40;
     const ed = body.querySelector('#mat-ed');
@@ -1422,12 +1666,13 @@ function openItemSheet() {
       if (!follows) {
         ed.appendChild(materialEditor(spec, MATERIALS, () => applyPart(item, part), () => { commit(); refreshPartList(item); }));
         const back = document.createElement('button');
-        back.className = 'btn block'; back.id = 'part-origin'; back.textContent = "↺ Remettre la couleur d'origine";
+        back.className = 'btn block'; back.id = 'part-origin'; back.textContent = custom ? '↺ Remettre la couleur du modèle' : "↺ Remettre la couleur d'origine";
         back.onclick = () => { Object.assign(spec, { mat: o.mat, color: o.color, gloss: o.gloss ?? 0.3 }); applyPart(item, part); commit(); refreshSheet(); };
         ed.appendChild(back);
         refreshPartList(item);
       }
     }
+    drawScope(item);
     body.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(tool === b.dataset.tool ? null : b.dataset.tool));
     body.querySelectorAll('[data-part]').forEach(b => b.onclick = () => { sheetState.part = b.dataset.part; refreshSheet(); });
     body.querySelectorAll('[data-handles]').forEach(b => b.onclick = () => {
@@ -1444,10 +1689,35 @@ function openItemSheet() {
     if (rIn) rIn.oninput = () => { item.rot = +rIn.value; body.querySelector('#rot-val').textContent = item.rot + '°'; placeObj(itemObjs.get(item.id), item); };
     if (rIn) rIn.onchange = () => commit();
   }, selectedId);
+  $('#sheet-title').innerHTML = `${esc(def.label)}<small>${[item.w, item.d, item.h].map(x => Math.round(x * 100)).join(' × ')} cm</small>`;
+  dirty = true;
+}
+// En haut de « Couleurs » : ce qui va changer, et pour un meuble de l'atelier, le lien avec son modèle
+function drawScope(item) {
+  const el = $('#scope'); if (!el) return;
+  const ct = modelOf(item);
+  if (!ct) { el.innerHTML = '<p>Tu changes <b>ce meuble seulement</b>.</p>'; return; }
+  const name = `« ${esc(ct.label)} »`, others = copiesOf(ct).length - 1;
+  el.innerHTML = !ownColors(item).length ? `<p>Il a les <b>couleurs du modèle</b> ${name}. Si tu les changes ici, tu changes <b>ce meuble seulement</b>.</p>`
+    : `<p>Il a <b>ses propres couleurs</b>. Le modèle ${name} n'a pas changé.</p>
+      <div class="ends"><button class="btn" data-model="take">Reprendre celles du modèle</button><button class="btn" data-model="give">Les donner au modèle</button></div>
+      ${others ? `<p class="hint">Les donner au modèle change aussi ${others > 1 ? `les ${others} autres` : 'l\'autre'}, sauf ${others > 1 ? 'ceux qui ont' : 's\'il a'} ${others > 1 ? 'leurs' : 'ses'} propres couleurs.</p>` : ''}`;
+  el.querySelectorAll('[data-model]').forEach(b => b.onclick = () => {
+    if (b.dataset.model === 'take') {
+      for (const [k, p] of Object.entries(ct.parts)) item.parts[k] = plainPart(p);
+      for (const k of Object.keys(ct.parts)) setPartMaterial(item, k);
+      commit(); refreshSheet(); toast('Couleurs du modèle remises', 4000, true);
+    } else {
+      const next = JSON.parse(JSON.stringify(ct));
+      for (const k of Object.keys(next.parts)) Object.assign(next.parts[k], plainPart(partSpec(item, k)));
+      changeModel(next); refreshSheet(); toast(`Le modèle « ${ct.label} » a ces couleurs`, 4000, true);
+    }
+  });
 }
 // Met à jour les pastilles et les noms de couleur sans redessiner (ni faire défiler) le panneau.
 function refreshPartList(item) {
   const def = CATALOG[item.type];
+  drawScope(item);
   document.querySelectorAll('#sheet-body .part').forEach(b => {
     const p = b.dataset.part, spec = partSpec(item, p);
     b.querySelector('.dot').style.background = spec.color;
@@ -1476,8 +1746,7 @@ function itemAction(item, a) {
   else if (a === 'dup') {
     const copy = JSON.parse(JSON.stringify(item)); copy.id = uid();
     const off = 0.3; copy.x += off; copy.z += off;
-    v.items.push(copy); createItemObj(copy); placeItem(copy, copy.x, copy.z); commit(); select(copy.id, 'move');
-    toast('Copie créée : fais-la glisser pour la placer');
+    startDraft(copy, true); createItemObj(copy); placeItem(copy, copy.x, copy.z); select(copy.id, 'move');
   } else if (a === 'del') {
     v.items = v.items.filter(i => i.id !== item.id);
     const obj = itemObjs.get(item.id); itemsGroup.remove(obj); disposeObj(obj); itemObjs.delete(item.id);
@@ -1496,7 +1765,7 @@ function itemAction(item, a) {
     rebuildItem(item); commit(); refreshSheet();
   } else if (a === 'workshop') {
     const ct = store.customTypes.find(c => 'custom:' + c.id === item.type);
-    if (ct) startWorkshop(ct);
+    if (ct) startWorkshop(ct, { item });
   } else if (a === 'photo') { pickPhoto(item);
   } else if (a === 'nophoto') { delete item.photo; rebuildItem(item); commit(); refreshSheet();
   } else if (a === 'copyWorkshop') {
@@ -1505,7 +1774,7 @@ function itemAction(item, a) {
     for (const [k, p] of Object.entries(def.parts)) { const { base, ...spec } = partSpec(item, k); parts[k] = spec; }
     const ct = { id: uid(), label: def.label + ' (perso)', y: def.y, mount: def.mount === 'wall' || def.mount === 'surface' ? def.mount : 'floor', parts,
       shapes: [{ k: 'cat', t: item.type, p: 'main', ...(item.noHandles ? { noHandles: true } : {}), w: item.w, d: item.d, h: item.h, x: 0, y: 0, z: 0, ry: 0 }] };
-    startWorkshop(ct, { replaceItemId: item.id, isNew: true });
+    startWorkshop(ct, { replaceItemId: item.id, isNew: true, from: def.label });
   }
 }
 
@@ -1515,13 +1784,14 @@ function openSurfaceSheet(s) {
   const v = cur();
   const isWall = s.kind === 'wall';
   const room = !isWall && ROOMS.find(r => r.id === s.key);
-  const title = isWall ? (s.key === '*' ? 'Tous les murs' : 'Mur') : `Sol — ${room.name}`;
+  const title = isWall ? (s.key === '*' ? 'Tous les murs' : s.keys ? `Murs — ${s.name}` : 'Mur') : `Sol — ${room.name}`;
   openSheet('surface', title, body => {
     const getSpec = () => isWall ? (v.walls[s.key] ||= { ...(v.walls['*'] || DEFAULT_WALL) }) : (v.floors[s.key] ||= { ...defaultFloors()[s.key] });
     const spec = getSpec();
     body.innerHTML = '';
     body.appendChild(surfaceEditor(spec, isWall ? WALL_MATERIALS : FLOOR_MATERIALS, () => {
       if (isWall && s.key === '*') { for (const k of Object.keys(v.walls)) if (k !== '*') delete v.walls[k]; }
+      for (const k of s.keys || []) if (k !== s.key) v.walls[k] = { ...spec };
       applySurfaces();
     }, commit));
     const b = document.createElement('button');
@@ -1535,9 +1805,9 @@ function openSurfaceSheet(s) {
     }
     if (b.textContent) body.appendChild(b);
     const hint = document.createElement('p'); hint.className = 'hint';
-    hint.textContent = isWall ? 'Chaque face de mur se peint séparément : touche le mur depuis la pièce voulue.' : 'Touche un autre sol pour le modifier.';
+    hint.textContent = isWall ? s.keys ? 'Pour un seul mur, touche-le directement dans la 3D.' : 'Chaque face de mur se peint séparément. Touche un autre mur pour le peindre aussi.' : 'Touche un autre sol pour le modifier.';
     body.appendChild(hint);
-  }, `${s.kind}:${s.key}`);
+  }, `${s.kind}:${s.keys ? 'pièce ' : ''}${s.key}`);
 }
 
 // --- Catalogue ---
@@ -1557,7 +1827,11 @@ function openCatalog() {
         list.innerHTML = found.length ? `<div class="grid">${found.map(card).join('')}</div>`
           : `<p class="hint">Rien trouvé pour « ${esc(query)} ». Essaie un mot plus simple, ou fabrique-le toi-même.</p><button class="btn block" data-new="1">🛠️ Créer un meuble</button>`;
       } else if (!cat) {
-        list.innerHTML = `<div class="grid cats">${[...CATEGORIES.slice(1), CATEGORIES[0]].map(([k, l]) => `<button class="card" data-cat="${k}">${k === 'perso' ? '<div class="ph">🛠️</div>' : `<img alt="" data-thumb="${CAT_IMG[k]}">`}<span>${l}</span></button>`).join('')}</div>`;
+        const rank = ([k]) => k === 'ikea' ? 0 : k === 'perso' ? 2 : 1, cats = [...CATEGORIES].sort((x, y) => rank(x) - rank(y));
+        const room = focused || roomAt(controls.target.x, controls.target.z), ideas = room ? suggestionsFor(room, PLAN.draw).filter(t => CATALOG[t]) : [];
+        list.innerHTML = `<button class="shop" data-shop><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v8H3zM7 8v3M11 8v4M15 8v3M19 8v4"/></svg><span>Un meuble vu en magasin ?<small>Donne ses mesures et essaie-le ici</small></span><b class="caret">›</b></button>
+          ${ideas.length ? `<div class="section"><h3>Idées · ${esc(room.name)}</h3></div><div class="grid">${ideas.map(t => card([t, CATALOG[t]])).join('')}</div>` : ''}
+          <div class="section"><h3>Tout le catalogue</h3></div><div class="grid cats">${cats.map(([k, l]) => `<button class="card" data-cat="${k}">${k === 'perso' ? '<div class="ph">🛠️</div>' : `<img alt="" data-thumb="${CAT_IMG[k]}">`}<span>${l}</span></button>`).join('')}</div>`;
       } else {
         const sections = catalogSections(cat);
         list.innerHTML = `<div class="cat-head"><button class="btn back" data-cat="">‹ Catégories</button><h3>${CATEGORIES.find(([k]) => k === cat)[1]}</h3></div>
@@ -1574,6 +1848,7 @@ function openCatalog() {
         const title = list.querySelector(`[data-sec="${b.dataset.jump}"]`), bar = list.querySelector('.jump');
         body.scrollTo({ top: body.scrollTop + title.getBoundingClientRect().top - body.getBoundingClientRect().top - bar.offsetHeight - body.querySelector('.search').offsetHeight - 6, behavior: 'smooth' });
       });
+      list.querySelector('[data-shop]')?.addEventListener('click', () => openMeasures());
       list.querySelector('[data-new]')?.addEventListener('click', () => startWorkshop(null));
       list.querySelectorAll('img[data-thumb]').forEach(img => requestThumb(img.dataset.thumb, url => { img.src = url; }));
     };
@@ -1581,6 +1856,28 @@ function openCatalog() {
     q.onkeydown = e => { if (e.key === 'Enter') q.blur(); };
     draw();
   });
+}
+// Un meuble vu en magasin : le type le plus proche, ses mesures, et on l'essaie
+function openMeasures(type = null, size = null) {
+  const room = focused || roomAt(controls.target.x, controls.target.z);
+  openSheet('measures', type ? CATALOG[type].label : 'Quel meuble as-tu vu ?', body => {
+    if (!type) {
+      body.innerHTML = `<div class="grid">${SHOP_TYPES.filter(t => CATALOG[t]).map(t => `<button class="card" data-type="${t}"><img alt="" data-thumb="${t}"><span>${esc(CATALOG[t].label)}</span></button>`).join('')}</div><button class="btn block" data-back>‹ Retour au catalogue</button>`;
+      body.querySelectorAll('[data-type]').forEach(b => b.onclick = () => openMeasures(b.dataset.type));
+      body.querySelectorAll('img[data-thumb]').forEach(img => requestThumb(img.dataset.thumb, url => { img.src = url; }));
+      body.querySelector('[data-back]').onclick = openCatalog;
+      return;
+    }
+    const dims = size || CATALOG[type].dims.map(v => Math.round(v * 100));
+    body.innerHTML = `<p class="hint first">Recopie les mesures de l'étiquette ou du site.</p>
+      <div style="display:grid;gap:10px">${['Largeur', 'Profondeur', 'Hauteur'].map((l, i) => `<div class="field"><span>${l}</span><div class="cm"><button data-by="-5" data-i="${i}" aria-label="${l} : enlever 5 cm">−</button><label><input type="text" inputmode="decimal" data-i="${i}" value="${dims[i]}" aria-label="${l} en cm"> cm</label><button data-by="5" data-i="${i}" aria-label="${l} : ajouter 5 cm">＋</button></div></div>`).join('')}</div>
+      <div class="ends"><button class="btn" data-back>‹ Autre meuble</button><button class="btn primary" data-try>L'essayer${room ? ' ici' : ''}</button></div>`;
+    const ins = [...body.querySelectorAll('input[data-i]')], read = i => Math.round(Math.max(1, Math.min(1000, parseFloat(ins[i].value.replace(',', '.')) || dims[i])) * 10) / 10;
+    ins.forEach((el, i) => { el.onchange = () => { el.value = read(i); }; });
+    body.querySelectorAll('[data-by]').forEach(b => b.onclick = () => { const i = +b.dataset.i; ins[i].value = Math.max(5, read(i) + +b.dataset.by); });
+    body.querySelector('[data-back]').onclick = () => openMeasures();
+    body.querySelector('[data-try]').onclick = () => { const [w, d, h] = [0, 1, 2].map(i => read(i) / 100); closeSheet(); addItem(type, { w, d, h }); };
+  }, 'measures:' + type);
 }
 // Recherche : sans accents ni pluriel ; chaque mot doit commencer un mot du nom, de la rubrique ou d'un synonyme
 const plain = t => t.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -1665,36 +1962,70 @@ function floorOf(id) {
   return { kind: 'floor', key: id, point: new THREE.Vector3(c.x, 0, c.y) };
 }
 const m2 = a => `${a.toFixed(1).replace('.', ',')} m²`;
-function openRooms() {
-  openSheet('rooms', 'Pièces & murs', body => {
+// Les faces de murs qui donnent dans une pièce
+function facesOf(room) {
+  return apt.walls.filter(w => !w.data.railing).flatMap(w => ['a', 'b'].filter(side => {
+    const { a, u, n, L, T } = w.data, off = (T / 2 + 0.06) * (side === 'a' ? 1 : -1);
+    return [0.1, 0.3, 0.5, 0.7, 0.9].some(t => roomAt(a[0] + u[0] * L * t + n[0] * off, a[1] + u[1] * L * t + n[1] * off) === room);
+  }).map(side => w.keys[side]));
+}
+// Une pièce : on s'en approche, et tout ce qu'on peut y faire est là
+function openRoom(room) {
+  focusRoom(room);
+  openSheet('room', room.name, body => {
+    const faces = facesOf(room);
     body.innerHTML = `
-      <p class="hint first">Touche une pièce pour t'en approcher.</p>
-      <div class="list">
-        <div class="li"><button class="grow go" data-go="*"><span class="t">${LEVELS.length > 1 ? 'Toute la maison' : 'Tout l\'appartement'}</span><span class="s">${m2(ROOMS.reduce((a, r) => a + roomArea(r), 0))}</span></button></div>
-        ${[...LEVELS].reverse().map(l => (LEVELS.length > 1 ? `<h3 class="level-title">${esc(levelName(l))}</h3>` : '') + l.rooms.map(r => `<div class="li"><button class="grow go" data-go="${esc(r.id)}"><span class="t">${esc(r.name)}</span><span class="s">${m2(roomArea(r))}</span></button>
-          <button class="btn small" data-floor="${esc(r.id)}">🎨 Sol</button></div>`).join('')).join('')}
-      </div>
-      <div class="section"><h3>Murs</h3>
-        <button class="btn block" data-allwalls="1">🎨 Peindre tous les murs</button>
-        <p class="hint">Pour un seul mur, ferme ce panneau et touche le mur.</p>
-        <div class="row" role="group" aria-label="Hauteur des murs à l'écran" style="margin-top:12px">
-          ${[['auto', 'Murs automatiques'], ['high', 'Hauts'], ['low', 'Bas']].map(([k, l]) => `<button class="chip ${wallMode === k ? 'on' : ''}" data-wm="${k}" aria-pressed="${wallMode === k}">${l}</button>`).join('')}
-        </div><p class="hint">« Automatiques » : les murs devant toi s'effacent pour laisser voir la pièce.</p></div>
-      <div class="section"><h3>Portes</h3>
-        <div class="row"><button class="btn" style="flex:1" data-doors="open">🚪 Tout ouvrir</button><button class="btn" style="flex:1" data-doors="close">Tout fermer</button></div></div>
-      ${isEditable(PLAN) ? '<div class="section"><h3>Plan</h3><button class="btn block" data-editplan>📐 Modifier le plan</button><p class="hint">Pièces, portes et fenêtres. Tes meubles et tes couleurs sont conservés.</p></div>' : '<p class="hint">Le plan de cet appartement a été importé : ses murs, portes et fenêtres ne se modifient pas encore dans l\'app.</p>'}`;
-    const ep = body.querySelector('[data-editplan]'); if (ep) ep.onclick = editPlan;
-    body.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
-      const r = ROOMS.find(x => x.id === b.dataset.go);
-      if (view === 'eye' && !r) setView('3d'); else focusRoom(r || null);
-      closeSheet();
-    });
-    body.querySelectorAll('[data-floor]').forEach(b => b.onclick = () => {
-      showLevel(LEVELS.find(l => l.rooms.some(r => r.id === b.dataset.floor)).id); openSurfaceSheet(floorOf(b.dataset.floor));
-    });
-    body.querySelectorAll('[data-wm]').forEach(b => b.onclick = () => { wallMode = b.dataset.wm; localStorage.setItem('sajun-home:walls', wallMode); dirty = true; refreshSheet(); });
-    body.querySelector('[data-allwalls]').onclick = () => openSurfaceSheet({ kind: 'wall', key: '*' });
-    body.querySelectorAll('[data-doors]').forEach(b => b.onclick = () => { setAllDoors(b.dataset.doors === 'close'); toast(b.dataset.doors === 'close' ? 'Portes fermées' : 'Portes ouvertes'); });
+      <div class="ends"><button class="btn primary" data-r="add">＋ Ajouter ici</button><button class="btn" data-r="enter">Entrer</button></div>
+      <div class="ends">${faces.length ? '<button class="btn" data-r="walls">🎨 Murs</button>' : ''}<button class="btn" data-r="floor">🎨 Sol</button></div>`;
+    const on = (k, fn) => { const b = body.querySelector(`[data-r=${k}]`); if (b) b.onclick = fn; };
+    on('add', openCatalog);
+    on('enter', () => { closeSheet(); setView('eye', room); });
+    on('walls', () => openSurfaceSheet({ kind: 'wall', key: faces[0], keys: faces, name: room.name }));
+    on('floor', () => openSurfaceSheet(floorOf(room.id)));
+  }, 'room:' + room.id);
+  $('#sheet-title').innerHTML = `${esc(room.name)}<small>${m2(roomArea(room))}</small>`;
+}
+
+// --- Montrer : image, invitation, photo réaliste, liste des meubles ---
+function openShow() {
+  const row = (k, icon, t, s) => `<button class="li" data-s="${k}"><span style="font-size:24px">${icon}</span><span class="grow" style="text-align:left"><span class="t">${t}</span><span class="s">${s}</span></span><span class="caret">›</span></button>`;
+  openSheet('show', 'Montrer', body => {
+    body.innerHTML = `<div class="list">
+      ${row('image', '🖼️', 'Envoyer une image', 'Ce que tu vois en ce moment')}
+      ${row('invite', '👥', 'Inviter quelqu\'un', 'Pour voir et changer l\'appart avec toi')}
+      ${row('photo', '📷', 'Photo réaliste', 'Une IA transforme ton image en vraie photo')}
+      ${row('list', '🧾', 'Liste des meubles', 'Avec leurs mesures, pour les achats')}</div>`;
+    const on = { image: sendImage, invite: () => shareProject(projects.current()), photo: openCapture, list: openList };
+    body.querySelectorAll('[data-s]').forEach(b => b.onclick = on[b.dataset.s]);
+  });
+}
+const shotName = () => `amenagement-${cur().name.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}.jpg`;
+async function sendImage() {
+  const blob = await (await fetch(captureImage())).blob(), file = new File([blob], shotName(), { type: 'image/jpeg' });
+  if (!navigator.canShare?.({ files: [file] })) { downloadBlob(blob, shotName()); return toast('Image enregistrée'); }
+  try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') toast('Partage impossible pour le moment'); }
+}
+function openList() {
+  const groups = new Map(); // pièce → meubles identiques regroupés
+  for (const it of cur().items) {
+    const def = CATALOG[it.type]; if (!def) continue;
+    const l = LEVELS.find(l => l.id === levelIdOf(it)); if (!l) continue;
+    const room = l.rooms.find(r => inPolygon(r.polygon, it.x, it.z))?.name || 'Ailleurs', dims = [it.w, it.d, it.h].map(x => Math.round(x * 100)).join(' × ') + ' cm';
+    if (!groups.has(room)) groups.set(room, new Map());
+    const g = groups.get(room), k = `${def.label}|${dims}`; g.set(k, { label: def.label, dims, n: (g.get(k)?.n || 0) + 1 });
+  }
+  const rooms = [...groups].map(([name, g]) => [name, [...g.values()].sort((a, b) => a.label.localeCompare(b.label, 'fr'))]);
+  const line = x => `${x.n > 1 ? `${x.n} × ` : ''}${x.label}`;
+  openSheet('list', 'Liste des meubles', body => {
+    body.innerHTML = rooms.length ? `<p class="hint first">Largeur × profondeur × hauteur.</p>
+      ${rooms.map(([name, list]) => `<div class="section"><h3>${esc(name)}</h3><div class="list buy">${list.map(x => `<div class="li"><div class="grow"><div class="t">${esc(line(x))}</div><div class="s">${x.dims}</div></div></div>`).join('')}</div></div>`).join('')}
+      <button class="btn block primary" data-send>Envoyer la liste</button>` : '<p class="hint first">Cette version n\'a pas encore de meuble.</p>';
+    const b = body.querySelector('[data-send]');
+    if (b) b.onclick = async () => {
+      const text = `${cur().name}\n` + rooms.map(([name, list]) => `\n${name}\n${list.map(x => `- ${line(x)} : ${x.dims}`).join('\n')}`).join('\n');
+      if (navigator.share) { try { return await navigator.share({ title: 'Liste des meubles', text }); } catch (e) { if (e.name === 'AbortError') return; } }
+      toast(await copyText(text) ? 'Liste copiée' : 'Copie impossible');
+    };
   });
 }
 
@@ -1772,6 +2103,66 @@ function openVersions() {
     body.querySelectorAll('[data-exp]').forEach(b => b.onclick = () => exportFile([store.versions.find(x => x.id === b.dataset.exp)]));
   });
 }
+// --- Comparer deux versions ---
+function copyVersion() { // une copie pour essayer autre chose ; l'originale ne bouge plus
+  const v = JSON.parse(JSON.stringify(cur()));
+  v.id = uid(); v.created = v.updated = Date.now(); v.name = uniqueName(`${cur().name} v2`.slice(0, 60));
+  store.versions.push(v); switchVersion(v.id);
+  return v;
+}
+function startCompare() {
+  $('#toast').classList.remove('show', 'undoable');
+  if (store.versions.length < 2) {
+    openSheet('compare', 'Comparer deux idées', body => {
+      body.innerHTML = `<p class="hint first" style="font-size:14.5px">Tu n'as qu'une version de ton appart. Fais-en une copie, change ce que tu veux dedans, puis reviens ici pour voir les deux l'une au-dessus de l'autre.</p>
+        <button class="btn block primary" data-copy>Faire une copie et essayer autre chose</button>`;
+      body.querySelector('[data-copy]').onclick = () => { const v = copyVersion(); closeSheet(); toast(`Tu es dans la copie « ${v.name} ». L'originale est gardée.`, 4500); };
+    });
+    return;
+  }
+  closeSheet();
+  const here = store.currentId, other = store.versions.filter(v => v.id !== here).sort((a, b) => b.updated - a.updated)[0].id;
+  shift.x = shift.y = shift.tx = shift.ty = 0; applyShift();
+  document.body.classList.add('comparing');
+  if (view === 'eye') view = '3d';
+  compare = openCompare({
+    renderer, scene, camera, canvas, versions: () => store.versions, take: id => takeScene(id, here),
+    frame() { dirty = true; },
+    done(id) {
+      compare = null; controls.areaAt = null; document.body.classList.remove('comparing');
+      if (id && id !== here) { switchVersion(id); toast(`On continue avec « ${cur().name} ». L'autre est gardée.`, 3500); }
+      else rebuildScene();
+      apt.doors.forEach(d => { d.pivot.rotation.y = d.target; });
+      resize(); setView(view, focused, 0);
+    },
+  }, [here, other]);
+  controls.areaAt = compare.areaAt;
+  resize(); setView(view, focused, 0);
+}
+// Fabrique la scène d'une version et la met de côté : show() la remet en place sans rien reconstruire
+function takeScene(id, back) {
+  const blank = () => new THREE.MeshBasicMaterial();
+  selectedId = null; store.currentId = id; rebuildScene(); store.currentId = back;
+  const objs = [...itemObjs.values()], floors = apt.floors.map(f => f.material), walls = apt.walls.map(w => [w.arr[4], w.arr[5]]);
+  const doors = apt.doors.map(d => d.target);
+  // les prochains changements ne doivent pas jeter ce qu'on garde
+  objs.forEach(o => itemsGroup.remove(o)); itemObjs.clear();
+  apt.floors.forEach(f => { f.material = blank(); });
+  apt.walls.forEach(w => { if (!w.data.railing) { w.arr[4] = blank(); w.arr[5] = blank(); } });
+  return {
+    show() {
+      itemsGroup.clear(); itemsGroup.add(...objs);
+      apt.floors.forEach((f, i) => { f.material = floors[i]; });
+      apt.walls.forEach((w, i) => { if (!w.data.railing) [w.arr[4], w.arr[5]] = walls[i]; });
+      apt.doors.forEach((d, i) => { d.target = d.pivot.rotation.y = doors[i]; });
+    },
+    dispose() {
+      itemsGroup.clear(); objs.forEach(disposeObj);
+      apt.floors.forEach(f => { f.material = blank(); }); apt.walls.forEach(w => { if (!w.data.railing) { w.arr[4] = blank(); w.arr[5] = blank(); } });
+      floors.forEach(m => m.dispose()); apt.walls.forEach((w, i) => { if (!w.data.railing) walls[i].forEach(m => m.dispose()); });
+    },
+  };
+}
 function bindFiles(body) { // sauvegarde dans un fichier, en plus de l'enregistrement en ligne
   body.querySelector('[data-x=export]').onclick = () => exportFile(store.versions);
   body.querySelector('[data-x=import]').onclick = () => $('#file-import').click();
@@ -1847,7 +2238,7 @@ const pressing = new Set();
 addEventListener('pointerdown', e => pressing.add(e.pointerId), true);
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => pressing.delete(e.pointerId), true);
 
-const isBusy = () => !!drag || pressing.size > 0 || !!document.querySelector('.ws, .pe') // atelier, éditeur de plan
+const isBusy = () => !!drag || !!compare || !!moving || !!walls.draft || pressing.size > 0 || !!document.querySelector('.ws, .pe') // atelier, éditeur de plan
   || !!document.activeElement?.matches?.('textarea, input:not([type=range]):not([type=color]):not([type=checkbox]):not([type=file])');
 
 const sync = createSync({
@@ -1958,6 +2349,15 @@ function openProjects() {
           <button class="btn" data-act="rename">✏️ Renommer</button><button class="btn danger" data-act="del">${projectSync.isOwner(p) ? '🗑 Supprimer' : '🚪 Quitter'}</button></div>` : ''}`).join('')}</div>
       <button class="btn block" data-newproj>＋ Nouveau projet</button>
       <p class="hint">Un projet = un appartement.</p></div>
+      <div class="section"><h3>Cet appartement · ${m2(ROOMS.reduce((a, r) => a + roomArea(r), 0))}</h3>
+        ${isEditable(PLAN) ? '<button class="btn block" data-editplan>📐 Modifier le plan</button><p class="hint">Pièces, portes, fenêtres et étages. Tes meubles et tes couleurs sont conservés.</p>' : ''}
+        <p class="hint">Pour déplacer un mur, une porte ou une fenêtre, touche-le dans la 3D.</p>
+        ${canRestore(PLAN) ? '<button class="btn block" data-origin>↺ Revenir aux murs d\'origine</button>' : ''}
+        <p class="hint" style="margin:12px 0 6px">Murs à l'écran</p>
+        <div class="row" role="group" aria-label="Hauteur des murs à l'écran">
+          ${[['auto', 'Automatiques'], ['high', 'Hauts'], ['low', 'Bas']].map(([k, l]) => `<button class="chip ${wallMode === k ? 'on' : ''}" data-wm="${k}" aria-pressed="${wallMode === k}">${l}</button>`).join('')}</div>
+        <p class="hint" style="margin:12px 0 6px">Toutes les portes</p>
+        <div class="row"><button class="chip" data-doors="open">Ouvrir</button><button class="chip" data-doors="close">Fermer</button></div></div>
       <div class="section"><h3>Réglages</h3>
         <label class="li switch"><span class="grow"><span class="t">🧲 Aimant</span><span class="s">Les meubles se collent aux murs et s'alignent</span></span><input type="checkbox" role="switch" data-snap ${snapOn ? 'checked' : ''}></label>
         <button class="btn block" data-help>❓ Mode d'emploi</button>
@@ -1971,6 +2371,10 @@ function openProjects() {
       <button class="btn block" data-cloud="out" style="margin-top:18px">Se déconnecter</button>`;
     bindMenus(body); bindFiles(body);
     body.querySelector('[data-snap]').onchange = e => setSnap(e.target.checked);
+    const og = body.querySelector('[data-origin]'); if (og) og.onclick = () => { closeSheet(); keepPlan(restore(PLAN), 'Les murs d\'origine sont revenus'); };
+    const ep = body.querySelector('[data-editplan]'); if (ep) ep.onclick = editPlan;
+    body.querySelectorAll('[data-wm]').forEach(b => b.onclick = () => { wallMode = b.dataset.wm; localStorage.setItem('sajun-home:walls', wallMode); dirty = true; refreshSheet(); });
+    body.querySelectorAll('[data-doors]').forEach(b => b.onclick = () => { setAllDoors(b.dataset.doors === 'close'); toast(b.dataset.doors === 'close' ? 'Portes fermées' : 'Portes ouvertes', 3000, true); });
     body.querySelector('[data-help]').onclick = openHelp;
     body.querySelector('[data-update]').onclick = updateNow;
     bindAccount(body);
@@ -2061,18 +2465,17 @@ function openShare(id) {
 function startWorkshop(ct, opts = {}) {
   closeSheet();
   openWorkshop(ct, {
-    isNew: opts.isNew,
+    isNew: opts.isNew, from: opts.from,
+    count: ct && !opts.isNew ? copiesOf(ct).length : 0, own: !!opts.item && ownColors(opts.item).length > 0,
     save(newCt) {
-      const i = store.customTypes.findIndex(c => c.id === newCt.id);
-      if (i >= 0) store.customTypes[i] = newCt; else store.customTypes.push(newCt);
-      registerCustom(newCt);
-      thumbs.delete('custom:' + newCt.id);
-      // mettre à jour les meubles déjà posés (parties ajoutées / retirées)
-      for (const v of store.versions) for (const it of v.items) if (it.type === 'custom:' + newCt.id) {
-        for (const [k, p] of Object.entries(newCt.parts)) it.parts[k] ||= { mat: p.mat, color: p.color, gloss: p.gloss };
-        for (const k of Object.keys(it.parts)) if (!newCt.parts[k]) delete it.parts[k];
-      }
+      const known = store.customTypes.some(c => c.id === newCt.id);
       const old = opts.replaceItemId && cur().items.find(it => it.id === opts.replaceItemId);
+      if (known) {
+        const { count, kept } = changeModel(newCt);
+        toast(count < 2 && !kept ? 'Meuble mis à jour' : `Modèle mis à jour${kept ? `, ${kept > 1 ? `${kept} gardent leurs` : 'un garde ses'} couleurs` : ` : ${count} meubles ont changé`}`, 5000, true);
+        return;
+      }
+      putModel(newCt);
       if (old) { // la copie remplace le meuble d'origine, au même endroit
         const fresh = newItem('custom:' + newCt.id);
         Object.assign(old, { type: fresh.type, w: fresh.w, d: fresh.d, h: fresh.h, parts: fresh.parts });
@@ -2081,8 +2484,7 @@ function startWorkshop(ct, opts = {}) {
         toast(`« ${newCt.label} » enregistré dans Mes créations`);
       } else {
         saveStore(); rebuildScene();
-        if (i < 0) { addItem('custom:' + newCt.id); toast(`« ${newCt.label} » ajouté — il est aussi dans Mes créations`); }
-        else { commit(); toast('Meuble mis à jour'); }
+        addItem('custom:' + newCt.id); toast(`« ${newCt.label} » ajouté — il est aussi dans Mes créations`);
       }
     },
     toast, requestThumb,
@@ -2186,17 +2588,17 @@ function openCapture() {
   let style = localStorage.getItem('sajun-home:style') || '', light = 'jour';
   openModal('Photo réaliste', `
     <img class="shot" src="${url}" alt="Capture">
-    <p class="hint">${view !== 'eye' ? '💡 Encore mieux depuis la vue « Visite ».' : 'L\'app gratuite Gemini transforme cette image en vraie photo.'}</p>
+    <p class="hint">${view !== 'eye' ? '💡 Encore mieux en entrant dans une pièce : touche son nom, puis « Entrer ».' : 'Une appli d\'IA transforme cette image en vraie photo.'}</p>
     <div class="section"><h3>Style</h3><div class="row scroll">${STYLES.map(s => `<button class="chip ${s === style ? 'on' : ''}" data-style="${s}">${s || 'Libre'}</button>`).join('')}</div></div>
     <div class="section"><h3>Lumière</h3><div class="row"><button class="chip on" data-light="jour">☀️ Jour</button><button class="chip" data-light="soir">🌙 Soir</button></div></div>
-    <button class="btn block primary" id="cap-share" style="margin-top:14px">📤 Envoyer vers Gemini</button>
+    <button class="btn block primary" id="cap-share" style="margin-top:14px">📤 Envoyer l'image</button>
     <ol class="steps">
-      <li>Choisis <b>Gemini</b> dans la liste (ou ajoute l'image toi-même dans l'app).</li>
+      <li>Choisis ton appli d'IA dans la liste (ou ajoute l'image toi-même dans l'appli).</li>
       <li>Colle le texte : il est déjà copié.</li>
       <li>Demande des retouches : « un canapé en velours », « plus de plantes »…</li>
     </ol>
     <details class="section"><summary>Voir le texte et l'image</summary>
-      <textarea id="prompt" aria-label="Texte pour Gemini" style="margin-top:8px"></textarea>
+      <textarea id="prompt" aria-label="Texte pour l'IA" style="margin-top:8px"></textarea>
       <div class="row" style="margin-top:8px"><button class="btn" style="flex:1" id="cap-copy">📋 Copier le texte</button><button class="btn" style="flex:1" id="cap-dl">⬇️ Garder l'image</button></div>
     </details>`, body => {
     const ta = body.querySelector('#prompt');
@@ -2210,14 +2612,14 @@ function openCapture() {
       light = b.dataset.light; body.querySelectorAll('[data-light]').forEach(x => x.classList.toggle('on', x === b)); regen();
     });
     const blobP = fetch(url).then(r => r.blob());
-    const fname = `amenagement-${cur().name.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}.jpg`;
+    const fname = shotName();
     body.querySelector('#cap-copy').onclick = async () => toast(await copyText(ta.value) ? 'Texte copié ✔' : 'Copie impossible : sélectionne le texte à la main');
     body.querySelector('#cap-dl').onclick = async () => downloadBlob(await blobP, fname);
     body.querySelector('#cap-share').onclick = async () => {
       const copied = await copyText(ta.value);
       const file = new File([await blobP], fname, { type: 'image/jpeg' });
       if (navigator.canShare?.({ files: [file] })) {
-        try { await navigator.share({ files: [file], text: ta.value }); toast(copied ? 'Le texte est copié : colle-le dans Gemini' : 'Image partagée'); }
+        try { await navigator.share({ files: [file], text: ta.value }); toast(copied ? 'Le texte est copié : colle-le dans l\'appli' : 'Image partagée'); }
         catch (e) { if (e.name !== 'AbortError') toast('Partage impossible, enregistre l\'image'); }
       } else {
         downloadBlob(await blobP, fname);
@@ -2233,23 +2635,22 @@ function openCapture() {
 function openTips() { // au premier lancement
   openModal('Bienvenue dans Kutcho', `<div class="tips">
     <div><b>🗺️</b><p><strong>Bouge la vue comme une carte</strong>Un doigt pour te déplacer, deux doigts pour zoomer et tourner.</p></div>
-    <div><b>👆</b><p><strong>Touche ce que tu veux changer</strong>Un meuble, un mur, un sol ou une porte. Un meuble ne bouge que si tu choisis « Déplacer ».</p></div>
-    <div><b>＋</b><p><strong>Ajoute un meuble</strong>Avec le bouton « Meubles », en bas. Tu peux le chercher par son nom.</p></div>
+    <div><b>👆</b><p><strong>Touche ce que tu veux changer</strong>Le nom d'une pièce, un meuble, un mur ou une porte. Un meuble ne bouge que si tu choisis « Déplacer ».</p></div>
+    <div><b>＋</b><p><strong>Ajoute un meuble</strong>Avec le bouton « Ajouter », en bas. Tu peux le chercher par son nom, ou donner les mesures d'un meuble vu en magasin.</p></div>
     </div><button class="btn block primary" id="tips-ok">C'est parti</button>`, body => { body.querySelector('#tips-ok').onclick = closeModal; });
 }
 function openHelp() {
   openModal('Mode d\'emploi', `<div class="help">
     <p><b>Bouger la vue</b>, comme dans Google Earth : un doigt pour te déplacer, deux doigts pour zoomer et tourner. Glisse deux doigts ensemble vers le haut pour voir de côté, vers le bas pour voir de dessus.</p>
-    <p><b>Visite</b> : glisse un doigt pour regarder autour de toi, garde le doigt sur « Avancer » pour marcher, ou touche le sol là où tu veux aller.</p>
-    <p><b>Boussole</b> (à droite) : remet la vue bien droite.</p>
-    <p><b>Changer un meuble</b> : touche-le, puis choisis <b>Déplacer</b>, <b>Tourner</b>, <b>Taille</b> ou <b>Couleurs</b>. Tant que tu n'as rien choisi, il ne bouge pas.</p>
-    <p><b>Murs et sols</b> : touche-les pour changer leur couleur ou leur matière.</p>
-    <p><b>Portes</b> : touche une porte pour l'ouvrir ou la fermer.</p>
-    <p><b>Vues</b> : « 3D » pour l'ensemble, « Plan » pour placer précisément, « Visite » pour entrer dans la pièce.</p>
-    <p><b>Versions</b> (en haut à gauche) : garde plusieurs idées d'aménagement du même appartement.</p>
-    <p><b>Ton profil</b> (en haut à droite) : tes projets, le partage, l'aimant et ton compte.</p>
-    <p><b>Meuble introuvable ?</b> « Meubles », puis « Mes créations » : assemble des formes simples.</p>
-    <p><b>Photo réaliste</b> : prépare une image et un texte pour l'app gratuite Gemini.</p>
+    <p><b>Une pièce</b> : touche son nom pour t'en approcher, y ajouter un meuble, changer les murs ou le sol. <b>Entrer</b> te met debout dans la pièce : glisse un doigt pour regarder autour de toi, garde le doigt sur « Avancer » pour marcher.</p>
+    <p><b>Plan</b> (à droite) : l'appart vu de dessus, pour placer précisément. La <b>boussole</b> remet la vue bien droite.</p>
+    <p><b>Déplacer un meuble</b> : touche-le, choisis <b>Déplacer</b>, fais-le glisser, puis <b>C'est bon</b>. Les distances s'affichent autour. Tant que tu n'as pas choisi, il ne bouge pas.</p>
+    <p><b>Murs et portes</b> : touche un mur pour changer sa couleur, le déplacer ou y poser une porte ou une fenêtre. Touche une porte ou une fenêtre pour la changer. Le plan change alors dans toutes tes versions.</p>
+    <p><b>Couleurs ou forme ?</b> « Couleurs » change le meuble touché, et lui seul. « Plus », puis « Forme » ouvre l'atelier : tu y changes le modèle, et tous ses exemplaires suivent, sauf les couleurs que tu as choisies pour un seul.</p>
+    <p><b>Versions</b> (en haut à gauche) : garde plusieurs idées du même appartement. <b>Comparer</b> les montre l'une au-dessus de l'autre.</p>
+    <p><b>Montrer</b> : envoie une image, invite quelqu'un, prépare une photo réaliste ou la liste des meubles.</p>
+    <p><b>Ton initiale</b> (en haut à droite) : tes projets, le plan, l'aimant et ton compte.</p>
+    <p><b>Meuble introuvable ?</b> « Ajouter », puis « Mes créations » : assemble des formes simples.</p>
     <p><b>↶</b> annule la dernière action. Tout s'enregistre tout seul.</p>
   </div>`);
 }
@@ -2266,19 +2667,20 @@ function openHelp() {
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, stop);
   b.addEventListener('contextmenu', e => e.preventDefault());
 }
-$('#btn-recenter').onclick = () => setView(view, null);
-document.querySelectorAll('.views button').forEach(b => b.onclick = () => setView(b.dataset.view));
+$('#btn-recenter').onclick = () => setView(view, focused);
+$('#btn-plan').onclick = () => setView(view === 'plan' ? '3d' : 'plan', focused);
+$('#btn-back').onclick = goBack;
 $('#btn-catalog').onclick = openCatalog;
-$('#btn-rooms').onclick = openRooms;
-$('#btn-capture').onclick = openCapture;
+$('#btn-compare').onclick = startCompare;
+$('#btn-show').onclick = openShow;
 $('#btn-versions').onclick = openVersions;
 $('#btn-undo').onclick = undo;
 $('#btn-profile').onclick = openProjects;
 addEventListener('keydown', e => {
   if (e.target.matches('input, textarea')) return;
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
-  if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) itemAction(itemById(selectedId), 'del');
-  if (e.key === 'Escape') { closeModal(); closeSheet(); }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId && !moving) itemAction(itemById(selectedId), 'del');
+  if (e.key === 'Escape') { if (compare) return compare.close(); closeModal(); closeSheet(); }
 });
 
 // iPhone : Safari ignore « user-scalable=no ». On bloque nous-mêmes le zoom de la page au pincement
@@ -2311,7 +2713,8 @@ let lastFrame = 0, slowFrames = 0;
   }
   if ((dirty || moved) && handles.length) updateHandleScale();
   if (moved) $('#btn-recenter svg').style.transform = `rotate(${((controls.theta - homeTheta) / DEG).toFixed(1)}deg)`;
-  if (dirty || moved) { dirty = false; updateWalls(); renderer.render(scene, camera); adaptQuality(); }
+  if (compare) { if (dirty || moved) { dirty = false; updateWalls(); compare.render(); } }
+  else if (dirty || moved) { dirty = false; updateWalls(); renderer.render(scene, camera); updateLabels(); updateGaps(); adaptQuality(); }
   else lastFrame = 0;
 })();
 // Si l'appareil peine (images > ~30 ms pendant qu'on bouge la vue), on baisse un peu la résolution.
@@ -2329,4 +2732,4 @@ function adaptQuality() {
 }
 
 // accès de débogage
-window.app = { sync, projects, projectSync, scene, camera, controls, store: () => store, cur, setView, CATALOG, PLAN, THREE, select, addItem, placeItem, apt: () => apt, openSurfaceSheet, showLevel, level: () => level, LEVELS };
+window.app = { sync, projects, projectSync, scene, camera, controls, store: () => store, cur, setView, CATALOG, PLAN, THREE, select, addItem, placeItem, apt: () => apt, openSurfaceSheet, showLevel, level: () => level, LEVELS, walls, showPlan };

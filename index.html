@@ -26,34 +26,33 @@
 <body class="starting">
   <div id="app">
     <canvas id="c"></canvas>
+    <svg id="gaps" aria-hidden="true"></svg>
+    <div id="labels" role="group" aria-label="Pièces"></div>
 
     <header class="topbar">
+      <button id="btn-back" class="pill" hidden></button>
       <button id="btn-versions" class="pill" aria-label="Versions">
         <span class="ico">🗂️</span><span class="vlabel"><small>Version</small><span id="version-name">…</span></span><span class="caret">▾</span>
       </button>
       <div class="spacer"></div>
-      <button id="btn-undo" class="round" aria-label="Annuler" title="Annuler" disabled>↶</button>
+      <button id="btn-undo" class="round" aria-label="Annuler" title="Annuler" hidden>↶</button>
       <button id="btn-profile" class="round profile" aria-label="Projets et réglages" title="Projets et réglages"><span id="avatar"></span><span id="cloud-state"></span></button>
     </header>
 
-    <div class="views" role="group" aria-label="Vue">
-      <button data-view="3d" class="on">3D</button>
-      <button data-view="plan">Plan</button>
-      <button data-view="eye">Visite</button>
+    <div class="side">
+      <button id="btn-plan" class="round">Plan</button>
+      <div id="levels" role="group" aria-label="Étage" hidden></div>
+      <button id="btn-recenter" class="round off" aria-label="Remettre la vue droite" title="Remettre la vue droite">
+        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 2l4.5 10h-9z" fill="var(--accent)"/><path d="M12 22l4.5-10h-9z" fill="#b9b0a3"/></svg>
+      </button>
     </div>
-
-    <button id="btn-recenter" class="round off" aria-label="Remettre la vue droite" title="Remettre la vue droite">
-      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 2l4.5 10h-9z" fill="var(--accent)"/><path d="M12 22l4.5-10h-9z" fill="#b9b0a3"/></svg>
-    </button>
-
-    <div id="levels" role="group" aria-label="Étage" hidden></div>
 
     <button id="btn-forward" hidden><span aria-hidden="true">↑</span> Avancer</button>
 
     <nav class="bottombar">
-      <button id="btn-catalog" class="primary"><span>＋</span> Meubles</button>
-      <button id="btn-rooms"><span>🏠</span> Pièces</button>
-      <button id="btn-capture"><span>📷</span> Photo réaliste</button>
+      <button id="btn-catalog" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter</button>
+      <button id="btn-compare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v7H4zM4 14h16v6H4z"/></svg>Comparer</button>
+      <button id="btn-show"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 12v8h14v-8"/></svg>Montrer</button>
     </nav>
 
     <section id="sheet" class="sheet hidden" aria-live="polite">

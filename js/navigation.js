@@ -38,7 +38,7 @@ export function createNavigation(camera, canvas, { onStart = () => {}, onArrive 
   }
   // Point du sol sous le doigt (null vers l'horizon)
   function groundAt(p) {
-    const b = canvas.getBoundingClientRect();
+    const b = nav.areaAt?.(p) || canvas.getBoundingClientRect(); // écran partagé en deux : voir compare.js
     ndc.set((p.x - b.left) / b.width * 2 - 1, 1 - (p.y - b.top) / b.height * 2);
     ray.setFromCamera(ndc, camera);
     const q = ray.ray.intersectPlane(ground, new THREE.Vector3());
@@ -145,7 +145,7 @@ export function createNavigation(camera, canvas, { onStart = () => {}, onArrive 
 
   let lastT = 0;
   const nav = {
-    enabled: true, target: S.target, limits,
+    enabled: true, target: S.target, limits, areaAt: null,
     get theta() { return S.theta; },
     // À appeler à chaque image ; renvoie vrai si la vue a bougé
     update() {
