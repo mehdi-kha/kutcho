@@ -83,4 +83,18 @@ assert.equal(D.overlapping(draw).size, 2);
   const pts = JSON.stringify(d.rooms.map(r => r.pts));
   assert.equal(D.moveWall(D.sameWall(d, D.edgesOf(L)[1]), 60), false); assert.equal(JSON.stringify(d.rooms.map(r => r.pts)), pts);
 }
+// pièces où l'on ne peut pas entrer, et mesure d'un mur de coin à coin
+{
+  const d = D.emptyDraw(), A = { ...D.makeRoom('sejour', 'A', 0, 0, 4, 3), id: 'A' }, B = { ...D.makeRoom('chambre', 'B', 4, 0, 3, 3), id: 'B' };
+  d.rooms.push(A, B);
+  const todo = () => [D.noDoor(d).rooms.map(r => r.id).join(), D.noDoor(d).entry];
+  assert.deepEqual(todo(), ['A,B', true]);
+  d.openings.push({ id: 'w', room: 'B', edge: 'a', p: 5.5, ...D.OPENINGS.window }); assert.deepEqual(todo(), ['A,B', true]);
+  d.openings.push({ id: 'i', room: 'B', edge: 'd', p: 1.5, ...D.OPENINGS.door }); assert.deepEqual(todo(), ['', true]);
+  d.openings.push({ id: 'e', room: 'A', edge: 'd', p: 1.5, ...D.OPENINGS.door }); assert.deepEqual(todo(), ['', false]);
+  assert.deepEqual(D.innerSpan(A, 0).map(v => +v.toFixed(3)), [0.06, 3.94]);
+  D.cutCorner(A, 0);
+  const inward = D.edgesOf(A).filter(e => D.convexCorners(A).length === 5 && (D.innerSpan(A, e.i)[0] < e.lo || D.innerSpan(A, e.i)[1] > e.hi));
+  assert.equal(inward.length, 2);
+}
 console.log('plan-draw : tout est bon');
