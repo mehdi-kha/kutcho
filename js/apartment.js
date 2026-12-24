@@ -7,6 +7,8 @@
 //  rooms : les pièces (pour le sol). polygon = liste des coins [x, z].
 //  walls : les murs. from / to = extrémités [x, z].
 //          height / thickness (optionnels) ; railing: true = garde-corps.
+//          ext (optionnel) = longueur ajoutée à chaque bout pour remplir le coin, la moitié de l'épaisseur
+//          sinon (un coin qui n'est pas à angle droit en demande moins).
 //          openings = portes et fenêtres posées sur ce mur :
 //            at     = distance (m) entre le début du mur (from) et le CENTRE de l'ouverture
 //            width  = largeur de l'ouverture
@@ -121,7 +123,7 @@ export function buildApartment(plan) {
     const g = new THREE.Group();
     g.position.set(ax, 0, az);
     g.rotation.y = Math.atan2(-uz, ux);
-    g.userData = { kind: 'wallGroup', index, a: [ax, az], b: [bx, bz], L, u: [ux, uz], n: [-uz, ux], T, H, railing: !!w.railing };
+    g.userData = { kind: 'wallGroup', index, a: [ax, az], b: [bx, bz], L, u: [ux, uz], n: [-uz, ux], T, H, ext: w.ext, railing: !!w.railing };
 
     const matA = makeMaterial(DEFAULT_WALL, 'wall'), matB = makeMaterial(DEFAULT_WALL, 'wall');
     const mats = w.railing ? [railMat, railMat, railMat, railMat, railMat, railMat] : [capMat, capMat, topMat, capMat, matA, matB];
@@ -135,9 +137,9 @@ export function buildApartment(plan) {
       m.userData = { kind: w.railing ? 'opening' : 'wall', index };
       g.add(m);
     };
-    const ext = T / 2 - 0.002;
+    const ext = (w.ext || [T / 2, T / 2]).map(e => Math.max(0, e - 0.002));
     const ops = (w.openings || []).map((o, oi) => ({ ...o, key: openingKey(o, index, oi), s: o.at - o.width / 2, e: o.at + o.width / 2 })).sort((p, q) => p.s - q.s);
-    let cur = -ext;
+    let cur = -ext[0];
     for (const o of ops) {
       piece(cur, o.s, 0, H);
       const oh = o.height ?? (o.type === 'window' ? 1.35 : 2.04);
@@ -151,7 +153,7 @@ export function buildApartment(plan) {
       }
       cur = o.e;
     }
-    piece(cur, L + ext, 0, H);
+    piece(cur, L + ext[1], 0, H);
     walls.push({ group: g, arr: mats, index, data: g.userData, keys: { a: w.faces?.a ?? `${index}:a`, b: w.faces?.b ?? `${index}:b` } });
     group.add(g);
   });

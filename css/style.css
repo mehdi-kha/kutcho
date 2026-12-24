@@ -359,7 +359,7 @@ details > summary { cursor: pointer; font-weight: 600; font-size: 17px; padding:
 .pe-level { position: absolute; left: 10px; bottom: 10px; min-height: 44px; padding: 0 14px; border-radius: 999px; background: var(--card); font-size: 16px; font-weight: 600; }
 .pe-level[hidden] { display: none; }
 .pe-level span { color: var(--muted); font-size: 12px; }
-.pe-ghost rect { fill: #0c0d10; opacity: .16; }
+.pe-ghost polygon { fill: #0c0d10; opacity: .16; }
 .pe-low { grid-area: panel; display: flex; flex-direction: column; min-height: 0; background: var(--card); position: relative; overflow: hidden; }
 .pe-panel { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 16px 18px; }
 .pe-foot { flex: none; padding: 8px 18px calc(14px + var(--safe-b)); }
@@ -415,6 +415,9 @@ details > summary { cursor: pointer; font-weight: 600; font-size: 17px; padding:
 .pe-guide { stroke: #2e7d8f; stroke-width: 1.5; stroke-dasharray: 4 4; fill: none; }
 .pe-h { fill: var(--accent); stroke: #fff; stroke-width: 3; filter: drop-shadow(0 1px 3px rgba(0,0,0,.35)); }
 .pe-h.cut { fill: #fff; stroke: var(--accent); }
+.pe-h.on { fill: #fff; stroke: var(--accent); stroke-width: 5; }
+.pe-h.add { fill: #fff; stroke: var(--accent); stroke-width: 2; }
+.pe-plus { stroke: var(--accent); stroke-width: 2; fill: none; }
 .pe-x { text-anchor: middle; font-size: 15px; fill: var(--accent); }
 .pe-measure { stroke: var(--accent); stroke-width: 2.5; }
 .pe-cross { stroke: var(--accent); stroke-width: 2.5; fill: none; }
