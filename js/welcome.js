@@ -3,6 +3,7 @@
 import * as projects from './projects.js';
 import * as cloud from './cloud.js';
 import { openPlanEditor } from './plan-editor.js';
+import { hasClaude, openClaude, openWaiting, isWaiting, catchLink } from './from-claude.js';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -21,7 +22,7 @@ const wait = msg => show(`<p>${msg}</p>`);
 
 const kept = () => projects.allProjects().length ? '<p class="hint">Ce qui est déjà enregistré sur cet appareil est conservé.</p>' : '';
 function showSignIn() {
-  show(`<p>Dessine le plan de ton appartement ou de ta maison et imagine son aménagement en 3D.</p>
+  show(`<p>${isWaiting() ? 'Ta maison préparée avec Claude est prête. Connecte-toi pour l\'ouvrir.' : 'Dessine le plan de ton appartement ou de ta maison et imagine son aménagement en 3D.'}</p>
     <button class="btn block primary" data-w="in">Se connecter avec Google</button>
     <p class="hint">Ton compte garde tes projets et te les redonne sur tous tes appareils.</p>${kept()}`, { in: signIn });
 }
@@ -40,13 +41,18 @@ const signOut = () => cloud.signOut().catch(() => setProblem('Déconnexion impos
 function showEmpty() {
   show(`<p>Bienvenue ${esc(user.name)}. Commence par dessiner ton appartement ou ta maison, à partir d'une photo du plan ou de ses mesures.</p>
     <button class="btn block primary" data-w="new">Créer mon projet</button>
+    ${hasClaude ? '<button class="btn block" data-w="claude">Le créer avec Claude</button>' : ''}
     ${projects.hasOrphans() ? '<p class="welcome-note">Un aménagement fait avant les comptes est gardé sur cet appareil. Il s\'ouvrira avec le compte Google à qui il appartient.</p>' : ''}
     <p class="hint">Quelqu'un partage son projet avec toi ? Donne-lui l'adresse ${esc(user.email)} : le projet s'ouvrira ici tout seul.</p>
     <button class="btn block" data-w="out">Changer de compte</button>`, {
     new: () => openPlanEditor({ toast: setProblem, onSave(plan, name) { const id = projects.createProject({ name, plan }); sessionStorage.setItem('sajun-home:nouveau', id); projects.openProject(id); } }),
+    ...(hasClaude ? { claude: () => openClaude() } : {}),
     out: signOut,
   });
+  openHome();
 }
+const openHome = () => openWaiting({ create: (plan, name) => projects.openProject(projects.createProject({ name, plan })) });
+addEventListener('hashchange', () => { if (catchLink()) location.reload(); }); // un dessin en cours est gardé en brouillon
 
 const projectSync = projects.createProjectSync({
   schema: projects.SCHEMA,

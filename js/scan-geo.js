@@ -151,11 +151,11 @@ const straightSides = pts => pts.flatMap((a, i) => {
 });
 /**
  * Les pièces relevées à la suite, dans un seul plan : mêmes axes, et un seul mur entre deux pièces voisines.
- * scans : [{ pts (contour intérieur, repère de la caméra), free, openings: [{ type, side, at, width, height, sill }], … }] ; wall : épaisseur des murs.
+ * scans : [{ pts (contour intérieur, repère de la caméra), free, openings: [{ type, side, at, width, height, sill }], … }] ; wall : épaisseur des murs ; given : direction des murs déjà connue (0 = la grille).
  * Renvoie [{ …scan, pts (milieu des murs), openings: [{ …, side, x, z }] }].
  */
-export function joinRooms(scans, wall) {
-  const done = []; let turn = null;
+export function joinRooms(scans, wall, given = null) {
+  const done = []; let turn = given;
   for (const scan of scans) {
     const s = squareUp(scan.pts, { turn, free: scan.free || [] }); turn ??= s.turn;
     let pts = grow(s.pts.map(p => [p[0] + s.shift[0], p[1] + s.shift[1]]), wall / 2);

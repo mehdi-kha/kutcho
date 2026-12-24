@@ -520,3 +520,7 @@ details > summary { cursor: pointer; font-weight: 600; font-size: 17px; padding:
 .scan-row { display: flex; gap: 8px; } .scan-row:empty { display: none; } .scan-row .btn { flex: 1; padding: 12px 8px; font-size: 16px; }
 .scan-row.wrap { flex-wrap: wrap; } .scan-row.wrap .btn { flex: 1 1 28%; }
 .scan-low > .btn { min-height: 62px; border-radius: 31px; font-size: 19px; }
+/* Créer avec Claude */
+.fc { grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "top" "panel" "foot"; }
+.gd.fc a.btn.primary { color: #fff; }
+.gd.fc textarea { min-height: 176px; }

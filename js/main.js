@@ -16,6 +16,7 @@ import { prepareShot, isSeen, placeText, isRug, rugNotes } from './photo.js';
 import { suggestionsFor, SHOP_TYPES } from './suggestions.js';
 import { openCompare } from './compare.js';
 import { openGuide } from './guide.js';
+import { hasClaude, openClaude, openWaiting, catchLink } from './from-claude.js';
 import { createWalls } from './walls.js';
 import { canRestore, restore } from './plan-edit.js';
 import { createSync } from './sync.js';
@@ -2487,9 +2488,18 @@ function newProject() {
   closeModal(); closeSheet();
   openPlanEditor({ toast, onSave(plan, name) { const id = projects.createProject({ name, plan }); sessionStorage.setItem(NEW, id); return goToProject(id); } });
 }
-// Retrouver ses meubles avec des photos et son appli d'IA (guide.js)
+// Retrouver ses meubles avec des photos : avec Claude (from-claude.js), ou avec une autre appli d'IA (guide.js)
 function findFurniture() {
   closeModal(); closeSheet();
+  if (!hasClaude || !PLAN.draw) return photoGuide();
+  openModal('Mes meubles actuels', `<button class="btn block primary" data-m="claude">Avec Claude</button><p class="hint">Le plus précis : il place tes meubles, compare avec tes photos et se corrige.</p>
+    <button class="btn block" data-m="guide">${icon('camera')}Avec une autre appli d'IA</button><p class="hint">Tu photographies chaque mur, puis tu colles sa réponse dans Kutcho.</p>`, body => {
+    body.querySelector('[data-m=claude]').onclick = () => { closeModal(); openClaude({ id: projects.currentId, name: projects.current().nom, draw: PLAN.draw }); };
+    body.querySelector('[data-m=guide]').onclick = photoGuide;
+  });
+}
+function photoGuide() {
+  closeModal();
   openGuide({
     id: projects.currentId, levels: LEVELS.map(l => ({ ...l, name: levelName(l) })).sort((a, b) => (a.n < 0) - (b.n < 0) || a.n - b.n), catalog: CATALOG, toast, copyText, downloadBlob,
     furnished: cur().items.length > 0, place: placeFound,
@@ -2524,7 +2534,7 @@ function placeFound(found, roomIds) {
 const NEW = 'sajun-home:nouveau';
 function openMoveIn() {
   openModal('Tes murs sont prêts', `<p class="hint first">Il ne manque que les meubles. Tu peux faire les deux, dans l'ordre que tu veux.</p>
-    <button class="btn block primary" data-m="guide">${icon('camera')}Retrouver mes meubles actuels</button><p class="hint">Tu photographies chaque mur, ton appli d'IA reconnaît les meubles et Kutcho les place.</p>
+    <button class="btn block primary" data-m="guide">${icon('camera')}Retrouver mes meubles actuels</button><p class="hint">${hasClaude ? 'Avec des photos de chaque pièce et ton appli d\'IA.' : 'Tu photographies chaque mur, ton appli d\'IA reconnaît les meubles et Kutcho les place.'}</p>
     <button class="btn block" data-m="catalog">Choisir dans le catalogue</button>`, body => {
     body.querySelector('[data-m=guide]').onclick = findFurniture;
     body.querySelector('[data-m=catalog]').onclick = () => { closeModal(); openCatalog(); };
@@ -2862,7 +2872,14 @@ setView('3d', null, 0);
 startCloud();
 if (update.justUpdated()) toast('Kutcho a été mis à jour');
 if (sessionStorage.getItem(NEW) === projects.currentId) { sessionStorage.removeItem(NEW); setTimeout(openMoveIn, 600); }
+else if (openWaiting({ create: (plan, name) => goToProject(projects.createProject({ name, plan })) })) {} // une maison préparée avec Claude
 else if (!localStorage.getItem('sajun-home:seen2')) { localStorage.setItem('sajun-home:seen2', '1'); setTimeout(openTips, 600); }
+
+addEventListener('hashchange', async () => {
+  if (!catchLink()) return;
+  if (document.querySelector('.ws')) return toast('Termine ton meuble, puis rouvre Kutcho : ta maison t\'attend', 5000);
+  await flushAll(); location.reload();
+});
 
 let lastFrame = 0, slowFrames = 0;
 (function loop() {
