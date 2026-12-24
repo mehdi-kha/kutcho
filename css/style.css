@@ -304,10 +304,10 @@ details > summary { cursor: pointer; font-weight: 600; font-size: 14px; padding:
 .pe-swings .w { stroke-width: 5; stroke-linecap: butt; }
 .pe-tiles .on, .pe-swings .on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .pe-todo { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: #fbeecb; font-size: 13.5px; }
-.stepper { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 12px; background: #fbfaf8; overflow: hidden; color: var(--ink); }
-.stepper button { flex: none; width: 44px; min-height: 44px; font-size: 20px; font-weight: 600; color: var(--accent); }
-.stepper label { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 3px; font-size: 13px; color: var(--muted); }
-.stepper label input { width: 3.2em; border: 0; background: none; padding: 8px 0; text-align: right; font-weight: 700; }
+.cm { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 12px; background: #fbfaf8; overflow: hidden; color: var(--ink); }
+.cm button { flex: none; width: 44px; min-height: 44px; font-size: 20px; font-weight: 600; color: var(--accent); }
+.cm label { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 3px; font-size: 13px; color: var(--muted); }
+.cm label input { width: 3.2em; border: 0; background: none; padding: 8px 0; text-align: right; font-weight: 700; }
 
 .pe-panel h3 { margin: 12px 0 8px; font-size: 15px; }
 .pe-panel h3:first-child { margin-top: 0; }

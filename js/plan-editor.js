@@ -266,7 +266,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
   // --- Panneau du bas ---
   const btns = list => `<div class="actions">${list.filter(Boolean).map(([a, i, l, c = '']) => `<button class="act ${c}" data-a="${a}"><b>${i}</b>${l}</button>`).join('')}</div>`;
   const num = (label, key, val, unit = 'cm') => `<label class="field">${label} (${unit})<input type="text" inputmode="decimal" data-n="${key}" value="${val}"></label>`;
-  const stepper = (label, key, val) => `<div class="field"><span>${label}</span><div class="stepper">
+  const stepper = (label, key, val) => `<div class="field"><span>${label}</span><div class="cm">
     <button data-step="${key}:-5" aria-label="${label} : enlever 5 cm">−</button><label><input type="text" inputmode="decimal" data-n="${key}" value="${val}" aria-label="${label} en cm"> cm</label><button data-step="${key}:5" aria-label="${label} : ajouter 5 cm">＋</button></div></div>`;
   const tiles = on => `<div class="pe-tiles">${Object.keys(OPENINGS).map(k => `<button data-op="${k}" class="${on === k ? 'on' : ''}" aria-pressed="${on === k}">${TILE_ICONS[k]}${OPENINGS[k].label}</button>`).join('')}</div>`;
   const kinds = () => `<div class="row pe-kinds">${KINDS.map(([k, i, l]) => `<button class="chip" data-kind="${k}">${i} ${l}</button>`).join('')}</div>`;
