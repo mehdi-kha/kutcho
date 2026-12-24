@@ -6,6 +6,7 @@ import { MATERIALS, FLOOR_MATERIALS, WALL_MATERIALS, SURFACE_GROUPS, PATTERN_KEY
 import { ACCENT, LIFT } from './theme.js';
 import { buildApartment, DEFAULT_WALL, polygonArea, planBounds, openingKey } from './apartment.js';
 import { createNavigation } from './navigation.js';
+import { walkMap } from './walk.js';
 import { openWorkshop } from './workshop.js';
 import { openPlanEditor, isEditable } from './plan-editor.js';
 import { GROUND, SLAB, levelsOf, levelName, levelTag } from './plan-draw.js';
@@ -233,7 +234,7 @@ scene.add(sun, sun.target);
 const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 200);
 const controls = createNavigation(camera, canvas, { // les gestes : voir navigation.js
   onStart() { setFresh(false); },
-  onArrive() { stepMark.visible = false; if (sheetState.mode) keepInView(); },
+  onArrive() { stepMark.visible = false; showCeiling(); if (sheetState.mode) keepInView(); },
 });
 const stepMark = new THREE.Mesh(new THREE.RingGeometry(0.13, 0.19, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9 }));
 stepMark.visible = false; stepMark.raycast = () => {};
@@ -271,6 +272,7 @@ function resize() {
   dirty = true;
   // téléphone tourné : on recadre si la vue n'a pas été touchée
   if (viewFresh && view !== 'eye' && (oldAspect < 1) !== (camera.aspect < 1)) setView(view, focused, 0);
+  if (view === 'eye' && (oldAspect < 1) !== (camera.aspect < 1)) controls.setFov(eyeFov());
 }
 addEventListener('resize', resize);
 new ResizeObserver(resize).observe(canvas);
@@ -309,16 +311,21 @@ function wholeDistance(b, target, dir, dist, fov) {
   }
   return dist;
 }
+// Dans une pièce : un champ large, encore plus quand le téléphone est debout (sinon on regarde par une fente)
+const eyeFov = () => THREE.MathUtils.clamp(2 * Math.atan(Math.tan(28 * DEG) / camera.aspect) / DEG, 62, 82);
+// Le plafond, seulement quand on est dans une pièce (une fois arrivé)
+function showCeiling() { for (const l of LEVELS) l.apt.ceiling.visible = l === level && view === 'eye'; dirty = true; }
 // On « vole » d'une vue à l'autre pour ne pas perdre ses repères ; ms = 0 : sans animation
 function setView(mode, room = null, ms = 700) {
-  view = mode; focused = mode === 'eye' ? null : room;
+  view = mode; focused = mode === 'eye' ? null : room; walking = null;
+  if (mode !== 'eye') showCeiling();
   updateChrome();
   const b = room ? roomBox(room) : bounds;
   const c = b.getCenter(new THREE.Vector2()), s = b.getSize(new THREE.Vector2());
   // téléphone en portrait + appart plus large que profond : on le présente « debout »
   const turn = camera.aspect < 0.9 && s.x > s.y * 1.15;
   const sw = turn ? s.y : s.x, sd = turn ? s.x : s.y; // largeur / profondeur à l'écran
-  const fov = mode === 'eye' ? 68 : 50, tanH = Math.tan(fov * DEG / 2);
+  const fov = mode === 'eye' ? eyeFov() : 50, tanH = Math.tan(fov * DEG / 2);
   const target = new THREE.Vector3(c.x, 0, c.y), position = target.clone();
   grid.visible = mode === 'plan';
   if (mode !== 'eye') { // on peut s'éloigner un peu plus que la vue d'ensemble, mais pas perdre l'appart
@@ -335,23 +342,7 @@ function setView(mode, room = null, ms = 700) {
     position.addScaledVector(dir, room ? dist : wholeDistance(b, target, dir, dist, fov));
   } else {
     const r = room || nearestRoom(controls.target.x, controls.target.z);
-    const rb = roomBox(r), rc = rb.getCenter(new THREE.Vector2());
-    // on cherche un point de vue libre (coins et milieux des côtés) d'où l'on voit le plus de la pièce
-    const boxes = [...itemObjs.values()].map(o => new THREE.Box3().setFromObject(o).expandByScalar(0.25));
-    const free = (x, z) => roomAt(x, z) === r && !boxes.some(b => b.containsPoint(new THREE.Vector3(x, 1.5, z)));
-    let best = null;
-    for (const fx of [0, 0.5, 1]) for (const fz of [0, 0.5, 1]) {
-      if (fx === 0.5 && fz === 0.5) continue;
-      for (const ins of [0.45, 0.8, 1.2]) {
-        const x0 = THREE.MathUtils.lerp(rb.min.x, rb.max.x, fx), z0 = THREE.MathUtils.lerp(rb.min.y, rb.max.y, fz);
-        const x = x0 + Math.sign(rc.x - x0) * ins, z = z0 + Math.sign(rc.y - z0) * ins;
-        if (!free(x, z)) continue;
-        const score = Math.hypot(x - rc.x, z - rc.y) + (fx !== 0.5 && fz !== 0.5 ? 0.8 : 0) - ins * 0.3;
-        if (!best || score > best.score) best = { x, z, score };
-        break;
-      }
-    }
-    const [px, pz] = best ? [best.x, best.z] : [rc.x, rc.y + 0.5];
+    const rc = roomBox(r).getCenter(new THREE.Vector2()), [px, pz] = floorMap().start(r);
     position.set(px, 1.55, pz);
     target.set(rc.x + (rc.x - px) * 0.2, 1.15, rc.y + (rc.y - pz) * 0.2);
     hintOnce('visite', 'Glisse pour regarder autour de toi. Garde le doigt sur « Avancer » pour marcher.');
@@ -361,33 +352,40 @@ function setView(mode, room = null, ms = 700) {
   setFresh(!room); // dans une pièce, la boussole ramène à tout l'appart
   dirty = true;
 }
-// Les meubles à hauteur des yeux : on ne passe pas au travers
-const tallBoxes = () => [...itemObjs.values()].map(o => new THREE.Box3().setFromObject(o).expandByScalar(0.2)).filter(b => b.min.y < 1.7 && b.max.y > 1.4);
+// Où l'on peut marcher à cet étage, avec les meubles tels qu'ils sont maintenant (voir walk.js)
+function floorMap() {
+  const below = levelAt(-1);
+  const items = cur().items.filter(i => CATALOG[i.type] && levelIdOf(i) === level.id).filter(i => { // ce qui gêne un corps debout : ni les tapis, ni les plafonniers, ni ce qui est plat contre un mur
+    const def = CATALOG[i.type], y = i.y || 0;
+    return !def.window && !def.stairs && def.mount !== 'ceiling' && y + i.h > 0.12 && y < 1.7 && !(def.mount === 'wall' && i.d < 0.3);
+  });
+  const leaves = apt.doors.map(d => { const b = new THREE.Box3().setFromObject(d.pivot), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()); return { x: c.x, z: c.z, w: s.x, d: s.z }; });
+  return walkMap({ leaves, rooms: level.rooms, walls: level.walls, wallThickness: level.wallThickness, items: [...items, ...stairsOf(level)], holes: below ? stairsOf(below).map(stairWell) : [] });
+}
 // En visite : le bouton « Avancer » fait marcher droit devant tant qu'on appuie (un petit pas si on le touche)
 let walking = null;
-const wallRay = new THREE.Raycaster();
 function walkStep() {
   const now = performance.now(), dt = Math.min(now - walking.last, 60); walking.last = now;
   if (walking.released && now - walking.t0 > 450) { walking = null; return; }
-  const p = camera.position, dir = new THREE.Vector3(-Math.sin(controls.theta), 0, -Math.cos(controls.theta)), d = 1.5 * dt / 1000;
-  wallRay.set(new THREE.Vector3(p.x, 1, p.z), dir); wallRay.far = 0.35 + d;
-  const wall = wallRay.intersectObjects(apt.walls.map(w => w.group), true).some(h => h.object.userData.kind === 'wall');
-  const ahead = k => new THREE.Vector3(p.x + dir.x * k, 1.55, p.z + dir.z * k);
-  const inTall = walking.tall.some(b => b.containsPoint(ahead(d)) && !b.containsPoint(ahead(0)));
-  const inside = [d, 0.2].some(k => roomAt(ahead(k).x, ahead(k).z)); // jamais dehors
-  if (wall || inTall || !inside) return;
-  controls.moveBy(dir.x * d, dir.z * d); setFresh(false);
+  const p = camera.position, d = 1.5 * Math.min(1, (now - walking.t0 + 60) / 250) * dt / 1000; // on démarre en douceur
+  const [x, z] = walking.map.step(p.x, p.z, -Math.sin(controls.theta) * d, -Math.cos(controls.theta) * d);
+  if (x === p.x && z === p.z) return;
+  controls.moveBy(x - p.x, z - p.z); setFresh(false);
 }
-// En visite : avancer jusqu'au point touché, en s'arrêtant un peu avant (mur, meuble haut)
+// En visite : marcher jusqu'au point touché, en contournant les meubles
 function walkTo(p) {
-  const from = camera.position, dx = p.x - from.x, dz = p.z - from.z, d = Math.hypot(dx, dz);
-  const tall = tallBoxes();
-  let go = Math.max(0, d - 0.35);
-  while (go > 0 && tall.some(b => b.containsPoint(new THREE.Vector3(from.x + dx / d * go, 1.55, from.z + dz / d * go)))) go -= 0.1;
-  if (go < 0.1) return;
-  stepMark.position.set(p.x, p.y + 0.02, p.z); stepMark.visible = true;
+  const path = floorMap().path([camera.position.x, camera.position.z], [p.x, p.z]), end = path.at(-1);
+  if (!end || Math.hypot(end[0] - camera.position.x, end[1] - camera.position.z) < 0.1) return;
+  stepMark.position.set(end[0], p.y + 0.02, end[1]); stepMark.visible = true;
   setFresh(false);
-  controls.walkTo(from.x + dx / d * go, from.z + dz / d * go);
+  controls.walkAlong(path);
+}
+// En marchant, les portes fermées s'ouvrent devant soi et se referment derrière. Rien n'est enregistré.
+function passDoors() {
+  for (const d of apt.doors) {
+    const q = d.pivot.getWorldPosition(new THREE.Vector3()), far = Math.hypot(q.x - camera.position.x, q.z - camera.position.z);
+    if (view !== 'eye' || far > 1.7) d.passing = false; else if (far < 1.4 && (walking || controls.walking)) d.passing = true;
+  }
 }
 // Les boutons autour de l'appart suivent la vue : tout l'appart, une pièce, ou la visite
 const HOME = LEVELS.length > 1 ? 'la maison' : 'l\'appart';
@@ -479,6 +477,7 @@ function layoutLevels() {
     group.visible = i <= here; group.position.y = l.y - level.y;
     roof.visible = i < here;
     if (i > here) return;
+    if (i === here) l.apt.cutCeiling(LEVELS[i + 1] ? stairsOf(l).map(stairWell) : []);
     l.apt.cutFloor(i ? stairsOf(LEVELS[i - 1]).map(stairWell) : []);
     if (i === here) return;
     walls.forEach(w => scaleWall(w, 1));
@@ -762,6 +761,7 @@ function applyDoors() {
   dirty = true;
 }
 function toggleDoor(key) {
+  for (const d of allDoors) d.passing = false;
   const v = cur(); v.doors ||= {};
   if (v.doors[key]) delete v.doors[key]; else v.doors[key] = true;
   applyDoors(); commit();
@@ -2703,7 +2703,7 @@ function openHelp() {
   const b = $('#btn-forward'), stop = () => { if (walking) walking.released = true; };
   b.addEventListener('pointerdown', e => {
     e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch {}
-    const now = performance.now(); walking = { t0: now, last: now, tall: tallBoxes() };
+    const now = performance.now(); walking = { t0: now, last: now, map: floorMap() };
   });
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, stop);
   b.addEventListener('contextmenu', e => e.preventDefault());
@@ -2747,10 +2747,11 @@ let lastFrame = 0, slowFrames = 0;
   moveShift();
   if (walking) walkStep();
   const moved = controls.update();
+  if (moved) passDoors();
   for (const d of allDoors) {
-    const r = d.pivot.rotation.y, diff = d.target - r;
+    const r = d.pivot.rotation.y, to = d.passing ? d.openAngle : d.target, diff = to - r;
     if (Math.abs(diff) > 0.002) { d.pivot.rotation.y = r + diff * 0.25; dirty = true; }
-    else if (diff !== 0) { d.pivot.rotation.y = d.target; dirty = true; }
+    else if (diff !== 0) { d.pivot.rotation.y = to; dirty = true; }
   }
   if ((dirty || moved) && handles.length) updateHandleScale();
   if (moved) $('#btn-recenter svg').style.transform = `rotate(${((controls.theta - homeTheta) / DEG).toFixed(1)}deg)`;

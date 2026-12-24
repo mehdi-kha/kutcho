@@ -75,6 +75,7 @@ L'app ouverte ou installée compare ensuite `version.json` à sa propre version 
 | `js/compare.js`, `js/suggestions.js` | L'écran « Comparer », et les idées de meubles selon la pièce. |
 | `js/main.js` | L'application (interactions, panneaux, versions, capture IA). |
 | `js/navigation.js` | Les gestes pour bouger la vue (3D, plan, visite). |
+| `js/walk.js` | Marcher dans l'appart : où l'on peut se tenir et quel chemin prendre (murs, portes, meubles). |
 | `js/workshop.js` | L'atelier de création de meubles. |
 | `js/projects.js` | Les projets : plan ouvert, liste, partage. |
 | `js/update.js`, `js/version.js` | Mise à jour automatique de l'app et version affichée dans les réglages. |
