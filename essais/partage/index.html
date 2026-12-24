@@ -38,18 +38,17 @@
   <p>L'appart est inventé et rien n'est enregistré. L'essai utilise ton compte dans l'appli d'IA que tu choisis.</p>
 
   <section>
-    <h2>1. Envoyer les 6 images et le message</h2>
+    <h2>1. Envoyer l'appart</h2>
     <div class="imgs" id="imgs"></div>
-    <p>Touche le bouton, puis choisis Claude, ChatGPT ou Gemini. Regarde si les 6 images <b>et</b> le message arrivent.</p>
-    <button class="main" id="tout" disabled>Partager les images et le message</button>
+    <p>Choisis ton appli d'IA dans la liste. Le message est copié en même temps : s'il n'arrive pas avec les images, il te reste à le coller.</p>
+    <button class="main" id="tout" disabled>Gemini ou Claude : partager 6 images</button>
+    <button class="main" id="une" disabled>ChatGPT gratuit : partager 1 seule image</button>
     <p class="msg" id="etat" role="status">Préparation des images…</p>
   </section>
 
   <section>
     <h2>S'il manque quelque chose</h2>
-    <p>Le message n'est pas arrivé : copie-le et colle-le à côté des images. Les images ne sont pas arrivées : essaie sans le message, ou enregistre-les.</p>
     <button id="copier">Copier le message</button>
-    <button id="images" disabled>Partager seulement les images</button>
     <button id="garder" disabled>Enregistrer les images</button>
   </section>
 
