@@ -379,11 +379,11 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = n
     }
     if (now === 'place') return say(`Place : ${esc(r.name)}`, 'Glisse-la sur le dessin, contre la pièce d\'à côté, comme chez toi. Les murs s\'attirent quand ils sont proches.');
     if (now === 'floors') return `${say('Il y a un autre étage ?', 'Tu dessineras ses pièces de la même façon. L\'escalier se pose ensuite, en 3D.')}
-      <button class="btn block" data-a="levelUp">Oui, au-dessus</button><button class="btn block" data-a="levelDown">Oui, un sous-sol</button>`;
+      <button class="btn block" data-a="levelUp">Oui, au-dessus</button><button class="btn block" data-a="levelDown">Oui, un sous-sol</button>${scanBtn('Relever une pièce oubliée')}`;
     const from = !draw.rooms.length && neighbour();
     return `${draw.rooms.length ? say('Quelle est la pièce d\'à côté ?', 'Passe la porte, et choisis la pièce où tu arrives.')
       : from ? say(`${esc(levelName(drawLevels(house).find(l => l.id === at)))} : où arrive l'escalier ?`, 'Choisis cette pièce. Les murs de l\'autre étage sont en gris, pour t\'aligner dessus.')
-      : say('Par où entre-t-on chez toi ?', 'Choisis la première pièce derrière la porte d\'entrée.')}${draw.rooms.length ? '' : scanBtn('Relever cet étage avec l\'appareil photo')}${kinds()}
+      : say('Par où entre-t-on chez toi ?', 'Choisis la première pièce derrière la porte d\'entrée.')}${scanBtn(draw.rooms.length ? 'Relever d\'autres pièces' : 'Relever cet étage avec l\'appareil photo')}${kinds()}
       ${from ? `<button class="btn block" data-a="copyRooms">Mêmes pièces que : ${esc(levelName(from))}</button>` : ''}
       <button class="btn small pe-free" data-a="coachOff">Continuer sans être guidé</button>`;
   }
