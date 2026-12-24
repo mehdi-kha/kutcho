@@ -13,6 +13,8 @@ import {
   GROUND, levelName, drawLevels, addLevel, removeLevel, copyRooms,
 } from './plan-draw.js';
 import { icon } from './icons.js';
+import { canScan, openScan } from './scan.js';
+import { joinRooms } from './scan-geo.js';
 
 const DRAFT = 'sajun-home:plan-brouillon';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -55,6 +57,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = n
   let adding = null; // porte ou fenêtre choisie, qui attend qu'on touche son mur (clé de OPENINGS)
   // Sans plan, on est guidé pièce par pièce : null (libre) | 'on' (choisir une pièce) | 'size' (la mesurer) | 'place' (la coller) | 'floors' (autre étage ?)
   let coach = null;
+  let ar = false; // le téléphone sait relever les pièces avec son appareil photo (scan.js)
   let photoOn = true, guides = [], restored = false;
 
   openLevel(level);
@@ -365,6 +368,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = n
     if ((coach === 'size' || coach === 'place') && !selRoom() || coach === 'floors' && (sel || !draw.rooms.length)) coach = 'on';
     return coach === 'on' && sel ? null : coach; // une pièce touchée : ses réglages habituels
   }
+  const scanBtn = (label, main) => ar ? `<button class="btn block ${main ? 'primary' : ''}" data-a="scan">${icon('camera')}${label}</button>` : '';
   function coachHtml(now) {
     const say = (title, text) => `<h3 class="pe-say">${title}</h3><p class="hint">${text}</p>`, r = selRoom();
     if (now === 'size') {
@@ -379,7 +383,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = n
     const from = !draw.rooms.length && neighbour();
     return `${draw.rooms.length ? say('Quelle est la pièce d\'à côté ?', 'Passe la porte, et choisis la pièce où tu arrives.')
       : from ? say(`${esc(levelName(drawLevels(house).find(l => l.id === at)))} : où arrive l'escalier ?`, 'Choisis cette pièce. Les murs de l\'autre étage sont en gris, pour t\'aligner dessus.')
-      : say('Par où entre-t-on chez toi ?', 'Choisis la première pièce derrière la porte d\'entrée.')}${kinds()}
+      : say('Par où entre-t-on chez toi ?', 'Choisis la première pièce derrière la porte d\'entrée.')}${draw.rooms.length ? '' : scanBtn('Relever cet étage avec l\'appareil photo')}${kinds()}
       ${from ? `<button class="btn block" data-a="copyRooms">Mêmes pièces que : ${esc(levelName(from))}</button>` : ''}
       <button class="btn small pe-free" data-a="coachOff">Continuer sans être guidé</button>`;
   }
@@ -413,12 +417,13 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = n
     return `
         ${restored ? DRAFT_NOTE : ''}
         ${from ? `<button class="btn block primary" data-a="copyRooms">Reprendre les murs : ${esc(levelName(from))}</button><p class="hint">Tu changes ensuite les pièces. Sinon, ajoute-les une par une.</p>` : ''}
-        ${draw.trace || draw.rooms.length ? '' : `<button class="btn block" data-a="photo">${icon('camera')}Calquer une photo du plan</button>
+        ${draw.trace || draw.rooms.length ? '' : `${ar ? `${scanBtn('Relever mes pièces', true)}<p class="hint">Tu vises les coins avec l'appareil photo, Kutcho mesure et dessine. Fais toutes les pièces d'un étage à la suite.</p>` : ''}
+          <button class="btn block" data-a="photo">${icon('image')}Calquer une photo du plan</button>
           <p class="hint">Bien à plat, vue de dessus. Pour un PDF, fais une capture d'écran.</p>
-          ${at === GROUND ? `<button class="btn block" data-a="coachOn">${icon('pen')}Je n'ai pas de plan</button><p class="hint">On dessine ensemble, une pièce à la fois. Il faut un mètre.</p>` : ''}`}
+          ${at === GROUND ? `<button class="btn block" data-a="coachOn">${icon('pen')}${ar ? 'Mesurer au mètre' : 'Je n\'ai pas de plan'}</button><p class="hint">On dessine ensemble, une pièce à la fois. Il faut un mètre.</p>` : ''}`}
         <h3>${draw.rooms.length ? 'Ajouter une autre pièce' : 'Ajouter une pièce'}</h3>${kinds()}
         ${draw.rooms.length ? `<p class="hint">Surface intérieure : <b>${m2(total)}</b></p>` : ''}
-        ${photo}
+        ${photo}${draw.rooms.length ? scanBtn('Relever d\'autres pièces') : ''}
         ${draw.rooms.length ? `<div class="dims two pe-row">${stepper('Hauteur sous plafond', 'ceil', Math.round(draw.wallHeight * 100))}</div>` : ''}`;
   }
   let cutSlant = false; // forme du coin coupé
@@ -534,12 +539,40 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = n
     const o = { id: 'o' + uid(), ...def, width: fit.width }, p = fit.p;
     const e = s.plus && !isOutdoor(s.plus.room) ? s.plus : s.minus && !isOutdoor(s.minus.room) ? s.minus : s.plus || s.minus;
     Object.assign(o, { room: e.room.id, edge: e.id }); setSpot(o, s, p);
-    if (o.type === 'door') { // s'ouvre dans la pièce plutôt que dans le couloir ou dehors
-      const good = x => x && !isOutdoor(x.room) && !['entree', 'couloir'].includes(x.room.kind);
-      const into = good(s.plus) ? 1 : good(s.minus) ? -1 : s.plus ? 1 : -1;
-      o.side = s.axis === 'x' ? into : -into;
-    }
+    if (o.type === 'door') hang(o, s);
     draw.openings.push(o); sel = { t: 'op', id: o.id }; adding = null; commit(); body.scrollTop = 0;
+  }
+  // Les pièces relevées avec l'appareil photo, déjà placées les unes par rapport aux autres
+  async function scan() {
+    try { await openScan({ height: draw.rooms.length ? draw.wallHeight : null, onDone: takeScan }); }
+    catch (e) { console.warn('relevé', e); toast(e.name === 'NotAllowedError' ? 'Il faut autoriser l\'appareil photo pour relever les pièces' : 'Le relevé ne démarre pas sur ce téléphone', 4000); }
+  }
+  function takeScan(found, height) {
+    if (!found.length) return toast('Aucune pièce terminée : rien n\'a changé', 3500);
+    const others = draw.rooms.length ? draw : neighbour()?.draw, b = others && bbox(others.rooms.flatMap(r => r.pts)), first = !draw.rooms.length;
+    const dx = !b ? 0 : first ? b.x0 : b.x1, dz = b ? b.z0 : 0, add = []; // à côté de ce qui est déjà dessiné, ou sur le coin de l'autre étage
+    for (const f of joinRooms(found, T)) {
+      const room = { id: 'r' + uid(), kind: f.kind, name: freeName(kindOf(f.kind)[1]), pts: f.pts.map(([x, z]) => [r3(x + dx), r3(z + dz)]), e: f.pts.map((_, i) => String.fromCharCode(97 + i)) };
+      draw.rooms.push(room); for (const o of f.openings) add.push([room, o]);
+    }
+    if (first && height) draw.wallHeight = clamp(r3(height), 1.8, 6);
+    const segs = wallSegments(draw);
+    for (const [room, f] of add) {
+      const { label, ...def } = f.type === 'window' ? OPENINGS[f.sill < 0.15 ? 'bay' : 'window'] : OPENINGS[f.type === 'door' ? 'door' : 'pass'];
+      const edge = edgesOf(room)[f.side], o = { id: 'o' + uid(), ...def, width: r3(clamp(f.width, 0.3, 8)), room: room.id, edge: edge.id, p: r3(alongOn(edge, f.x + dx, f.z + dz)) };
+      const sill = f.type === 'window' && f.sill >= 0.15 ? r3(f.sill) : 0; if (def.sill !== undefined) o.sill = sill;
+      o.height = r3(clamp(f.height, 0.3, draw.wallHeight - sill));
+      if (o.type === 'door') hang(o, segs.find(s => (s.plus?.key === edge.key || s.minus?.key === edge.key) && s.lo <= o.p && s.hi >= o.p) || { axis: edge.axis, plus: edge.inn > 0 ? edge : null, minus: edge.inn > 0 ? null : edge });
+      draw.openings.push(o);
+    }
+    sel = null; mode = null; adding = null; restored = false; coach = first ? 'floors' : coach && 'on';
+    commit(); fit(); body.scrollTop = 0;
+    toast(`${found.length > 1 ? `${found.length} pièces relevées` : 'Pièce relevée'}${first ? '' : ' : glisse-la à sa place'}`.replace('relevées : glisse-la', 'relevées : glisse-les'), 4000);
+  }
+  function hang(o, s) { // s'ouvre dans la pièce plutôt que dans le couloir ou dehors
+    const good = x => x && !isOutdoor(x.room) && !['entree', 'couloir'].includes(x.room.kind);
+    const into = good(s.plus) ? 1 : good(s.minus) ? -1 : s.plus ? 1 : -1;
+    o.side = s.axis === 'x' ? into : -into;
   }
   function pickPhoto() {
     const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
@@ -634,6 +667,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = n
     },
     none() { select(null); },
     next() { goStep('openings'); },
+    scan,
     coachOn() { coach = 'on'; saveDraft(); render(); panel(); body.scrollTop = 0; },
     coachOff() { coach = null; saveDraft(); render(); panel(); },
     sized() { document.activeElement?.blur?.(); coach = draw.rooms.length > 1 || neighbour() ? 'place' : 'on'; fit(); coach === 'on' ? select(null) : panel(); body.scrollTop = 0; },
@@ -903,4 +937,5 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = n
   function destroy() { ro.disconnect(); document.removeEventListener('keydown', onKey, true); root.remove(); }
 
   panel(); render();
+  canScan().then(yes => { if (yes && root.isConnected) { ar = true; if (!body.contains(document.activeElement)) panel(); } });
 }

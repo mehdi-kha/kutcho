@@ -498,3 +498,25 @@ details > summary { cursor: pointer; font-weight: 600; font-size: 17px; padding:
 .gd-safe { text-align: center; }
 .pe .ws-tip:empty { display: none; }
 .pe-say + .hint { margin-bottom: 12px !important; }
+
+/* --- relever ses pièces avec l'appareil photo (scan.js) : tout est posé sur l'image de la caméra --- */
+.scan { position: fixed; inset: 0; z-index: 40; overflow: hidden; color: #fff; -webkit-user-select: none; user-select: none; }
+.scan > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.scan path { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.scan path.past { stroke-width: 3; opacity: .55; } .scan path.thin { stroke-width: 2; opacity: .7; } .scan path.next { stroke-dasharray: 2 9; }
+.scan path.pick { stroke: var(--accent); stroke-width: 7; } .scan path.guide { stroke: var(--accent); stroke-width: 3; stroke-dasharray: 8 8; }
+.scan circle { fill: #fff; stroke: var(--ink); stroke-width: 2; } .scan circle.stuck { fill: var(--accent); stroke: #fff; stroke-width: 3; }
+.scan-aim { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px; border: 3px solid #fff; border-radius: 50%; }
+.scan-aim::after { content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #fff; }
+.scan.no .scan-aim { opacity: .35; } .scan.rest .scan-aim, .scan.lost .scan-aim { display: none; } .scan.snap .scan-aim { border-color: var(--accent); }
+.scan-top { position: absolute; left: 12px; right: 12px; top: calc(12px + var(--safe-t)); background: rgba(12,13,16,.8); border-radius: 20px; padding: 14px 16px; }
+.scan p { margin: 0; }
+.scan .scan-say { font-size: 21px; font-weight: 600; line-height: 1.2; letter-spacing: -.01em; }
+.scan .scan-more { margin-top: 6px; font-size: 15px; } .scan-more:empty { display: none; }
+.scan .scan-live { position: absolute; left: 50%; top: calc(50% + 34px); transform: translateX(-50%); padding: 6px 14px; border-radius: 18px; background: rgba(12,13,16,.8); font-size: 18px; font-weight: 600; width: max-content; max-width: calc(100vw - 24px); text-align: center; }
+.scan.snap .scan-live { background: var(--accent); } .scan .scan-live:empty { display: none; }
+.scan-low { position: absolute; left: 12px; right: 12px; bottom: calc(14px + var(--safe-b)); display: grid; gap: 8px; color: var(--ink); }
+.scan-low [hidden] { display: none; }
+.scan-row { display: flex; gap: 8px; } .scan-row:empty { display: none; } .scan-row .btn { flex: 1; padding: 12px 8px; font-size: 16px; }
+.scan-row.wrap { flex-wrap: wrap; } .scan-row.wrap .btn { flex: 1 1 28%; }
+.scan-low > .btn { min-height: 62px; border-radius: 31px; font-size: 19px; }

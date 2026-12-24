@@ -1,6 +1,6 @@
-// node --experimental-default-type=module tests/releve.test.mjs
+// node --experimental-default-type=module tests/scan.test.mjs
 import assert from 'node:assert/strict';
-import { aimOf, steadyAim, onLevel, heightAt, settleFloor, squareUp, onWall, openingOf, project, dist, areaOf, moveOpening, standingCamera } from '../essais/releve/geo.js';
+import { aimOf, steadyAim, onLevel, heightAt, settleFloor, squareUp, onWall, openingOf, project, dist, areaOf, moveOpening, standingCamera, magnet, grow, joinRooms, crosses } from '../js/scan-geo.js';
 const near = (a, b, tol, m) => assert.ok(Math.abs(a - b) <= tol, `${m} : ${a} au lieu de ${b}`);
 let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, gauss = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd());
 
@@ -62,4 +62,35 @@ for (const flip of [false, true]) {
   const down = aimOf(standingCamera(0, 60, 0, 1.4, 0).m, P); near(dist(onLevel(down, 0), [0, 0]), 1.4 / Math.tan(Math.PI / 6), 1e-6, 'distance');
   const left = onLevel(aimOf(standingCamera(90, 60, 0, 1.4, 0).m, P), 0); assert.ok(left[0] < -2 && Math.abs(left[1]) < 1e-6);
 }
-console.log('releve : OK');
+// --- L'aimant ---
+{
+  const A = [[0, 0], [4, 0]], m = magnet([4.1, 2.5], A); // presque d'équerre
+  assert.ok(m.square && !m.straight && !m.line); near(m.q[0], 4, 1e-9, 'équerre'); near(m.q[1], 2.5, 1e-9, 'équerre');
+  assert.ok(magnet([6, 0.1], A).straight, 'tout droit');
+  assert.deepEqual(magnet([5, 2.5], A), { q: [5, 2.5] }, 'un vrai biais ne bouge pas');
+  const lean = d => [4 + 3 * Math.sin(d * Math.PI / 180), 3 * Math.cos(d * Math.PI / 180)];
+  assert.ok(!magnet(lean(5.5), A).square && magnet(lean(5.5), A, [], { square: true }).square, 'lâche plus loin qu\'il n\'attrape');
+  const B = [[0, 0], [4, 0], [4, 3]], r = magnet([0.08, 3.05], B); assert.equal(r.line, B[0]); near(r.q[0], 0, 1e-9, 'aligné x'); near(r.q[1], 3, 1e-9, 'aligné z');
+  assert.ok(magnet([0.2, 0.2], B).close); assert.ok(!magnet([0.2, 0.2], A).close);
+  const o = magnet([7.05, 0.1], [[4.2, 0]], [[[0, 0], [4, 0], [4, 3], [7, 3], [7, 5], [0, 5]]]); assert.ok(o.other && o.square); near(o.q[0], 7, 1e-9, 'aligné avec une autre pièce');
+}
+// Un mur posé sans aimant n'est pas redressé, dans les deux sens de tour
+assert.deepEqual(squareUp([[0, 0], [4, 0], [4, 3], [0, 3.2]], { free: [3] }).slanted, [false, false, true, false]);
+assert.equal(squareUp([[0, 3.2], [4, 3], [4, 0], [0, 0]], { free: [1] }).slanted.filter(Boolean).length, 1);
+
+assert.ok(crosses([[0, 0], [4, 0], [0, 3], [4, 3]]) && !crosses(L) && !crosses(biais));
+
+// --- Plusieurs pièces à la suite, dans le repère tourné de la caméra : un seul mur entre elles ---
+{
+  assert.deepEqual(grow([[0, 0], [2, 0], [2, 1], [0, 1]], 0.1).map(p => p.map(v => +v.toFixed(6))), [[-0.1, -0.1], [2.1, -0.1], [2.1, 1.1], [-0.1, 1.1]]);
+  // séjour 4 × 3, cloison de 7 cm, chambre 3 × 3 à droite, puis couloir 7,07 × 1 dessous, derrière un mur de 20 cm
+  const inner = [[[0, 0], [4, 0], [4, 3], [0, 3]], [[7.07, 0], [4.07, 0], [4.07, 3], [7.07, 3]], [[0, 3.2], [7.07, 3.2], [7.07, 4.2], [0, 4.2]]];
+  const door = { type: 'door', width: 0.8, height: 2, sill: 0 }, scans = inner.map(r => ({ pts: rot(r, 0.5).map(([x, z]) => [x + gauss() * 0.004, z + gauss() * 0.004]), openings: [] }));
+  scans[0].openings = [{ ...door, side: 1, at: 1 }]; scans[1].openings = [{ ...door, side: 1, at: 1 }]; // la même porte, vue des deux pièces
+  const [S, C, H] = joinRooms(scans, 0.12), span = (r, k) => { const v = r.pts.map(p => p[k]); return [Math.min(...v), Math.max(...v)]; };
+  near(span(S, 0)[1], 4.12, 0.03, 'séjour large'); near(span(S, 1)[1], 3.12, 0.03, 'séjour long');
+  assert.equal(span(C, 0)[0], span(S, 0)[1], 'cloison commune'); assert.equal(span(H, 1)[0], span(S, 1)[1], 'mur commun');
+  near(span(C, 0)[1] - span(C, 0)[0], 3.12, 0.03, 'la chambre garde sa taille');
+  assert.deepEqual([S, C, H].map(r => r.openings.length), [1, 0, 0]); near(S.openings[0].x, 4.12, 0.03, 'porte x'); near(S.openings[0].z, 1.06, 0.03, 'porte z');
+}
+console.log('scan : OK');
