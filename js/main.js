@@ -1044,9 +1044,39 @@ function neighbourPull(axis, item, f) {
   return best;
 }
 const round3 = v => +v.toFixed(3);
+// --- Murs en biais ---
+const slantedWalls = () => apt.walls.filter(w => !w.data.railing && Math.min(Math.abs(w.data.u[0]), Math.abs(w.data.u[1])) > 0.01);
+// Écart entre un angle et la direction d'un mur, à un quart de tour près (de -45° à 45°)
+const offWall = (rot, w) => { const d = ((rot + Math.atan2(w.data.u[1], w.data.u[0]) / DEG) % 90 + 90) % 90; return d > 45 ? d - 90 : d; };
+// Angle pendant qu'on tourne : tous les 15°, ou pile dans le sens d'un mur en biais proche du meuble
+function snapAngle(r, item) {
+  if (!snapOn) return Math.round(r);
+  const step = Math.round(r / 15) * 15, reach = Math.hypot(item.w, item.d) / 2 + 0.6;
+  for (const w of slantedWalls()) {
+    const { a, u, L } = w.data, t = Math.max(0, Math.min(L, (item.x - a[0]) * u[0] + (item.z - a[1]) * u[1])), off = offWall(r, w);
+    if (Math.abs(off) < 6 && Math.abs(off) <= Math.abs(r - step) + 3 && Math.hypot(item.x - a[0] - u[0] * t, item.z - a[1] - u[1] * t) < reach) return +(r - off).toFixed(1);
+  }
+  return step;
+}
+// Meuble tourné dans le sens d'un mur en biais : il se colle contre lui. Vrai s'il a trouvé son mur.
+function slantPull(item) {
+  let best = null;
+  for (const w of slantedWalls()) {
+    if (Math.abs(offWall(item.rot || 0, w)) > 2) continue;
+    const { a, u, n, L, T } = w.data, rx = item.x - a[0], rz = item.z - a[1], t = rx * u[0] + rz * u[1], off = rx * n[0] + rz * n[1];
+    const th = (item.rot || 0) * DEG, side = Math.abs(Math.cos(th) * u[0] - Math.sin(th) * u[1]) > 0.7; // sa largeur est le long du mur
+    const half = (side ? item.d : item.w) / 2, long = (side ? item.w : item.d) / 2;
+    if (t + long < 0.12 || t - long > L - 0.12) continue;
+    const gap = Math.abs(off) - T / 2 - half; if (gap > WALL_SNAP || gap < -Math.min(half + 0.06, 0.4)) continue;
+    if (!best || Math.abs(gap) < Math.abs(best.gap)) best = { gap, n, s: Math.sign(off) || 1 };
+  }
+  if (!best) return false;
+  item.x = round3(item.x - best.n[0] * best.s * best.gap); item.z = round3(item.z - best.n[1] * best.s * best.gap);
+  return true;
+}
 function applySnap(item, wallsOnly = false) {
   const f = footprint(item);
-  if (!f) { if (!wallsOnly) { item.x = round3(Math.round(item.x * 20) / 20); item.z = round3(Math.round(item.z * 20) / 20); } return; }
+  if (!f) { if (!slantPull(item) && !wallsOnly) { item.x = round3(Math.round(item.x * 20) / 20); item.z = round3(Math.round(item.z * 20) / 20); } return; }
   // d'abord les murs (deux passages : le premier peut mettre le meuble en face d'un autre mur)…
   const stuck = {};
   for (let pass = 0; pass < 2; pass++) for (const axis of ['x', 'z']) {
@@ -1316,10 +1346,8 @@ canvas.addEventListener('pointermove', e => {
     if (e.pointerId !== drag.pointerId) return;
     const S = drag.spin;
     if (!drag.moved && Math.hypot(e.clientX - tap?.x, e.clientY - tap?.y) < 4) return;
-    let r = S.r0 - (Math.atan2(e.clientY - S.c.y, e.clientX - S.c.x) - S.a0) / DEG;
-    const step = snapOn ? 15 : 1;
-    r = Math.round(r / step) * step;
-    item.rot = ((r + 540) % 360) - 180;
+    const r = S.r0 - (Math.atan2(e.clientY - S.c.y, e.clientX - S.c.x) - S.a0) / DEG;
+    item.rot = +(((snapAngle(r, item) + 540) % 360) - 180).toFixed(1);
     placeObj(itemObjs.get(item.id), item);
     drag.moved = true;
     toast(`${item.rot}°`, 900);
@@ -1328,10 +1356,8 @@ canvas.addEventListener('pointermove', e => {
   if (drag.twist && pointers.size >= 2) {
     const [p1, p2] = [...pointers.values()];
     const a = Math.atan2(p2.y - p1.y, p2.x - p1.x);
-    let r = drag.twist.r0 - (a - drag.twist.a0) / DEG;
-    const step = snapOn ? 15 : 1;
-    r = Math.round(r / step) * step;
-    item.rot = ((r + 540) % 360) - 180;
+    const r = drag.twist.r0 - (a - drag.twist.a0) / DEG;
+    item.rot = +(((snapAngle(r, item) + 540) % 360) - 180).toFixed(1);
     placeObj(itemObjs.get(item.id), item);
     drag.moved = true;
     return;

@@ -4,7 +4,7 @@
 //  Module sans interface ni 3D (testé par tests/distances.test.mjs), en mètres, vu de dessus.
 //  Marche aussi pour un meuble tourné de travers et pour des murs en biais.
 //    rect  = { x, z, w, d, rot }          rot en degrés, comme les meubles
-//    murs  = [{ a: [x, z], b: [x, z], T }] ligne du milieu et épaisseur
+//    murs  = [{ a: [x, z], b: [x, z], T, ext? }] ligne du milieu, épaisseur, et ce qui dépasse aux bouts (T / 2 sinon)
 // =============================================================================
 export const PASSAGE = 0.6; // en dessous, on passe mal
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
@@ -18,9 +18,9 @@ function axes(rot) { // directions de la largeur et de la profondeur
   const t = rot * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
   return { u: [c, -s], v: [s, c] };
 }
-export function wallCorners({ a, b, T }) {
+export function wallCorners({ a, b, T, ext = [T / 2, T / 2] }) {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [-u[1] * T / 2, u[0] * T / 2];
-  const e = T / 2, A = [a[0] - u[0] * e, a[1] - u[1] * e], B = [b[0] + u[0] * e, b[1] + u[1] * e]; // les angles sont pleins
+  const [e, f] = ext, A = [a[0] - u[0] * e, a[1] - u[1] * e], B = [b[0] + u[0] * f, b[1] + u[1] * f]; // les angles sont pleins
   return [[A[0] + n[0], A[1] + n[1]], [B[0] + n[0], B[1] + n[1]], [B[0] - n[0], B[1] - n[1]], [A[0] - n[0], A[1] - n[1]]];
 }
 // Distance depuis un bord (de p, direction dir, largeur le long de side de -half à +half) jusqu'à un polygone, ou null

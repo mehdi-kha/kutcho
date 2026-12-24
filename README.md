@@ -64,7 +64,7 @@ L'app ouverte ou installée compare ensuite `version.json` à sa propre version 
 | `js/start.js` | Le démarrage : ouvre l'app si on est connecté, sinon l'accueil. |
 | `js/welcome.js` | L'accueil : connexion obligatoire et premier projet. |
 | `js/plan-editor.js` | L'éditeur de plan (écran et gestes). |
-| `js/plan-draw.js` | La géométrie des plans dessinés : pièces → murs. Les étages y sont aussi (`draw.levels`). Tests : `node tests/plan-draw.test.mjs` et `node tests/levels.test.mjs`. |
+| `js/plan-draw.js` | La géométrie des plans dessinés : pièces → murs, à angle droit ou en biais (un mur en biais est un coin de pièce déplacé). Les étages y sont aussi (`draw.levels`). Tests : `node tests/plan-draw.test.mjs` et `node tests/levels.test.mjs`. |
 | `tools/homedesigner.mjs` | Convertit l’appartement du projet homedesigner au format de Kutcho : `node tools/homedesigner.mjs > appartement.json`. |
 | `js/catalog.js` | Le catalogue de meubles (formes générées par code). |
 | `js/ikea.js` | Les meubles IKEA et leurs mesures. Test : `node tests/ikea.test.mjs`. |

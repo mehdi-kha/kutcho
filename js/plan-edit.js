@@ -10,7 +10,7 @@
 //  importé : on n'ajoute, n'enlève et ne réordonne donc jamais un mur, et chaque ouverture garde sa clé.
 // =============================================================================
 import {
-  OPENINGS, drawLevels, buildPlan, wallSegments, placedOpenings, freeSpot, sameWall, moveWall, overlapping, uid,
+  OPENINGS, drawLevels, buildPlan, wallSegments, placedOpenings, freeSpot, setSpot, wallLength, sameWall, moveWall, shifted, keepOpenings, overlapping, uid,
 } from './plan-draw.js';
 
 const copy = o => JSON.parse(JSON.stringify(o));
@@ -84,8 +84,8 @@ export function addOpening(plan, level, index, at, kind, side = 1) {
   };
   if (p.draw) {
     const draw = drawOf(p, level), s = segsOf(draw)[index]; if (!s || s.railing) return null;
-    const v = spot(s.hi - s.lo, w => freeSpot(draw, s, s.lo + at, w)), e = s.plus || s.minus; if (v === null) return null;
-    draw.openings.push({ ...o, room: e.room.id, edge: e.id, p: v });
+    const v = spot(wallLength(s), w => freeSpot(draw, s, s.lo + at * s.f, w)), e = s.plus || s.minus; if (v === null) return null;
+    Object.assign(o, { room: e.room.id, edge: e.id }); setSpot(o, s, v); draw.openings.push(o);
     return { plan: rebuilt(p), key: id };
   }
   const w = p.walls[index]; if (!w || w.railing) return null;
@@ -99,8 +99,8 @@ export function changeOpening(plan, level, key, patch) {
   const { at = f.o.at, ...rest } = patch, width = Math.max(0.3, rest.width ?? f.o.width);
   if (p.draw) {
     const draw = drawOf(p, level), o = draw.openings.find(x => x.id === key), s = placedOpenings(draw).find(t => t.o.id === key)?.seg; if (!s) return null;
-    const v = freeSpot(draw, s, s.lo + at, width, key); if (v === null) return null;
-    Object.assign(o, rest, { width: r3(width), p: v });
+    const v = freeSpot(draw, s, s.lo + at * s.f, width, key); if (v === null) return null;
+    Object.assign(o, rest, { width: r3(width) }); setSpot(o, s, v);
     return rebuilt(p);
   }
   const v = freeAt(p, f.index, at, width, key); if (v === null) return null;
@@ -121,7 +121,8 @@ export function moveWallBy(plan, level, index, by) {
   if (p.draw) {
     const draw = drawOf(p, level), s = segsOf(draw)[index]; if (!s) return null;
     const before = [overlapping(draw).size, placedOpenings(draw).length];
-    if (!moveWall(sameWall(draw, s.plus || s.minus), r3(s.c + (s.axis === 'x' ? by : -by)))) return null;
+    const wall = sameWall(draw, s.plus || s.minus), c = shifted(s, s.axis === 'x' ? by : -by);
+    if (!keepOpenings(draw, () => moveWall([{ ...wall[0], axis: s.axis, k: s.k, f: s.f }, ...wall.slice(1)], s.slant ? c : r3(c)))) return null;
     return overlapping(draw).size > before[0] || placedOpenings(draw).length < before[1] ? null : rebuilt(p);
   }
   const { u, n } = lineOf(p.walls[index]), o = p.walls[index].from, thick = w => w.thickness ?? p.wallThickness;

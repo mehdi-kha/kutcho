@@ -39,6 +39,7 @@ const PATHS = {
   legs: 'M3 6h18M5 6v14M19 6v14M9 6v9M15 6v9',
   mirror: 'M12 3v18M9 7l-6 5 6 5zM15 7l6 5-6 5z',
   cut: 'M4 20V10L10 4h10v16z',
+  slant: 'M4 20V10L20 4v16z',
   life: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v5l3 2',
 };
 export const icon = name => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;

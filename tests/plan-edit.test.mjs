@@ -61,3 +61,15 @@ const m = E.moveWallBy(q.plan, L, mid, -0.5); near(D.bbox(m.draw.rooms[0].pts).x
 assert(E.findOpening(m, L, q.key)); assert.equal(E.moveWallBy(q.plan, L, mid, 4.9), null);
 const h = E.addOpening(dp, up.id || dp.draw.levels[0].id, 0, 2, 'window'); assert.equal(h.plan.draw.levels[0].openings.length, 1); assert.equal(h.plan.draw.openings.length, 0);
 console.log('plan-edit : tout est bon');
+// plan dessiné avec un mur en biais : porte ajoutée, déplacée, et mur poussé, depuis la 3D
+{
+  const d = D.emptyDraw(), r = { ...D.makeRoom('sejour', 'S', 0, 0, 5, 4), id: 'S' }; d.rooms.push(r); D.cutCorner(r, 1, true);
+  const base = D.buildPlan(d), i = base.walls.findIndex(w => w.from[0] !== w.to[0] && w.from[1] !== w.to[1]), W = base.walls[i], long = Math.hypot(W.to[0] - W.from[0], W.to[1] - W.from[1]);
+  const a = E.addOpening(base, D.GROUND, i, long / 2, 'door'); near(E.findOpening(a.plan, D.GROUND, a.key).o.at, long / 2);
+  const b = E.changeOpening(a.plan, D.GROUND, a.key, { at: long / 2 + 0.2 }); near(E.findOpening(b, D.GROUND, a.key).o.at, long / 2 + 0.2);
+  for (const by of [0.3, -0.3]) {
+    const m = E.moveWallBy(b, D.GROUND, i, by), w = m.walls.find(w => w.openings.length), L = Math.hypot(W.to[0] - W.from[0], W.to[1] - W.from[1]);
+    near(((w.from[0] - W.from[0]) * -(W.to[1] - W.from[1]) + (w.from[1] - W.from[1]) * (W.to[0] - W.from[0])) / L, by);
+  }
+}
+console.log('plan-edit, en biais : tout est bon');
