@@ -293,6 +293,10 @@ details > summary { cursor: pointer; font-weight: 600; font-size: 14px; padding:
 .pe-photo[hidden] { display: none; }
 .pe .toast { top: auto; bottom: calc(46% + 14px); }
 .pe-fit { position: absolute; right: 10px; top: 8px; }
+.pe-level { position: absolute; left: 10px; bottom: 10px; min-height: 44px; padding: 0 14px; border-radius: 999px; background: var(--card); box-shadow: var(--shadow); font-size: 14px; font-weight: 700; }
+.pe-level[hidden] { display: none; }
+.pe-level span { color: var(--muted); font-size: 12px; }
+.pe-ghost rect { fill: #3d3935; opacity: .16; }
 .pe-low { grid-area: panel; display: flex; flex-direction: column; min-height: 0; background: var(--card); border-radius: 20px 20px 0 0; box-shadow: 0 -6px 30px rgba(40,30,20,.12); position: relative; overflow: hidden; }
 .pe-panel { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 14px; }
 .pe-foot { flex: none; padding: 8px 14px calc(12px + var(--safe-b)); border-top: 1px solid var(--line); }
