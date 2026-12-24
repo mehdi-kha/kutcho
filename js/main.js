@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as projects from './projects.js';
 import { CATALOG, CATEGORIES, FIXED, buildFurniture, catalogSections, registerCustom, unregisterCustom } from './catalog.js';
-import { MATERIALS, FLOOR_MATERIALS, WALL_MATERIALS, PALETTE, makeMaterial, colorName, glossName, texturePreview } from './materials.js';
+import { MATERIALS, FLOOR_MATERIALS, WALL_MATERIALS, SURFACE_GROUPS, PATTERN_KEYS, PALETTE, makeMaterial, colorName, glossName, texturePreview, patternPreview, describeSurface, cellSize } from './materials.js';
 import { ACCENT, LIFT } from './theme.js';
 import { buildApartment, DEFAULT_WALL, polygonArea, planBounds, openingKey } from './apartment.js';
 import { createNavigation } from './navigation.js';
@@ -1155,17 +1155,22 @@ function closeModal() { $('#modal').classList.add('hidden'); $('#modal-body').in
 $('#modal-close').addEventListener('click', closeModal);
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 
-// --- Éditeur de matière / couleur / brillance (réutilisé partout) ---
+// Pastilles de couleur, avec le choix libre à la fin
+function swatches(color = '') {
+  const c = color.toLowerCase(), isPal = PALETTE.some(([h]) => h === c);
+  return PALETTE.map(([h, n]) => `<button class="sw ${h === c ? 'on' : ''}" style="background:${h}" data-color="${h}" title="${n}" aria-label="${n}"></button>`).join('')
+    + `<label class="sw custom ${isPal || !c ? '' : 'on'}" title="Autre couleur"><input type="color" value="${c || '#888888'}"></label>`;
+}
+
+// --- Éditeur de matière / couleur / brillance d'un meuble (aussi dans l'atelier) ---
 function materialEditor(spec, table, onChange, onCommit) {
   const wrap = document.createElement('div');
   const draw = () => {
-    const isPal = PALETTE.some(([h]) => h.toLowerCase() === (spec.color || '').toLowerCase());
     wrap.innerHTML = `
       <div class="section"><h3>Couleur <span style="text-transform:none;letter-spacing:0">· ${esc(colorName(spec.color))}</span></h3><div class="swatches">
-        ${PALETTE.map(([h, n]) => `<button class="sw ${h.toLowerCase() === (spec.color || '').toLowerCase() ? 'on' : ''}" style="background:${h}" data-color="${h}" title="${n}" aria-label="${n}"></button>`).join('')}
-        <label class="sw custom ${isPal ? '' : 'on'}" title="Autre couleur"><input type="color" value="${spec.color}"></label>
+        ${swatches(spec.color)}
       </div></div>
-      <div class="section"><h3>Matière</h3><div class="row ${table === WALL_MATERIALS ? '' : 'scroll'}">${Object.entries(table).map(([k, m]) =>
+      <div class="section"><h3>Matière</h3><div class="row scroll">${Object.entries(table).map(([k, m]) =>
         `<button class="chip ${spec.mat === k ? 'on' : ''}" data-mat="${k}"><span class="tex" style="background-color:${spec.color};${m.tex ? `background-image:url(${texturePreview(m.tex)})` : ''}"></span>${m.label}</button>`).join('')}</div></div>
       <div class="section"><h3>Reflets</h3><div class="slider"><span>Mat</span><input type="range" min="0" max="100" value="${Math.round((spec.gloss ?? 0.3) * 100)}"><span>Brillant</span></div></div>`;
     wrap.querySelectorAll('[data-mat]').forEach(b => b.onclick = () => { spec.mat = b.dataset.mat; onChange(); onCommit(); draw(); });
@@ -1178,6 +1183,76 @@ function materialEditor(spec, table, onChange, onCommit) {
     gl.onchange = () => onCommit();
   };
   draw();
+  return wrap;
+}
+
+// --- Éditeur d'un sol ou d'un mur : motif, couleurs (fond et joints / motif), taille, sens ---
+const SIZE_MAX = 3; // le curseur va de 3 fois plus petit à 3 fois plus grand
+function surfaceEditor(spec, table, onChange, onCommit) {
+  const wrap = document.createElement('div');
+  const defOf = k => table[k] || Object.values(table)[0];
+  let group = defOf(spec.mat).group, second = false; // second : la palette règle la 2e couleur
+  const draw = () => {
+    const def = defOf(spec.mat), has2 = !!def.second;
+    if (!has2) second = false;
+    const strip = wrap.querySelector('.motifs')?.scrollLeft, sameGroup = wrap.dataset.group === group;
+    wrap.dataset.group = group;
+    const groups = [...new Set(Object.values(table).map(d => d.group))];
+    const shown = Object.entries(table).filter(([, d]) => d.group === group);
+    const shape = def.group === 'papier' || !def.nuance ? 'le motif' : def.group === 'bois' ? 'les lames' : 'les carreaux';
+    const color = second ? spec.color2 : spec.color;
+    wrap.innerHTML = `
+      <div class="section"><h3>Motif</h3>
+        <div class="row scroll groups" role="group" aria-label="Sorte de motif">${groups.map(k => `<button class="chip ${k === group ? 'on' : ''}" data-group="${k}" aria-pressed="${k === group}">${SURFACE_GROUPS[k]}</button>`).join('')}</div>
+        <div class="motifs">${shown.map(([k, d]) => {
+          const img = patternPreview(d, k === spec.mat ? spec : { color: spec.color });
+          return `<button class="motif ${d === def ? 'on' : ''}" data-mat="${k}" aria-pressed="${d === def}"><span class="pic" style="background-color:${spec.color}${img ? `;background-image:url(${img})` : ''}"></span>${esc(d.label)}</button>`;
+        }).join('')}</div></div>
+      <div class="section"><h3>Couleur <span style="text-transform:none;letter-spacing:0">· ${color ? esc(colorName(color)) : 'automatique'}</span></h3>
+        ${has2 ? `<div class="row two" role="group" aria-label="Couleur à changer">
+          <button class="chip ${second ? '' : 'on'}" data-second="" aria-pressed="${!second}"><span class="dot" style="background:${spec.color}"></span>Fond</button>
+          <button class="chip ${second ? 'on' : ''}" data-second="1" aria-pressed="${second}">${spec.color2 ? `<span class="dot" style="background:${spec.color2}"></span>` : ''}${esc(def.second === 'Fond' ? 'Entre les lattes' : def.second)}</button>
+          ${second && spec.color2 ? '<button class="chip" data-auto="1">↺ Automatique</button>' : ''}</div>` : ''}
+        <div class="swatches">${swatches(color)}</div></div>
+      ${def.cell ? `<div class="section"><h3>Personnaliser le motif</h3>
+        <label class="slider"><span class="lbl">${esc(def.unit)}</span><input type="range" min="-100" max="100" step="2" data-size value="${Math.round(Math.log(spec.size || 1) / Math.log(SIZE_MAX) * 100)}"><b class="val">${cellSize(def, spec)} cm</b></label>
+        ${def.nuance ? `<label class="slider"><span class="lbl">Teintes</span><span>Unies</span><input type="range" min="0" max="200" data-nuance value="${Math.round((spec.nuance ?? 1) * 100)}"><span>Nuancées</span></label>` : ''}
+        <div class="row" role="group" aria-label="Sens du motif">${[[0, 'Normal'], [45, 'En diagonale'], [90, 'Quart de tour']].map(([a, l]) => `<button class="chip ${(spec.angle || 0) === a ? 'on' : ''}" data-angle="${a}" aria-pressed="${(spec.angle || 0) === a}">${l}</button>`).join('')}</div>
+        ${PATTERN_KEYS.some(k => k in spec) ? `<button class="btn block" data-reset="1">↺ Remettre ${shape} d'origine</button>` : ''}</div>` : ''}
+      <div class="section"><h3>Reflets</h3><div class="slider"><span>Mat</span><input type="range" min="0" max="100" data-gloss value="${Math.round((spec.gloss ?? 0.3) * 100)}"><span>Brillant</span></div></div>`;
+    const m = wrap.querySelector('.motifs');
+    if (sameGroup && strip !== undefined) m.scrollLeft = strip;
+    const done = () => { onChange(); onCommit(); draw(); };
+    const setColor = c => { spec[second ? 'color2' : 'color'] = c; };
+    const each = (name, fn) => wrap.querySelectorAll(`[data-${name}]`).forEach(b => { b.onclick = () => fn(b.dataset[name]); });
+    each('group', k => { group = k; draw(); });
+    each('mat', k => {
+      if (k === spec.mat) return;
+      // une taille ou des joints choisis pour un motif n'ont pas de sens sur un autre
+      if (defOf(k).second !== def.second) delete spec.color2;
+      delete spec.size; delete spec.angle; delete spec.nuance;
+      spec.mat = k; done();
+    });
+    each('second', v => { second = !!v; draw(); });
+    each('color', c => { setColor(c); done(); });
+    each('auto', () => { delete spec.color2; done(); });
+    each('angle', a => { if (+a) spec.angle = +a; else delete spec.angle; done(); });
+    each('reset', () => { for (const k of PATTERN_KEYS) delete spec[k]; done(); });
+    const ci = wrap.querySelector('input[type=color]');
+    ci.oninput = () => { setColor(ci.value); onChange(); };
+    ci.onchange = done;
+    const range = (name, fn) => { const r = wrap.querySelector(`[data-${name}]`); if (r) { r.oninput = () => { fn(+r.value); onChange(); }; r.onchange = done; } };
+    range('gloss', v => { spec.gloss = v / 100; });
+    range('nuance', v => { if (v === 100) delete spec.nuance; else spec.nuance = v / 100; });
+    range('size', v => {
+      if (v) spec.size = +(SIZE_MAX ** (v / 100)).toFixed(3); else delete spec.size;
+      wrap.querySelector('.val').textContent = `${cellSize(def, spec)} cm`;
+    });
+  };
+  draw();
+  requestAnimationFrame(() => { // le motif actuel est visible dès l'ouverture
+    const m = wrap.querySelector('.motifs'), on = m?.querySelector('.on'); if (on) m.scrollLeft = on.offsetLeft - m.offsetLeft - 40;
+  });
   return wrap;
 }
 
@@ -1360,7 +1435,7 @@ function openSurfaceSheet(s) {
     const getSpec = () => isWall ? (v.walls[s.key] ||= { ...(v.walls['*'] || DEFAULT_WALL) }) : (v.floors[s.key] ||= { ...defaultFloors()[s.key] });
     const spec = getSpec();
     body.innerHTML = '';
-    body.appendChild(materialEditor(spec, isWall ? WALL_MATERIALS : FLOOR_MATERIALS, () => {
+    body.appendChild(surfaceEditor(spec, isWall ? WALL_MATERIALS : FLOOR_MATERIALS, () => {
       if (isWall && s.key === '*') { for (const k of Object.keys(v.walls)) if (k !== '*') delete v.walls[k]; }
       applySurfaces();
     }, commit));
@@ -1968,7 +2043,7 @@ function buildPrompt(style, light) {
   const floorSpec = room ? v.floors[room.id] || room.floor : null;
   const wallSpec = v.walls['*'] || DEFAULT_WALL;
   const wallCounts = {};
-  for (const [k, s] of Object.entries(v.walls)) if (k !== '*') { const d = `${WALL_MATERIALS[s.mat]?.label.toLowerCase()} ${colorName(s.color)}`; wallCounts[d] = (wallCounts[d] || 0) + 1; }
+  for (const [k, s] of Object.entries(v.walls)) if (k !== '*') { const d = describeSurface(s, WALL_MATERIALS, 0.1); wallCounts[d] = (wallCounts[d] || 0) + 1; }
   const out = [];
   out.push(`Transforme cette image 3D (une maquette simplifiée${room ? ` de la pièce « ${room.name} »` : ''}) en une photo d'intérieur photoréaliste.`);
   out.push(`Garde EXACTEMENT le même cadrage et le même point de vue, la même architecture (murs, portes, fenêtres) et la même place, taille et orientation pour chaque meuble. N'ajoute pas et ne retire pas de gros meubles.`);
@@ -1979,8 +2054,8 @@ function buildPrompt(style, light) {
   out.push(`Lumière : ${LIGHTS[light]}.`);
   out.push('');
   out.push('Ce qu\'on voit sur l\'image :');
-  if (floorSpec) out.push(`- Sol : ${FLOOR_MATERIALS[floorSpec.mat]?.label.toLowerCase()} ${colorName(floorSpec.color)} ${glossName(floorSpec.gloss ?? 0.3)}`);
-  out.push(`- Murs : ${WALL_MATERIALS[wallSpec.mat]?.label.toLowerCase()} ${colorName(wallSpec.color)} ${glossName(wallSpec.gloss ?? 0.1)}${Object.keys(wallCounts).length ? ` (avec un ou plusieurs murs : ${Object.keys(wallCounts).join(', ')})` : ''}`);
+  if (floorSpec) out.push(`- Sol : ${describeSurface(floorSpec, FLOOR_MATERIALS)}`);
+  out.push(`- Murs : ${describeSurface(wallSpec, WALL_MATERIALS, 0.1)}${Object.keys(wallCounts).length ? ` (avec un ou plusieurs murs : ${Object.keys(wallCounts).join(' ; ')})` : ''}`);
   for (const [k, n] of lines) out.push(`- ${n > 1 ? n + ' × ' : ''}${k}`);
   out.push('');
   out.push('Si je joins d\'autres photos (meubles précis, ambiance), utilise-les pour les objets correspondants.');

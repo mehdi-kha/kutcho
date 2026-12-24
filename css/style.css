@@ -259,6 +259,19 @@ details > summary { cursor: pointer; font-weight: 600; font-size: 14px; padding:
 .round.snap.on { opacity: 1; filter: none; background: var(--accent-soft); box-shadow: var(--shadow), inset 0 0 0 2px var(--accent); }
 .chip .tex { display: inline-block; width: 20px; height: 20px; border-radius: 50%; margin: -2px 6px -2px -4px; vertical-align: middle; background-size: cover; background-blend-mode: multiply; border: 1px solid rgba(0,0,0,.12); }
 
+/* --- motifs des sols et des murs --- */
+.motifs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 8px -14px 0; padding: 3px 14px; position: relative; }
+.motifs::-webkit-scrollbar { display: none; }
+.motif { flex: none; width: 84px; padding: 0; font-size: 12px; font-weight: 600; line-height: 1.2; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.motif .pic { width: 84px; height: 84px; border-radius: 14px; background-size: cover; box-shadow: inset 0 0 0 1px rgba(0,0,0,.1); }
+.motif.on .pic { outline: 3px solid var(--accent); outline-offset: -1px; }
+.motif.on { color: var(--accent); }
+.row.two { margin-bottom: 10px; }
+.slider .lbl { flex: 0 0 auto; max-width: 34%; color: var(--ink); font-weight: 600; }
+.slider input { min-width: 0; }
+.slider .val { flex: 0 0 52px; text-align: right; color: var(--ink); }
+.slider + .row { margin-top: 8px; }
+
 /* --- éditeur de plan --- */
 .pe { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) minmax(0, 40%); grid-template-areas: "top" "view" "panel"; padding: var(--safe-t) var(--safe-r) 0 var(--safe-l); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .pe .ws-top .btn.primary { padding: 10px 14px; font-weight: 700; white-space: nowrap; }
