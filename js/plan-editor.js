@@ -42,8 +42,8 @@ export function swingIcon(axis, hinge, side) {
   return `<svg viewBox="0 0 48 48" aria-hidden="true"><path class="w" d="M${at(-21, 0)}L${at(-10, 0)}M${at(10, 0)}L${at(21, 0)}"/><path d="M${c}L${tip}A20,20 0 0 ${cross > 0 ? 1 : 0} ${far}"/></svg>`;
 }
 
-// openPlanEditor({ plan?, name?, step? ('rooms' | 'openings'), onSave(plan, name), onCancel?(), toast(msg, ms) })
-export function openPlanEditor({ plan = null, name = 'Mon appartement', step = 'rooms', onSave, onCancel, toast: appToast = () => {} }) {
+// openPlanEditor({ plan?, name?, step? ('rooms' | 'openings'), level? (étage affiché), onSave(plan, name), onCancel?(), toast(msg, ms) })
+export function openPlanEditor({ plan = null, name = 'Mon appartement', step = 'rooms', level = GROUND, onSave, onCancel, toast: appToast = () => {} }) {
   let house = plan?.draw ? copy(plan.draw) : emptyDraw(); // tout le dessin : le rez-de-chaussée, et les étages dans house.levels
   let at = GROUND, draw = house;                          // l'étage affiché, et son dessin
   const base = plan?.draw ? core(house) : 'nouveau';
@@ -52,6 +52,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
   let adding = null; // porte ou fenêtre choisie, qui attend qu'on touche son mur (clé de OPENINGS)
   let photoOn = true, guides = [], restored = false;
 
+  openLevel(level);
   // Le brouillon survit à une fermeture de l'onglet ; il n'est repris que pour le même plan.
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT));
@@ -370,7 +371,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
       <div class="list">${all.map(l => `<div class="li ${l.id === at ? 'on' : ''}"><button class="grow go" data-level="${esc(l.id)}" aria-pressed="${l.id === at}"><span class="t">${l.id === at ? '✓ ' : ''}${esc(levelName(l))}</span><span class="s">${l.draw.rooms.length ? m2(areaOf(l.draw)) : 'Pas encore de pièce'}</span></button>
         ${l.id === GROUND ? '' : `<button class="btn small danger" data-dellevel="${esc(l.id)}" aria-label="Supprimer : ${esc(levelName(l))}">Supprimer</button>`}</div>`).join('')}</div>
       <div class="row pe-row"><button class="btn" style="flex:1" data-a="levelUp">＋ Étage au-dessus</button><button class="btn" style="flex:1" data-a="levelDown">＋ Sous-sol</button></div>
-      <p class="hint">Les escaliers se posent ensuite en 3D : « Meubles », puis « Escaliers ».</p>`;
+      <p class="hint">Les escaliers se posent ensuite en 3D : « Ajouter », puis « Escaliers ».</p>`;
   }
   // Étape 2 : on choisit quoi poser, puis on touche le mur (ou l'inverse)
   function openingsHtml(o) {
@@ -392,8 +393,10 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
     }
     const todo = noDoor(draw); if (at !== GROUND) todo.entry = false; // on entre par le rez-de-chaussée
     const names = todo.rooms.map(r => esc(r.name));
+    const elsewhere = drawLevels(house).filter(l => l.id !== at && l.draw.rooms.length && (noDoor(l.draw).rooms.length || l.id === GROUND && noDoor(l.draw).entry)).map(l => esc(levelName(l)));
     return `<p class="pe-label">Que veux-tu poser ?</p>${tiles(adding)}
-      ${names.length || todo.entry ? `<p class="pe-todo">${names.length ? `<b>Pas encore de porte :</b> ${names.join(', ')}. ` : ''}${todo.entry ? 'Il manque la porte pour entrer dans l\'appartement.' : ''}</p>` : '<p class="hint">Toutes les pièces ont une porte ou un passage.</p>'}
+      ${names.length || todo.entry ? `<p class="pe-todo">${names.length ? `<b>Pas encore de porte :</b> ${names.join(', ')}. ` : ''}${todo.entry ? 'Il manque la porte pour entrer dans le logement.' : ''}</p>` : '<p class="hint">Toutes les pièces ont une porte ou un passage.</p>'}
+      ${elsewhere.length ? `<p class="pe-todo"><b>Il manque aussi des portes :</b> ${elsewhere.join(', ')}. Change d'étage avec le bouton sur le plan.</p>` : ''}
       <p class="hint">Pour régler ou enlever une porte, touche-la sur le plan. Pour ouvrir deux pièces l'une sur l'autre, touche leur mur.</p>`;
   }
   function setValue(k, raw) {
@@ -538,6 +541,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = '
   }
   function newLevel(below) {
     const l = addLevel(house, below);
+    if (!below && nameIn.value === 'Mon appartement') nameIn.value = 'Ma maison';
     l.wallHeight = house.wallHeight; restored = false; commit(); goLevel(l.id);
   }
   function dropLevel(id) {
