@@ -5,7 +5,7 @@
 // =============================================================================
 import {
   T, RAIL_T, KINDS, kindOf, OPENINGS, openingLabel, uid, emptyDraw, bbox, inside, innerArea, innerSize, edgesOf,
-  moveEdges, setInnerSize, moveRoom, convexCorners, cutCorner, makeRoom, toRectangle, overlap, overlapping,
+  sameWall, moveWall, resizeRoom, moveRoom, convexCorners, cutCorner, makeRoom, toRectangle, overlap, overlapping,
   wallSegments, placedOpenings, freeSpot, removeRoom, fixOpenings, isOutdoor, buildPlan,
 } from './plan-draw.js';
 
@@ -41,8 +41,12 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', onSave, 
     try { localStorage.setItem(DRAFT, JSON.stringify(d)); }
     catch { try { localStorage.setItem(DRAFT, JSON.stringify({ ...d, draw: { ...draw, trace: undefined } })); } catch {} }
   }
+  const homeless = () => draw.openings.length - placedOpenings(draw).length; // ouvertures sans place sur leur mur
+  let hidden = homeless();
   function commit(typed = false) {
-    const now = core(draw);
+    const now = core(draw), left = homeless();
+    if (left > hidden) toast('Une porte ou une fenêtre n\'a plus la place sur son mur (↶ pour annuler)', 4000);
+    hidden = left;
     if (now !== last) { history.push(last); if (history.length > 80) history.shift(); last = now; }
     saveDraft(); render(); if (typed) panelSoon(); else panel();
   }
@@ -51,6 +55,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', onSave, 
     last = history.pop();
     draw = { ...JSON.parse(last), ...(draw.trace ? { trace: draw.trace } : {}) };
     if (!resolved()) sel = null;
+    hidden = homeless();
     mode = null; saveDraft(); render(); panel();
   }
 
@@ -203,7 +208,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', onSave, 
     if (mode === 'scale') return draw.rooms.length ? 'Glisse la photo pour la placer, et les ronds pour mesurer' : 'Glisse les deux ronds aux bouts d\'une longueur connue';
     if (mode === 'cut') return 'Touche le coin à enlever';
     if (bad.size) return '⚠️ Les pièces en rouge se chevauchent';
-    if (sel?.t === 'room') return 'Glisse la pièce, ou un rond pour bouger ce côté';
+    if (sel?.t === 'room') return 'Glisse la pièce ou un rond. Touche un mur pour y mettre une porte ou une fenêtre';
     if (sel?.t === 'op') return `Glisse la ${openingLabel(resolved() || {}).toLowerCase()} le long du mur`.replace('la passage', 'le passage');
     if (sel?.t === 'wall') return 'Choisis ce que tu veux mettre sur ce mur';
     return draw.rooms.length ? 'Touche une pièce ou un mur pour le modifier' : 'Ajoute ta première pièce ci-dessous';
@@ -285,7 +290,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', onSave, 
     if (k === 'scale') return; // lu à la validation
     if (!(n > 0) && k !== 'os') { toast('Écris un nombre'); return panelSoon(); }
     const m = n / 100;
-    if (k === 'w' || k === 'd') { if (m > 30 || !setInnerSize(o, k === 'w' ? 'x' : 'z', m)) toast('Cette mesure n\'est pas possible pour cette pièce'); }
+    if (k === 'w' || k === 'd') { if (m > 30 || !resizeRoom(draw, o, k === 'w' ? 'x' : 'z', m)) toast('Cette mesure n\'est pas possible pour cette pièce'); }
     else if (k === 'ceil') draw.wallHeight = clamp(m, 1.8, 6);
     else if (k === 'ow') {
       const pl = placedOpenings(draw).find(t => t.o.id === o.id), w = clamp(m, 0.3, 8);
@@ -485,7 +490,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', onSave, 
     const room = selRoom();
     if (room && !mode) {
       const h = handlesOf(room).map(h => ({ h, d: Math.hypot(h.x - p.x, h.y - p.y) })).sort((a, b) => a.d - b.d)[0];
-      if (h.d < 24) return { t: 'edge', room, i: h.h.e.i, axis: h.h.e.axis, c0: h.h.e.c, x, z };
+      if (h.d < 24) return { t: 'edge', room, wall: sameWall(draw, h.h.e), tapped: h.h.e, axis: h.h.e.axis, c0: h.h.e.c, x, z };
       if (inside(room.pts, x, z)) return { t: 'room', room, x, z, pts: room.pts, dx: 0, dz: 0 };
     }
     if (sel?.t === 'op') {
@@ -498,8 +503,9 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', onSave, 
     return { t: 'pan', x0: p.x, y0: p.y, vx: v.x, vz: v.z };
   }
   const reachM = () => clamp(13 / v.s, 0.1, 0.35); // aimantation : assez large pour refermer l'épaisseur d'un mur
-  function lines(axis, not) { // coordonnées des côtés des autres pièces
-    return draw.rooms.filter(r => r !== not).flatMap(r => edgesOf(r).filter(e => e.axis === axis).map(e => e.c));
+  function lines(axis, not, moving = []) { // coordonnées des côtés des autres pièces, sauf ceux qui bougent
+    const keys = new Set(moving.map(e => e.key));
+    return draw.rooms.filter(r => r !== not).flatMap(r => edgesOf(r).filter(e => e.axis === axis && !keys.has(e.key)).map(e => e.c));
   }
   function moveDrag(p) {
     const x = wx(p.x), z = wz(p.y), d = drag;
@@ -510,12 +516,12 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', onSave, 
     } else if (d.t === 'photo') { draw.trace.x = d.o[0] + (p.x - d.x0) / v.s; draw.trace.z = d.o[1] + (p.y - d.y0) / v.s; }
     else if (d.t === 'edge') {
       const raw = d.c0 + (d.axis === 'x' ? z - d.z : x - d.x), axis = d.axis === 'x' ? 'z' : 'x';
-      const c = lines(d.axis, d.room).filter(c => Math.abs(c - raw) < reachM()).sort((a, b) => Math.abs(a - raw) - Math.abs(b - raw))[0];
+      const c = lines(d.axis, d.room, d.wall).filter(c => Math.abs(c - raw) < reachM()).sort((a, b) => Math.abs(a - raw) - Math.abs(b - raw))[0];
       const b = bbox(d.room.pts), lo = axis === 'x' ? b.x0 : b.z0, hi = axis === 'x' ? b.x1 : b.z1;
       const from = Math.abs(d.c0 - lo) > Math.abs(d.c0 - hi) ? lo : hi, dir = Math.sign(raw - from) || 1;
       const step = from + dir * (Math.round((Math.abs(raw - from) - T) * 20) / 20 + T); // mesures intérieures par pas de 5 cm
-      guides = c !== undefined && moveEdges(d.room, [d.i], c) ? [{ axis, c }] : [];
-      if (!guides.length) moveEdges(d.room, [d.i], step);
+      guides = c !== undefined && moveWall(d.wall, c) ? [{ axis, c }] : [];
+      if (!guides.length) moveWall(d.wall, step);
     } else if (d.t === 'room') {
       guides = [];
       const want = { x: x - d.x, z: z - d.z }, out = {};
@@ -553,7 +559,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', onSave, 
       v.x = pinch.x - (q.x - W / 2) / v.s; v.z = pinch.z - (q.y - H / 2) / v.s; return render();
     }
     if (!drag) return;
-    if (!drag.moved && near(p, tap, 7)) return;
+    if (!drag.moved && near(p, tap, 10)) return; // un doigt tremble toujours un peu
     drag.moved = true; moveDrag(p);
   });
   function endDrag() {
@@ -565,7 +571,12 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', onSave, 
     if (!fingers.delete(e.pointerId)) return;
     if (pinch) { if (fingers.size < 2) pinch = null; return; } // le doigt restant ne fait rien
     const d = endDrag();
-    if (e.type === 'pointercancel' || !d || d.moved || mode === 'scale' || d.t === 'edge') return render();
+    if (e.type === 'pointercancel' || !d || d.moved || mode === 'scale') return render();
+    if (d.t === 'edge') { // un rond touché sans glisser : on voulait le mur
+      const e = d.tapped, at = e.axis === 'x' ? wx(tap.x) : wz(tap.y);
+      const near = hit(tap);
+      return select(near?.t === 'op' ? near : { t: 'wall', edge: e.key, p: clamp(at, e.lo, e.hi) });
+    }
     if (mode === 'cut') {
       const room = selRoom(), i = convexCorners(room).find(i => near(tap, { x: sx(room.pts[i][0]), y: sy(room.pts[i][1]) }, 28));
       if (i === undefined) return;

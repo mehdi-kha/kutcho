@@ -1519,7 +1519,7 @@ function openRooms() {
         </div><p class="hint">« Automatiques » : les murs devant toi s'effacent pour laisser voir la pièce.</p></div>
       <div class="section"><h3>Portes</h3>
         <div class="row"><button class="btn" style="flex:1" data-doors="open">🚪 Tout ouvrir</button><button class="btn" style="flex:1" data-doors="close">Tout fermer</button></div></div>
-      ${isEditable(PLAN) ? '<div class="section"><h3>Plan</h3><button class="btn block" data-editplan>📐 Modifier le plan</button><p class="hint">Pièces, portes et fenêtres. Tes meubles et tes couleurs sont conservés.</p></div>' : ''}`;
+      ${isEditable(PLAN) ? '<div class="section"><h3>Plan</h3><button class="btn block" data-editplan>📐 Modifier le plan</button><p class="hint">Pièces, portes et fenêtres. Tes meubles et tes couleurs sont conservés.</p></div>' : '<p class="hint">Le plan de cet appartement a été importé : ses murs, portes et fenêtres ne se modifient pas encore dans l\'app.</p>'}`;
     const ep = body.querySelector('[data-editplan]'); if (ep) ep.onclick = editPlan;
     body.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
       const r = PLAN.rooms.find(x => x.id === b.dataset.go);

@@ -124,6 +124,35 @@ export function setInnerSize(room, axis, size) {
   const idx = edgesOf(room).filter(e => e.axis !== axis && Math.abs(e.c - hi) < 1e-6).map(e => e.i);
   return moveEdges(room, idx, lo + size + T);
 }
+// Côtés posés sur le même mur que celui-ci (pièces voisines comprises) : ils bougent ensemble,
+// sinon un vide se creuse entre deux murs et une porte donne sur le mur d'à côté.
+export function sameWall(draw, edge) {
+  const line = draw.rooms.flatMap(edgesOf).filter(e => e.axis === edge.axis && Math.abs(e.c - edge.c) < 0.011);
+  const found = line.filter(e => e.key === edge.key);
+  for (let i = 0; i < found.length; i++) for (const e of line) {
+    if (!found.includes(e) && Math.min(e.hi, found[i].hi) - Math.max(e.lo, found[i].lo) > 0.01) found.push(e);
+  }
+  return found;
+}
+export function moveWall(edges, c) { // tout bouge, ou rien
+  const before = edges.map(e => [e.room, e.room.pts]);
+  if (edges.every(e => moveEdges(e.room, [e.i], c))) return true;
+  before.reverse().forEach(([room, pts]) => { room.pts = pts; });
+  return false;
+}
+// Mesure tapée : la pièce change de taille et les pièces collées derrière le mur déplacé suivent.
+export function resizeRoom(draw, room, axis, size) {
+  const k = axis === 'x' ? 0 : 1, low = r => Math.min(...r.pts.map(p => p[k])), high = r => Math.max(...r.pts.map(p => p[k]));
+  const c = high(room), pushed = [room];
+  for (let i = 0; i < pushed.length; i++) for (const e of edgesOf(pushed[i])) {
+    if (pushed[i] === room && (e.axis === axis || Math.abs(e.c - c) > 0.011)) continue;
+    for (const o of sameWall(draw, e)) if (!pushed.includes(o.room) && low(o.room) > c - 0.011) pushed.push(o.room);
+  }
+  if (!setInnerSize(room, axis, size)) return false;
+  const d = high(room) - c;
+  for (const r of pushed.slice(1)) moveRoom(draw, r, k ? 0 : d, k ? d : 0);
+  return true;
+}
 export function moveRoom(draw, room, dx, dz) {
   room.pts = room.pts.map(([x, z]) => [r3(x + dx), r3(z + dz)]);
   const es = new Map(edgesOf(room).map(e => [e.id, e]));
