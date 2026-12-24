@@ -25,8 +25,10 @@ import { makeMaterial, meterUV } from './materials.js';
 import { SLAB, wellInRoom } from './plan-draw.js';
 
 const capMat = new THREE.MeshStandardMaterial({ color: '#f1eee9', roughness: 0.9 });
-const topMat = new THREE.MeshStandardMaterial({ color: '#57534e', roughness: 0.9 });
-const roofMat = new THREE.MeshStandardMaterial({ color: '#dcd6cc', roughness: 0.95 });
+const topMat = new THREE.MeshStandardMaterial({ color: '#d9dade', roughness: 0.9 });
+const slabMat = new THREE.MeshStandardMaterial({ color: '#e9e9ec', roughness: 0.9 });
+const roofMat = new THREE.MeshStandardMaterial({ color: '#e1e2e6', roughness: 0.95 });
+const ceilingMat = new THREE.MeshBasicMaterial({ color: '#f1eee8', side: THREE.DoubleSide, toneMapped: false });
 const frameMat = new THREE.MeshStandardMaterial({ color: '#f7f6f3', roughness: 0.5 });
 const glassMat = new THREE.MeshStandardMaterial({ color: '#cfe6f0', roughness: 0.05, transparent: true, opacity: 0.25, depthWrite: false });
 const leafMat = new THREE.MeshStandardMaterial({ color: '#faf9f6', roughness: 0.6 });
@@ -64,8 +66,8 @@ const floorGeo = shape => { const g = new THREE.ShapeGeometry(shape); g.rotateX(
 const slabGeo = (shape, depth) => { const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }); g.rotateX(-Math.PI / 2); return g; };
 
 // Crée un appartement, ou un étage de maison (voir levelsOf dans plan-draw.js).
-// Retourne { group, walls[], floors[], slabs[], doors[], roof, cutFloor(wells), cutRoof(wells) }
-//  roof : le dessus de l'étage, montré quand on regarde un étage plus haut.
+// Retourne { group, walls[], floors[], slabs[], doors[], roof, ceiling, cutFloor(wells), cutRoof(wells), cutCeiling(wells) }
+//  roof : le dessus de l'étage, montré quand on regarde un étage plus haut. ceiling : le plafond, montré quand on est dans une pièce.
 export function buildApartment(plan) {
   const group = new THREE.Group();
   const T = plan.wallThickness;
@@ -80,7 +82,7 @@ export function buildApartment(plan) {
     group.add(mesh);
     floors.push(mesh);
     // épaisseur de dalle sous le sol
-    const slab = new THREE.Mesh(slabGeo(shape, 0.15), topMat);
+    const slab = new THREE.Mesh(slabGeo(shape, 0.15), slabMat);
     slab.position.y = -0.152;
     group.add(slab); slabs.push(slab);
   }
@@ -97,6 +99,17 @@ export function buildApartment(plan) {
     }
     roofed.forEach((room, i) => redo(roof.children[i], slabGeo(roomShape(room, wells), SLAB - 0.155)));
   }
+
+  const ceiling = new THREE.Group(), covered = plan.rooms.filter(r => !plan.outdoor?.includes(r.id) && !/balcon|terrasse|jardin/i.test(r.name));
+  ceiling.visible = false; group.add(ceiling);
+  function cutCeiling(wells = []) {
+    if (!ceiling.children.length) for (const _ of covered) {
+      const m = new THREE.Mesh(new THREE.BufferGeometry(), ceilingMat);
+      m.position.y = plan.wallHeight - 0.002; m.raycast = () => {}; ceiling.add(m);
+    }
+    covered.forEach((room, i) => redo(ceiling.children[i], floorGeo(roomShape(room, wells))));
+  }
+  cutCeiling();
 
   // --- Murs ---
   const railMat = new THREE.MeshStandardMaterial({ color: '#3a3b3d', roughness: 0.5, metalness: 0.6 });
@@ -143,7 +156,7 @@ export function buildApartment(plan) {
     group.add(g);
   });
 
-  return { group, walls, floors, slabs, doors, roof, cutFloor, cutRoof };
+  return { group, walls, floors, slabs, doors, roof, ceiling, cutFloor, cutRoof, cutCeiling };
 }
 
 function addOpening(g, o, sill, oh, T) {

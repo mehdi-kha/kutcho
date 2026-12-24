@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#f4f1ec">
+  <meta name="theme-color" content="#ffffff">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Kutcho">
@@ -13,6 +13,7 @@
   <title>Kutcho</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="vendor/fonts/InstrumentSans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <script type="importmap">
     { "imports": {
@@ -32,10 +33,10 @@
     <header class="topbar">
       <button id="btn-back" class="pill" hidden></button>
       <button id="btn-versions" class="pill" aria-label="Versions">
-        <span class="ico">🗂️</span><span class="vlabel"><small>Version</small><span id="version-name">…</span></span><span class="caret">▾</span>
+        <span id="version-name">…</span><span class="caret">▾</span>
       </button>
       <div class="spacer"></div>
-      <button id="btn-undo" class="round" aria-label="Annuler" title="Annuler" hidden>↶</button>
+      <button id="btn-undo" class="round" aria-label="Annuler" title="Annuler" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h10a6 6 0 0 1 0 12H8M8 5L4 9l4 4"/></svg></button>
       <button id="btn-profile" class="round profile" aria-label="Projets et réglages" title="Projets et réglages"><span id="avatar"></span><span id="cloud-state"></span></button>
     </header>
 
@@ -43,30 +44,29 @@
       <button id="btn-plan" class="round">Plan</button>
       <div id="levels" role="group" aria-label="Étage" hidden></div>
       <button id="btn-recenter" class="round off" aria-label="Remettre la vue droite" title="Remettre la vue droite">
-        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 2l4.5 10h-9z" fill="var(--accent)"/><path d="M12 22l4.5-10h-9z" fill="#b9b0a3"/></svg>
+        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 2l4.5 10h-9z" fill="var(--accent)"/><path d="M12 22l4.5-10h-9z" fill="#c4c6cc"/></svg>
       </button>
     </div>
 
-    <button id="btn-forward" hidden><span aria-hidden="true">↑</span> Avancer</button>
+    <button id="btn-forward" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M6 10l6-6 6 6"/></svg>Avancer</button>
 
     <nav class="bottombar">
-      <button id="btn-catalog" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter</button>
-      <button id="btn-compare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v7H4zM4 14h16v6H4z"/></svg>Comparer</button>
-      <button id="btn-show"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 12v8h14v-8"/></svg>Montrer</button>
+      <button id="btn-catalog" class="primary"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter</button>
+      <button id="btn-compare">Comparer</button>
+      <button id="btn-show">Montrer</button>
     </nav>
 
     <section id="sheet" class="sheet hidden" aria-live="polite">
       <div class="sheet-head">
-        <div class="grip"></div>
         <h2 id="sheet-title"></h2>
-        <button id="sheet-close" class="round small" aria-label="Fermer">✕</button>
+        <button id="sheet-close" class="round small" aria-label="Fermer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       <div id="sheet-body" class="sheet-body"></div>
     </section>
 
     <div id="modal" class="modal hidden">
       <div class="modal-card">
-        <div class="modal-head"><h2 id="modal-title"></h2><button id="modal-close" class="round small" aria-label="Fermer">✕</button></div>
+        <div class="modal-head"><h2 id="modal-title"></h2><button id="modal-close" class="round small" aria-label="Fermer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
         <div id="modal-body" class="modal-body"></div>
       </div>
     </div>

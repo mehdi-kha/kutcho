@@ -2,7 +2,7 @@
 //
 // Vue 3D et Plan (comme une carte) : un doigt déplace l'appart, deux doigts zooment et tournent,
 //   deux doigts glissés ensemble vers le haut ou le bas inclinent la vue (3D seulement).
-// Visite (comme Look Around) : un doigt regarde autour de soi, deux doigts zooment ; walkTo() avance.
+// Visite (comme Look Around) : un doigt regarde autour de soi (l'image suit le doigt), deux doigts zooment ; walkAlong() marche.
 // Souris : glisser = déplacer, clic droit ou Ctrl + glisser = tourner, molette = zoomer.
 //
 // La vue est décrite par : target (le point regardé), r (distance), phi (0 = vu de dessus,
@@ -29,7 +29,7 @@ export function createNavigation(camera, canvas, { onStart = () => {}, onArrive 
     changed = true;
   }
   function limit() {
-    if (mode === 'eye') { S.phi = clamp(S.phi, 0.8, 2.2); S.fov = clamp(S.fov, 30, 80); return; }
+    if (mode === 'eye') { S.phi = clamp(S.phi, 0.8, 2.2); S.fov = clamp(S.fov, 30, 90); return; }
     S.r = clamp(S.r, limits.minR, limits.maxR); S.phi = mode === 'plan' ? 0 : clamp(S.phi, 0, limits.maxPhi);
     if (limits.area) { // l'appart ne sort jamais de l'écran
       S.target.x = clamp(S.target.x, limits.area.min.x, limits.area.max.x);
@@ -58,8 +58,9 @@ export function createNavigation(camera, canvas, { onStart = () => {}, onArrive 
     limit(); apply();
   }
   function look(dx, dy) { // en visite, on tourne la tête sans bouger
-    const k = S.fov * Math.PI / 180 / canvas.clientHeight, eye = camera.position.clone();
-    S.theta += dx * k * 2.2; S.phi -= dy * k * 1.4; limit(); placeEye(eye); // plus vite que le doigt : un demi-tour en deux gestes
+    // l'image suit le doigt, dans les deux sens et à la même vitesse (un peu plus vite que lui, pour se retourner sans s'y reprendre à dix fois)
+    const k = 2 * Math.tan(S.fov * Math.PI / 360) / canvas.clientHeight * 1.3, eye = camera.position.clone();
+    S.theta += dx * k; S.phi += dy * k; limit(); placeEye(eye);
   }
   function placeEye(eye) {
     const s = Math.sin(S.phi);
@@ -143,6 +144,12 @@ export function createNavigation(camera, canvas, { onStart = () => {}, onArrive 
     zoomAt(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 16 : 1) * (e.ctrlKey ? 5 : 1), -200, 200) * 0.0016), { x: e.clientX, y: e.clientY });
   }, { passive: false });
 
+  function walk(f, s) { // à s mètres du départ
+    let i = 1, d = 0;
+    for (; i < f.points.length - 1; i++) { d = Math.hypot(f.points[i][0] - f.points[i - 1][0], f.points[i][1] - f.points[i - 1][1]); if (s <= d) break; s -= d; }
+    const [p, q] = [f.points[i - 1], f.points[i]], k = clamp(s / (Math.hypot(q[0] - p[0], q[1] - p[1]) || 1), 0, 1);
+    placeEye(new THREE.Vector3(p[0] + (q[0] - p[0]) * k, camera.position.y, p[1] + (q[1] - p[1]) * k));
+  }
   let lastT = 0;
   const nav = {
     enabled: true, target: S.target, limits, areaAt: null,
@@ -152,6 +159,7 @@ export function createNavigation(camera, canvas, { onStart = () => {}, onArrive 
       const now = performance.now(), dt = Math.min(now - lastT, 50); lastT = now;
       if (flight) {
         const f = flight, t = clamp((now - f.t0) / f.ms, 0, 1), k = ease(t);
+        if (f.points) { walk(f, k * f.length); if (t === 1) { flight = null; onArrive(); } changed = false; return true; }
         S.target.lerpVectors(f.a.target, f.b.target, k);
         for (const x of ['r', 'phi', 'theta', 'fov']) S[x] = f.a[x] + (f.b[x] - f.a[x]) * k;
         apply();
@@ -175,12 +183,15 @@ export function createNavigation(camera, canvas, { onStart = () => {}, onArrive 
       S.target.copy(to.target); Object.assign(S, { r: to.r, phi: to.phi, theta: to.theta, fov }); apply(); onArrive(); return to.theta;
     },
     moveBy(x, z) { flight = glide = null; S.target.x += x; S.target.z += z; apply(); },
-    // En visite : marche jusqu'à un point du sol, sans tourner la tête
-    walkTo(x, z) {
-      const a = { ...S, target: S.target.clone() }, move = new THREE.Vector3(x - camera.position.x, 0, z - camera.position.z);
-      flight = { a, b: { ...a, target: a.target.clone().add(move) }, t0: performance.now(), ms: clamp(move.length() * 320, 350, 1300) };
+    get walking() { return !!flight?.points; },
+    // En visite : marche le long d'un chemin [[x, z]…], sans tourner la tête
+    walkAlong(path) {
+      const points = [[camera.position.x, camera.position.z], ...path]; let length = 0;
+      for (let i = 1; i < points.length; i++) length += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+      flight = { points, length, t0: performance.now(), ms: clamp(length * 480, 400, 4000) };
       glide = null;
     },
+    setFov(fov) { const eye = camera.position.clone(); S.fov = fov; limit(); placeEye(eye); },
   };
   return nav;
 }
