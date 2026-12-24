@@ -12,6 +12,7 @@ import { openWorkshop } from './workshop.js';
 import { openPlanEditor, isEditable } from './plan-editor.js';
 import { GROUND, SLAB, levelsOf, levelName, levelTag } from './plan-draw.js';
 import { gapsAround, collision, PASSAGE } from './distances.js';
+import { prepareShot, isSeen, placeText, isRug, rugNotes } from './photo.js';
 import { suggestionsFor, SHOP_TYPES } from './suggestions.js';
 import { openCompare } from './compare.js';
 import { createWalls } from './walls.js';
@@ -2560,26 +2561,27 @@ function describeSpec(label, spec) {
   const m = MATERIALS[spec.mat]?.label.toLowerCase() || spec.mat;
   return `${label.toLowerCase()} en ${m} ${colorName(spec.color)} ${glossName(spec.gloss ?? 0.3)}`;
 }
-function visibleItems() {
-  camera.updateMatrixWorld();
-  const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  return cur().items.filter(it => {
-    const o = itemObjs.get(it.id); if (!o) return false;
-    return fr.intersectsBox(new THREE.Box3().setFromObject(o.children[0]));
-  });
+const cm = v => Math.round(v * 100);
+const sizeText = it => `${cm(it.w)}×${cm(it.d)} cm${it.h > 0.03 ? `, ${cm(it.h)} cm de haut` : ''}`;
+// Ce qu'on voit vraiment sur la photo, du plus grand au plus petit : [{ it, def, place }]
+const inShot = places => cur().items.filter(it => isSeen(places.get(it.id)))
+  .map(it => ({ it, def: CATALOG[it.type], place: places.get(it.id) })).sort((a, b) => b.place.share - a.place.share);
+function rugText(rug, seen) {
+  const others = seen.filter(o => o.it !== rug.it && !isRug(o.it, o.def) && (o.it.y || 0) < 0.1).map(o => ({ name: o.def.label.toLowerCase(), item: o.it }));
+  return rugNotes(rug.it, others, /rond/i.test(rug.def.label));
 }
-function buildPrompt(style, light) {
-  const v = cur();
-  const items = visibleItems();
-  const room = roomAt(controls.target.x, controls.target.z);
+function buildPrompt(style, light, places) {
+  const v = cur(), seen = inShot(places);
+  const room = view === 'eye' || focused ? focused || roomAt(camera.position.x, camera.position.z) : null;
   const lines = new Map();
-  for (const it of items) {
-    const def = CATALOG[it.type];
+  for (const o of seen) {
+    const { it, def } = o;
     const parts = itemParts(it).map(p => describeSpec(partLabel(it, p), partSpec(it, p)));
     if (it.noHandles) parts.push('façades lisses sans poignées');
-    const dims = `${Math.round(it.w * 100)}×${Math.round(it.d * 100)} cm, ${Math.round(it.h * 100)} cm de haut`;
-    const key = `${def.label} (${dims})${parts.length ? ' : ' + parts.join(', ') : ''}`;
-    lines.set(key, (lines.get(key) || 0) + 1);
+    const rug = isRug(it, def) && rugText(o, seen);
+    const key = `${def.label} (${sizeText(it)})${parts.length ? ' : ' + parts.join(', ') : ''}${rug ? `. ${rug[0].toUpperCase()}${rug.slice(1)}` : ''}`;
+    if (!lines.has(key)) lines.set(key, []);
+    lines.get(key).push(placeText(o.place));
   }
   const floorSpec = room ? v.floors[room.id] || room.floor : null;
   const wallSpec = v.walls['*'] || DEFAULT_WALL;
@@ -2587,22 +2589,58 @@ function buildPrompt(style, light) {
   const faces = new Set(apt.walls.flatMap(w => [w.keys.a, w.keys.b])); // les murs de cet étage
   for (const [k, s] of Object.entries(v.walls)) if (faces.has(k)) { const d = describeSurface(s, WALL_MATERIALS, 0.1); wallCounts[d] = (wallCounts[d] || 0) + 1; }
   const out = [];
-  out.push(`Transforme cette image 3D (une maquette simplifiée${room ? ` de la pièce « ${room.name} »` : ''}) en une photo d'intérieur photoréaliste.`);
-  out.push(`Garde EXACTEMENT le même cadrage et le même point de vue, la même architecture (murs, portes, fenêtres) et la même place, taille et orientation pour chaque meuble. N'ajoute pas et ne retire pas de gros meubles.`);
-  out.push(`Remplace chaque forme simplifiée par un vrai meuble du même type, en respectant les couleurs et matières indiquées.`);
-  if (view !== 'eye') out.push(`L'image est une vue en coupe sans plafond (comme une maison de poupée) : garde ce principe et ce point de vue.`);
-  else out.push(`C'est une vue à hauteur d'yeux : si le plafond devait apparaître, il est blanc.`);
-  if (style) out.push(`Style de décoration souhaité : ${style}.`);
+  out.push(`Retouche cette image 3D${room ? ` (la pièce « ${room.name} »)` : ''} pour qu'elle ressemble à une vraie photo. C'est un plan à l'échelle : les tailles sont justes et servent à choisir de vrais meubles.`);
+  out.push('');
+  out.push('Règle la plus importante, avant le style : ne change aucune taille.');
+  out.push('- Garde le même format d\'image, le même cadrage et la même perspective, sans zoomer ni élargir.');
+  out.push('- Chaque meuble et chaque tapis garde ses contours exacts : même largeur, même longueur, même hauteur, même place, même orientation.');
+  out.push('- N\'agrandis pas un tapis pour remplir le sol ou passer sous les meubles. Laisse visible le sol qui est visible.');
+  out.push('- Même si un meuble te paraît trop petit, trop grand ou mal placé, laisse-le tel quel.');
+  out.push('- N\'ajoute, ne retire et ne remplace aucun meuble, tapis, mur, porte ou fenêtre.');
+  out.push('Change seulement les matières, la lumière, les ombres et les petits détails (plis, coutures, veines du bois).');
+  if (view !== 'eye') out.push(`L'image est une vue en coupe sans plafond (comme une maison de poupée) : garde ce principe.`);
+  else out.push(`C'est une vue à hauteur d'yeux : si le plafond apparaît, il est blanc.`);
+  out.push('');
+  if (style) out.push(`Style souhaité : ${style}. Il joue sur les matières et l'ambiance, jamais sur les tailles.`);
   out.push(`Lumière : ${LIGHTS[light]}.`);
   out.push('');
-  out.push('Ce qu\'on voit sur l\'image :');
-  if (floorSpec) out.push(`- Sol : ${describeSurface(floorSpec, FLOOR_MATERIALS)}`);
+  out.push('Ce qu\'on voit, avec les vraies mesures (largeur × profondeur) et la place dans l\'image (0 % = à gauche et en haut) :');
+  if (floorSpec) out.push(`- Sol${view === 'eye' ? '' : ' de cette pièce'} : ${describeSurface(floorSpec, FLOOR_MATERIALS)}`);
+  else out.push('- Sols : chaque pièce garde le sien, comme sur l\'image');
   out.push(`- Murs : ${describeSurface(wallSpec, WALL_MATERIALS, 0.1)}${Object.keys(wallCounts).length ? ` (avec un ou plusieurs murs : ${Object.keys(wallCounts).join(' ; ')})` : ''}`);
-  for (const [k, n] of lines) out.push(`- ${n > 1 ? n + ' × ' : ''}${k}`);
+  for (const [k, at] of lines) out.push(`- ${at.length > 1 ? at.length + ' × ' : ''}${k}. Place : ${at.join(' ; ')}`);
   out.push('');
-  out.push('Si je joins d\'autres photos (meubles précis, ambiance), utilise-les pour les objets correspondants.');
-  out.push('Rendu : photo de magazine de décoration, grand angle, textures réalistes, ombres douces, quelques petits objets de déco discrets.');
+  out.push('Si je joins d\'autres photos (meubles précis, ambiance), prends-y l\'aspect des objets, mais garde les tailles de cette image.');
+  out.push('Avant de répondre, compare ton image à la mienne et corrige tout meuble ou tapis dont les bords ont bougé.');
   return out.join('\n');
+}
+// À coller à la suite, quand l'IA a quand même changé une taille
+function buildFix(places) {
+  const seen = inShot(places), rugs = seen.filter(o => isRug(o.it, o.def)), big = seen.filter(o => !rugs.includes(o)).slice(0, 8);
+  return ['Des tailles ont changé. Repars de ma première image, pas de la tienne, et refais la photo avec le même cadrage.',
+    'Garde les matières et l\'ambiance de ta réponse, mais remets chaque meuble et chaque tapis exactement à sa place et à sa taille :',
+    ...[...rugs, ...big].map(o => `- ${o.def.label} (${sizeText(o.it)}) : ${placeText(o.place)}`)].join('\n');
+}
+// Image pour l'IA : au format qu'elle sait rendre, avec la place de chaque meuble
+function photoShot() {
+  const W = canvas.clientWidth, H = canvas.clientHeight, was = [outline?.visible, grid.visible];
+  if (outline) outline.visible = false;
+  grid.visible = false;
+  updateWalls();
+  const pr = renderer.getPixelRatio();
+  try {
+    const { camera: cam, frame, places } = prepareShot({ renderer, scene, camera, objs: itemObjs, hidden: [ground], W, H, tight: view !== 'eye' });
+    renderer.setPixelRatio(1);
+    renderer.setSize(frame.outW, frame.outH, false);
+    renderer.render(scene, cam);
+    return { url: renderer.domElement.toDataURL('image/jpeg', 0.92), places };
+  } finally {
+    renderer.setPixelRatio(pr);
+    renderer.setSize(W, H, false);
+    if (outline) outline.visible = was[0];
+    grid.visible = was[1];
+    dirty = true;
+  }
 }
 function captureImage() {
   const hadOutline = outline?.visible;
@@ -2633,7 +2671,7 @@ async function copyText(t) {
   }
 }
 function openCapture() {
-  const url = captureImage();
+  const { url, places } = photoShot();
   let style = localStorage.getItem('sajun-home:style') || '', light = 'jour';
   openModal('Photo réaliste', `
     <img class="shot" src="${url}" alt="Capture">
@@ -2645,14 +2683,16 @@ function openCapture() {
       <li>Choisis ton appli d'IA dans la liste (ou ajoute l'image toi-même dans l'appli).</li>
       <li>Colle le texte : il est déjà copié.</li>
       <li>Demande des retouches : « un canapé en velours », « plus de plantes »…</li>
+      <li>Un meuble ou un tapis a changé de taille ? <button class="btn" id="cap-fix">Copier la correction</button> et colle-la à la suite.</li>
     </ol>
     <details class="section"><summary>Voir le texte et l'image</summary>
       <textarea id="prompt" aria-label="Texte pour l'IA" style="margin-top:8px"></textarea>
       <div class="row" style="margin-top:8px"><button class="btn" style="flex:1" id="cap-copy">Copier le texte</button><button class="btn" style="flex:1" id="cap-dl">Garder l'image</button></div>
     </details>`, body => {
     const ta = body.querySelector('#prompt');
-    const regen = () => { ta.value = buildPrompt(style, light); };
+    const regen = () => { ta.value = buildPrompt(style, light, places); };
     regen();
+    body.querySelector('#cap-fix').onclick = async () => toast(await copyText(buildFix(places)) ? 'Correction copiée : colle-la dans l\'appli' : 'Copie impossible pour le moment');
     body.querySelectorAll('[data-style]').forEach(b => b.onclick = () => {
       style = b.dataset.style; localStorage.setItem('sajun-home:style', style);
       body.querySelectorAll('[data-style]').forEach(x => x.classList.toggle('on', x === b)); regen();
