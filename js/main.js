@@ -15,6 +15,7 @@ import { gapsAround, collision, PASSAGE } from './distances.js';
 import { prepareShot, isSeen, placeText, isRug, rugNotes } from './photo.js';
 import { suggestionsFor, SHOP_TYPES } from './suggestions.js';
 import { openCompare } from './compare.js';
+import { openGuide } from './guide.js';
 import { createWalls } from './walls.js';
 import { canRestore, restore } from './plan-edit.js';
 import { createSync } from './sync.js';
@@ -1866,6 +1867,7 @@ function openCatalog() {
         list.innerHTML = `${isEditable(PLAN) ? `<button class="shop plain" data-newroom>${icon('plan')}<span>Une pièce<small>Chambre, salle de bain, terrasse…</small></span><b class="caret">›</b></button>`
             : `<div class="shop plain off">${icon('plan')}<span>Une pièce<small>Pas possible ici : ce plan n'a pas été dessiné dans Kutcho</small></span></div>`}
           <button class="shop" data-shop><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v8H3zM7 8v3M11 8v4M15 8v3M19 8v4"/></svg><span>Un meuble vu en magasin ?<small>Donne ses mesures et essaie-le ici</small></span><b class="caret">›</b></button>
+          <button class="shop" data-guide>${icon('camera')}<span>Mes meubles actuels<small>Des photos et ton appli d'IA les remettent en place</small></span><b class="caret">›</b></button>
           ${ideas.length ? `<div class="section"><h3>Idées · ${esc(room.name)}</h3></div><div class="grid">${ideas.map(t => card([t, CATALOG[t]])).join('')}</div>` : ''}
           <div class="section"><h3>Tout le catalogue</h3></div><div class="grid cats">${cats.map(([k, l]) => `<button class="card" data-cat="${k}">${k === 'perso' ? `<div class="ph">${icon('shape')}</div>` : `<img alt="" data-thumb="${CAT_IMG[k]}">`}<span>${l}</span></button>`).join('')}</div>`;
       } else {
@@ -1886,6 +1888,7 @@ function openCatalog() {
         body.scrollTo({ top: body.scrollTop + title.getBoundingClientRect().top - body.getBoundingClientRect().top - bar.offsetHeight - body.querySelector('.search').offsetHeight - 6, behavior: 'smooth' });
       });
       list.querySelector('[data-newroom]')?.addEventListener('click', () => editPlan('rooms'));
+      list.querySelector('[data-guide]')?.addEventListener('click', findFurniture);
       list.querySelector('[data-shop]')?.addEventListener('click', () => openMeasures());
       list.querySelector('[data-new]')?.addEventListener('click', () => startWorkshop(null));
       list.querySelectorAll('img[data-thumb]').forEach(img => requestThumb(img.dataset.thumb, url => { img.src = url; }));
@@ -2456,7 +2459,50 @@ async function updateNow() {
 }
 function newProject() {
   closeModal(); closeSheet();
-  openPlanEditor({ toast, onSave: (plan, name) => goToProject(projects.createProject({ name, plan })) });
+  openPlanEditor({ toast, onSave(plan, name) { const id = projects.createProject({ name, plan }); sessionStorage.setItem(NEW, id); return goToProject(id); } });
+}
+// Retrouver ses meubles avec des photos et son appli d'IA (guide.js)
+function findFurniture() {
+  closeModal(); closeSheet();
+  openGuide({
+    id: projects.currentId, levels: LEVELS.map(l => ({ ...l, name: levelName(l) })).sort((a, b) => (a.n < 0) - (b.n < 0) || a.n - b.n), catalog: CATALOG, toast, copyText, downloadBlob,
+    furnished: cur().items.length > 0, place: placeFound,
+  });
+}
+// Pose les meubles trouvés. S'il y a déjà des meubles, on travaille dans une copie : la version actuelle ne bouge pas.
+function placeFound(found, roomIds) {
+  const copied = cur().items.length > 0;
+  if (copied) {
+    copyVersion();
+    const redone = item => { const l = LEVELS.find(l => l.id === levelIdOf(item)); return roomIds.includes(l?.rooms.find(r => inPolygon(r.polygon, item.x, item.z))?.id); };
+    cur().items = cur().items.filter(i => CATALOG[i.type]?.stairs || !redone(i)); // les pièces photographiées repartent de zéro
+  }
+  const top = new Set(['tvUnit', 'sideboard', 'console', 'dresser', 'desk', 'storageUnit']);
+  for (const f of found) {
+    const def = CATALOG[f.type], l = LEVELS.find(l => l.id === f.level), o = { x: f.x, z: f.z, rot: f.rot, w: f.w, d: f.d };
+    if (l.id !== GROUND) o.level = l.id;
+    if (f.color && !def.mount) o.parts = { [basePart(def)]: { color: f.color } };
+    if (f.type === 'tv') { // sur son meuble, sinon au mur
+      const under = found.find(u => top.has(u.type) && u.level === f.level && Math.hypot(u.x - f.x, u.z - f.z) < 0.7);
+      o.y = under ? under.h : 0.9;
+    }
+    cur().items.push(newItem(f.type, o, l.wallHeight));
+  }
+  const first = found[0]?.level;
+  if (!first || first === level.id || !showLevel(first)) rebuildScene();
+  if (copied) resetHistory(); else commit();
+  saveStore(); setView('3d');
+  toast(copied ? `${found.length} meubles posés dans « ${cur().name} ». Ta version d'avant est gardée.` : `${found.length} meubles posés`, 5000, !copied);
+}
+// Juste après le dessin d'un nouveau logement
+const NEW = 'sajun-home:nouveau';
+function openMoveIn() {
+  openModal('Tes murs sont prêts', `<p class="hint first">Il ne manque que les meubles. Tu peux faire les deux, dans l'ordre que tu veux.</p>
+    <button class="btn block primary" data-m="guide">${icon('camera')}Retrouver mes meubles actuels</button><p class="hint">Tu photographies chaque mur, ton appli d'IA reconnaît les meubles et Kutcho les place.</p>
+    <button class="btn block" data-m="catalog">Choisir dans le catalogue</button>`, body => {
+    body.querySelector('[data-m=guide]').onclick = findFurniture;
+    body.querySelector('[data-m=catalog]').onclick = () => { closeModal(); openCatalog(); };
+  });
 }
 function editPlan(step) {
   closeSheet();
@@ -2789,7 +2835,8 @@ drawLevelPicker();
 setView('3d', null, 0);
 startCloud();
 if (update.justUpdated()) toast('Kutcho a été mis à jour');
-if (!localStorage.getItem('sajun-home:seen2')) { localStorage.setItem('sajun-home:seen2', '1'); setTimeout(openTips, 600); }
+if (sessionStorage.getItem(NEW) === projects.currentId) { sessionStorage.removeItem(NEW); setTimeout(openMoveIn, 600); }
+else if (!localStorage.getItem('sajun-home:seen2')) { localStorage.setItem('sajun-home:seen2', '1'); setTimeout(openTips, 600); }
 
 let lastFrame = 0, slowFrames = 0;
 (function loop() {

@@ -20,6 +20,8 @@ Aucune installation, aucune IA dans l'app : tout tourne dans le navigateur. Il f
 - **Créer un projet avec son propre plan** (bouton de profil → « Nouveau projet ») : photo du plan en fond, pièces à poser et à étirer, puis portes et fenêtres en touchant les murs. Les murs se déduisent des pièces.
 - **Maisons à étages** : dans l'éditeur de plan, le bouton « Étages » ajoute des étages ou un sous-sol. En 3D, on passe d'un étage à l'autre à droite de l'écran, ou en touchant un escalier. Les escaliers (droit, quart tournant, colimaçon) percent tout seuls le plafond.
 - **Plusieurs versions** de l'aménagement (« Salon v2 »…), qu'on peut copier, renommer, exporter dans un fichier et importer sur un autre téléphone.
+- **Retrouver mes meubles** (« Ajouter », « Mes meubles actuels ») : une photo de chaque mur, envoyée par la personne à sa propre appli d'IA (Claude, Gemini, ChatGPT…). L'IA dit où elle voit les meubles sur les photos, on colle sa réponse, et Kutcho calcule leur place. Rien n'est envoyé par Kutcho, et les meubles déjà posés restent dans leur version.
+- **Dessiner sans plan** : l'éditeur de plan guide pièce par pièce, avec un mètre, étages compris.
 - **Photo réaliste** : génère une image propre de la vue + un prompt tout prêt à coller dans l'app **Gemini** (gratuite) pour obtenir un rendu photoréaliste.
 
 Les versions sont enregistrées automatiquement dans le navigateur du téléphone (localStorage), et en ligne dans le compte Google.
@@ -72,6 +74,7 @@ L'app ouverte ou installée compare ensuite `version.json` à sa propre version 
 | `js/walls.js` | Changer un mur, une porte ou une fenêtre en les touchant dans la 3D. |
 | `js/plan-edit.js` | Les changements de plan eux-mêmes, murs en biais compris. Tests : `node tests/plan-edit.test.mjs`. |
 | `js/distances.js` | Place autour d'un meuble, meubles qui se touchent. Tests : `node tests/distances.test.mjs`. |
+| `js/guide.js`, `js/guide-ai.js` | « Retrouver mes meubles » : l'écran (photos, envoi, vérification), et sans écran le message pour l'IA, la lecture de sa réponse et le calcul des places (`tests/guide-ai.test.mjs`). |
 | `js/compare.js`, `js/suggestions.js` | L'écran « Comparer », et les idées de meubles selon la pièce. |
 | `js/photo.js` | L'image pour l'IA : format, place de chaque meuble, tapis. Test : `node tests/photo.test.mjs`. |
 | `js/main.js` | L'application (interactions, panneaux, versions, capture IA). |
