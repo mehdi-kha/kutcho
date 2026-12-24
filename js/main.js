@@ -135,6 +135,7 @@ function undo() {
   if (!undoStack.length) return;
   const prev = undoStack.pop();
   if (prev.plan) { changePlan(prev.plan); updateUndo(); refreshSheet(); toast('Annulé'); return; }
+  if (prev.model) { undoModel(prev); refreshSheet(); toast('Annulé'); return; }
   lastSnap = prev;
   const v = JSON.parse(prev); v.updated = Date.now();
   const before = new Map(cur().items.map(i => [i.id, JSON.stringify(i)])), after = new Set(v.items.map(i => i.id));
@@ -578,6 +579,42 @@ function partLabel(item, part) {
   if (!item.noHandles) return l;
   const s = l.replace(/\s*&\s*poignées?$/i, '').replace(/^poignées?\s*&\s*/i, '');
   return s[0].toUpperCase() + s.slice(1);
+}
+// Un meuble fait dans l'atelier suit son modèle (« Mes créations ») pour la forme, et pour chaque couleur ou taille
+// restée identique à celle du modèle. Ce qui a été changé sur ce meuble-là est à lui : le modèle n'y touche plus.
+const modelOf = item => store.customTypes.find(c => 'custom:' + c.id === item.type);
+const samePart = (a, b) => !!a && !!b && !a.base && a.mat === b.mat && a.color === b.color && (a.gloss ?? 0.3) === (b.gloss ?? 0.3);
+const plainPart = p => ({ mat: p.mat, color: p.color, gloss: p.gloss ?? 0.3 });
+const ownColors = (item, ct = modelOf(item)) => Object.keys(ct.parts).filter(k => !samePart(partSpec(item, k), ct.parts[k]));
+const copiesOf = ct => store.versions.flatMap(v => v.items.filter(it => it.type === 'custom:' + ct.id));
+function putModel(ct) {
+  const i = store.customTypes.findIndex(c => c.id === ct.id);
+  if (i >= 0) store.customTypes[i] = ct; else store.customTypes.push(ct);
+  registerCustom(ct); thumbs.delete('custom:' + ct.id);
+}
+// Change un modèle déjà posé : ses exemplaires suivent, dans toutes les versions, et on peut annuler.
+function changeModel(ct) {
+  commit();
+  const old = store.customTypes.find(c => c.id === ct.id), items = copiesOf(ct), before = items.map(it => [it.id, JSON.stringify([it.parts, it.w, it.d, it.h])]);
+  let kept = 0;
+  for (const it of items) {
+    if (ownColors(it, old).length) kept++;
+    for (const [k, p] of Object.entries(ct.parts)) if (!it.parts[k] || samePart(it.parts[k], old.parts[k])) it.parts[k] = plainPart(p);
+    for (const k of Object.keys(it.parts)) if (!ct.parts[k]) delete it.parts[k];
+    ['w', 'd', 'h'].forEach((k, i) => { if (Math.abs(it[k] - old.dims[i]) < 0.002) it[k] = ct.dims[i]; });
+  }
+  putModel(ct); undoStack.push({ model: old, before }); modelChanged(items);
+  return { count: items.length, kept };
+}
+function modelChanged(items) {
+  for (const v of store.versions) if (v.items.some(it => items.includes(it))) v.updated = Date.now();
+  lastSnap = JSON.stringify({ ...cur(), updated: 0 });
+  saveStore(); rebuildScene(); updateUndo();
+}
+function undoModel({ model, before }) {
+  const was = new Map(before), items = copiesOf(model).filter(it => was.has(it.id));
+  for (const it of items) [it.parts, it.w, it.d, it.h] = JSON.parse(was.get(it.id));
+  putModel(model); modelChanged(items);
 }
 function disposeObj(obj) {
   obj.traverse(o => {
@@ -1579,10 +1616,11 @@ function openItemSheet() {
       more: `<div class="actions main">
           <button class="act" data-tool="scale"><b>⤢</b>Taille</button>
           <button class="act" data-a="dup"><b>⧉</b>Dupliquer</button>
-          <button class="act" data-a="${custom ? 'workshop' : 'copyWorkshop'}"><b>🛠️</b>${custom ? 'Atelier' : 'Personnaliser'}</button>
+          <button class="act" data-a="${custom ? 'workshop' : 'copyWorkshop'}"><b>🛠️</b>Forme</button>
           <button class="act danger" data-a="del"><b>🗑</b>Supprimer</button>
         </div>`,
       color: `
+        ${parts.length ? '<div class="scope" id="scope"></div>' : ''}
         ${parts.length > 1 ? `<div class="section"><h3>Quelle partie ?</h3><div class="part-list">${parts.map(p => {
           const spec = partSpec(item, p), isBase = p === base;
           return `<button class="part ${p === sheetState.part ? 'on' : ''}" data-part="${p}" aria-pressed="${p === sheetState.part}">
@@ -1590,7 +1628,7 @@ function openItemSheet() {
             <span class="pname">${isBase ? 'Couleur de base' : esc(partLabel(item, p))}<small>${isBase ? esc(partLabel(item, p)) : followsBase(item, p) ? 'Comme la couleur de base' : `Couleur différente · ${esc(colorName(spec.color))}`}</small></span></button>`;
         }).join('')}</div></div>` : ''}
         <div id="mat-ed">${parts.length ? '' : '<p class="hint">Les couleurs de ce meuble ne se changent pas.</p>'}</div>
-        ${same > 1 && parts.length ? `<button class="btn block" data-a="applySame">Mettre ces couleurs sur les ${same} « ${esc(def.label)} »</button>` : ''}
+        ${same > 1 && parts.length && !custom ? `<button class="btn block" data-a="applySame">Mettre ces couleurs sur les ${same} « ${esc(def.label)} »</button>` : ''}
         ${hasHandles ? `<div class="section"><h3>Poignées</h3><div class="row" role="group" aria-label="Poignées">
           <button class="chip ${item.noHandles ? '' : 'on'}" data-handles="1" aria-pressed="${!item.noHandles}">Avec</button>
           <button class="chip ${item.noHandles ? 'on' : ''}" data-handles="0" aria-pressed="${!!item.noHandles}">Sans</button>
@@ -1628,12 +1666,13 @@ function openItemSheet() {
       if (!follows) {
         ed.appendChild(materialEditor(spec, MATERIALS, () => applyPart(item, part), () => { commit(); refreshPartList(item); }));
         const back = document.createElement('button');
-        back.className = 'btn block'; back.id = 'part-origin'; back.textContent = "↺ Remettre la couleur d'origine";
+        back.className = 'btn block'; back.id = 'part-origin'; back.textContent = custom ? '↺ Remettre la couleur du modèle' : "↺ Remettre la couleur d'origine";
         back.onclick = () => { Object.assign(spec, { mat: o.mat, color: o.color, gloss: o.gloss ?? 0.3 }); applyPart(item, part); commit(); refreshSheet(); };
         ed.appendChild(back);
         refreshPartList(item);
       }
     }
+    drawScope(item);
     body.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(tool === b.dataset.tool ? null : b.dataset.tool));
     body.querySelectorAll('[data-part]').forEach(b => b.onclick = () => { sheetState.part = b.dataset.part; refreshSheet(); });
     body.querySelectorAll('[data-handles]').forEach(b => b.onclick = () => {
@@ -1653,9 +1692,32 @@ function openItemSheet() {
   $('#sheet-title').innerHTML = `${esc(def.label)}<small>${[item.w, item.d, item.h].map(x => Math.round(x * 100)).join(' × ')} cm</small>`;
   dirty = true;
 }
+// En haut de « Couleurs » : ce qui va changer, et pour un meuble de l'atelier, le lien avec son modèle
+function drawScope(item) {
+  const el = $('#scope'); if (!el) return;
+  const ct = modelOf(item);
+  if (!ct) { el.innerHTML = '<p>Tu changes <b>ce meuble seulement</b>.</p>'; return; }
+  const name = `« ${esc(ct.label)} »`, others = copiesOf(ct).length - 1;
+  el.innerHTML = !ownColors(item).length ? `<p>Il a les <b>couleurs du modèle</b> ${name}. Si tu les changes ici, tu changes <b>ce meuble seulement</b>.</p>`
+    : `<p>Il a <b>ses propres couleurs</b>. Le modèle ${name} n'a pas changé.</p>
+      <div class="ends"><button class="btn" data-model="take">Reprendre celles du modèle</button><button class="btn" data-model="give">Les donner au modèle</button></div>
+      ${others ? `<p class="hint">Les donner au modèle change aussi ${others > 1 ? `les ${others} autres` : 'l\'autre'}, sauf ${others > 1 ? 'ceux qui ont' : 's\'il a'} ${others > 1 ? 'leurs' : 'ses'} propres couleurs.</p>` : ''}`;
+  el.querySelectorAll('[data-model]').forEach(b => b.onclick = () => {
+    if (b.dataset.model === 'take') {
+      for (const [k, p] of Object.entries(ct.parts)) item.parts[k] = plainPart(p);
+      for (const k of Object.keys(ct.parts)) setPartMaterial(item, k);
+      commit(); refreshSheet(); toast('Couleurs du modèle remises', 4000, true);
+    } else {
+      const next = JSON.parse(JSON.stringify(ct));
+      for (const k of Object.keys(next.parts)) Object.assign(next.parts[k], plainPart(partSpec(item, k)));
+      changeModel(next); refreshSheet(); toast(`Le modèle « ${ct.label} » a ces couleurs`, 4000, true);
+    }
+  });
+}
 // Met à jour les pastilles et les noms de couleur sans redessiner (ni faire défiler) le panneau.
 function refreshPartList(item) {
   const def = CATALOG[item.type];
+  drawScope(item);
   document.querySelectorAll('#sheet-body .part').forEach(b => {
     const p = b.dataset.part, spec = partSpec(item, p);
     b.querySelector('.dot').style.background = spec.color;
@@ -1703,7 +1765,7 @@ function itemAction(item, a) {
     rebuildItem(item); commit(); refreshSheet();
   } else if (a === 'workshop') {
     const ct = store.customTypes.find(c => 'custom:' + c.id === item.type);
-    if (ct) startWorkshop(ct);
+    if (ct) startWorkshop(ct, { item });
   } else if (a === 'photo') { pickPhoto(item);
   } else if (a === 'nophoto') { delete item.photo; rebuildItem(item); commit(); refreshSheet();
   } else if (a === 'copyWorkshop') {
@@ -1712,7 +1774,7 @@ function itemAction(item, a) {
     for (const [k, p] of Object.entries(def.parts)) { const { base, ...spec } = partSpec(item, k); parts[k] = spec; }
     const ct = { id: uid(), label: def.label + ' (perso)', y: def.y, mount: def.mount === 'wall' || def.mount === 'surface' ? def.mount : 'floor', parts,
       shapes: [{ k: 'cat', t: item.type, p: 'main', ...(item.noHandles ? { noHandles: true } : {}), w: item.w, d: item.d, h: item.h, x: 0, y: 0, z: 0, ry: 0 }] };
-    startWorkshop(ct, { replaceItemId: item.id, isNew: true });
+    startWorkshop(ct, { replaceItemId: item.id, isNew: true, from: def.label });
   }
 }
 
@@ -1765,10 +1827,11 @@ function openCatalog() {
         list.innerHTML = found.length ? `<div class="grid">${found.map(card).join('')}</div>`
           : `<p class="hint">Rien trouvé pour « ${esc(query)} ». Essaie un mot plus simple, ou fabrique-le toi-même.</p><button class="btn block" data-new="1">🛠️ Créer un meuble</button>`;
       } else if (!cat) {
+        const rank = ([k]) => k === 'ikea' ? 0 : k === 'perso' ? 2 : 1, cats = [...CATEGORIES].sort((x, y) => rank(x) - rank(y));
         const room = focused || roomAt(controls.target.x, controls.target.z), ideas = room ? suggestionsFor(room, PLAN.draw).filter(t => CATALOG[t]) : [];
         list.innerHTML = `<button class="shop" data-shop><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v8H3zM7 8v3M11 8v4M15 8v3M19 8v4"/></svg><span>Un meuble vu en magasin ?<small>Donne ses mesures et essaie-le ici</small></span><b class="caret">›</b></button>
           ${ideas.length ? `<div class="section"><h3>Idées · ${esc(room.name)}</h3></div><div class="grid">${ideas.map(t => card([t, CATALOG[t]])).join('')}</div>` : ''}
-          <div class="section"><h3>Tout le catalogue</h3></div><div class="grid cats">${[...CATEGORIES.slice(1), CATEGORIES[0]].map(([k, l]) => `<button class="card" data-cat="${k}">${k === 'perso' ? '<div class="ph">🛠️</div>' : `<img alt="" data-thumb="${CAT_IMG[k]}">`}<span>${l}</span></button>`).join('')}</div>`;
+          <div class="section"><h3>Tout le catalogue</h3></div><div class="grid cats">${cats.map(([k, l]) => `<button class="card" data-cat="${k}">${k === 'perso' ? '<div class="ph">🛠️</div>' : `<img alt="" data-thumb="${CAT_IMG[k]}">`}<span>${l}</span></button>`).join('')}</div>`;
       } else {
         const sections = catalogSections(cat);
         list.innerHTML = `<div class="cat-head"><button class="btn back" data-cat="">‹ Catégories</button><h3>${CATEGORIES.find(([k]) => k === cat)[1]}</h3></div>
@@ -1930,7 +1993,7 @@ function openShow() {
     body.innerHTML = `<div class="list">
       ${row('image', '🖼️', 'Envoyer une image', 'Ce que tu vois en ce moment')}
       ${row('invite', '👥', 'Inviter quelqu\'un', 'Pour voir et changer l\'appart avec toi')}
-      ${row('photo', '📷', 'Photo réaliste', 'Avec l\'app gratuite Gemini')}
+      ${row('photo', '📷', 'Photo réaliste', 'Une IA transforme ton image en vraie photo')}
       ${row('list', '🧾', 'Liste des meubles', 'Avec leurs mesures, pour les achats')}</div>`;
     const on = { image: sendImage, invite: () => shareProject(projects.current()), photo: openCapture, list: openList };
     body.querySelectorAll('[data-s]').forEach(b => b.onclick = on[b.dataset.s]);
@@ -2402,18 +2465,17 @@ function openShare(id) {
 function startWorkshop(ct, opts = {}) {
   closeSheet();
   openWorkshop(ct, {
-    isNew: opts.isNew,
+    isNew: opts.isNew, from: opts.from,
+    count: ct && !opts.isNew ? copiesOf(ct).length : 0, own: !!opts.item && ownColors(opts.item).length > 0,
     save(newCt) {
-      const i = store.customTypes.findIndex(c => c.id === newCt.id);
-      if (i >= 0) store.customTypes[i] = newCt; else store.customTypes.push(newCt);
-      registerCustom(newCt);
-      thumbs.delete('custom:' + newCt.id);
-      // mettre à jour les meubles déjà posés (parties ajoutées / retirées)
-      for (const v of store.versions) for (const it of v.items) if (it.type === 'custom:' + newCt.id) {
-        for (const [k, p] of Object.entries(newCt.parts)) it.parts[k] ||= { mat: p.mat, color: p.color, gloss: p.gloss };
-        for (const k of Object.keys(it.parts)) if (!newCt.parts[k]) delete it.parts[k];
-      }
+      const known = store.customTypes.some(c => c.id === newCt.id);
       const old = opts.replaceItemId && cur().items.find(it => it.id === opts.replaceItemId);
+      if (known) {
+        const { count, kept } = changeModel(newCt);
+        toast(count < 2 && !kept ? 'Meuble mis à jour' : `Modèle mis à jour${kept ? `, ${kept > 1 ? `${kept} gardent leurs` : 'un garde ses'} couleurs` : ` : ${count} meubles ont changé`}`, 5000, true);
+        return;
+      }
+      putModel(newCt);
       if (old) { // la copie remplace le meuble d'origine, au même endroit
         const fresh = newItem('custom:' + newCt.id);
         Object.assign(old, { type: fresh.type, w: fresh.w, d: fresh.d, h: fresh.h, parts: fresh.parts });
@@ -2422,8 +2484,7 @@ function startWorkshop(ct, opts = {}) {
         toast(`« ${newCt.label} » enregistré dans Mes créations`);
       } else {
         saveStore(); rebuildScene();
-        if (i < 0) { addItem('custom:' + newCt.id); toast(`« ${newCt.label} » ajouté — il est aussi dans Mes créations`); }
-        else { commit(); toast('Meuble mis à jour'); }
+        addItem('custom:' + newCt.id); toast(`« ${newCt.label} » ajouté — il est aussi dans Mes créations`);
       }
     },
     toast, requestThumb,
@@ -2527,17 +2588,17 @@ function openCapture() {
   let style = localStorage.getItem('sajun-home:style') || '', light = 'jour';
   openModal('Photo réaliste', `
     <img class="shot" src="${url}" alt="Capture">
-    <p class="hint">${view !== 'eye' ? '💡 Encore mieux en entrant dans une pièce : touche son nom, puis « Entrer ».' : 'L\'app gratuite Gemini transforme cette image en vraie photo.'}</p>
+    <p class="hint">${view !== 'eye' ? '💡 Encore mieux en entrant dans une pièce : touche son nom, puis « Entrer ».' : 'Une appli d\'IA transforme cette image en vraie photo.'}</p>
     <div class="section"><h3>Style</h3><div class="row scroll">${STYLES.map(s => `<button class="chip ${s === style ? 'on' : ''}" data-style="${s}">${s || 'Libre'}</button>`).join('')}</div></div>
     <div class="section"><h3>Lumière</h3><div class="row"><button class="chip on" data-light="jour">☀️ Jour</button><button class="chip" data-light="soir">🌙 Soir</button></div></div>
-    <button class="btn block primary" id="cap-share" style="margin-top:14px">📤 Envoyer vers Gemini</button>
+    <button class="btn block primary" id="cap-share" style="margin-top:14px">📤 Envoyer l'image</button>
     <ol class="steps">
-      <li>Choisis <b>Gemini</b> dans la liste (ou ajoute l'image toi-même dans l'app).</li>
+      <li>Choisis ton appli d'IA dans la liste (ou ajoute l'image toi-même dans l'appli).</li>
       <li>Colle le texte : il est déjà copié.</li>
       <li>Demande des retouches : « un canapé en velours », « plus de plantes »…</li>
     </ol>
     <details class="section"><summary>Voir le texte et l'image</summary>
-      <textarea id="prompt" aria-label="Texte pour Gemini" style="margin-top:8px"></textarea>
+      <textarea id="prompt" aria-label="Texte pour l'IA" style="margin-top:8px"></textarea>
       <div class="row" style="margin-top:8px"><button class="btn" style="flex:1" id="cap-copy">📋 Copier le texte</button><button class="btn" style="flex:1" id="cap-dl">⬇️ Garder l'image</button></div>
     </details>`, body => {
     const ta = body.querySelector('#prompt');
@@ -2558,7 +2619,7 @@ function openCapture() {
       const copied = await copyText(ta.value);
       const file = new File([await blobP], fname, { type: 'image/jpeg' });
       if (navigator.canShare?.({ files: [file] })) {
-        try { await navigator.share({ files: [file], text: ta.value }); toast(copied ? 'Le texte est copié : colle-le dans Gemini' : 'Image partagée'); }
+        try { await navigator.share({ files: [file], text: ta.value }); toast(copied ? 'Le texte est copié : colle-le dans l\'appli' : 'Image partagée'); }
         catch (e) { if (e.name !== 'AbortError') toast('Partage impossible, enregistre l\'image'); }
       } else {
         downloadBlob(await blobP, fname);
@@ -2585,6 +2646,7 @@ function openHelp() {
     <p><b>Plan</b> (à droite) : l'appart vu de dessus, pour placer précisément. La <b>boussole</b> remet la vue bien droite.</p>
     <p><b>Déplacer un meuble</b> : touche-le, choisis <b>Déplacer</b>, fais-le glisser, puis <b>C'est bon</b>. Les distances s'affichent autour. Tant que tu n'as pas choisi, il ne bouge pas.</p>
     <p><b>Murs et portes</b> : touche un mur pour changer sa couleur, le déplacer ou y poser une porte ou une fenêtre. Touche une porte ou une fenêtre pour la changer. Le plan change alors dans toutes tes versions.</p>
+    <p><b>Couleurs ou forme ?</b> « Couleurs » change le meuble touché, et lui seul. « Plus », puis « Forme » ouvre l'atelier : tu y changes le modèle, et tous ses exemplaires suivent, sauf les couleurs que tu as choisies pour un seul.</p>
     <p><b>Versions</b> (en haut à gauche) : garde plusieurs idées du même appartement. <b>Comparer</b> les montre l'une au-dessus de l'autre.</p>
     <p><b>Montrer</b> : envoie une image, invite quelqu'un, prépare une photo réaliste ou la liste des meubles.</p>
     <p><b>Ton initiale</b> (en haut à droite) : tes projets, le plan, l'aimant et ton compte.</p>

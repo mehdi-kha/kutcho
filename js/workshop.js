@@ -31,7 +31,7 @@ export function openWorkshop(existing, api) {
   };
   ct.parts ||= {};
   for (const k of PART_KEYS) ct.parts[k] ||= JSON.parse(JSON.stringify(DEFAULT_PARTS[k]));
-  let sel = ct.shapes.length ? 0 : -1;
+  let sel = ct.shapes.length && !api.count && !api.from ? 0 : -1; // d'abord ce qu'on va changer, puis les formes
   let editPart = null; // couleur ouverte dans l'éditeur
   const history = []; let changed = false;
   let snapOn = localStorage.getItem('sajun-home:snap') !== '0';
@@ -382,6 +382,9 @@ export function openWorkshop(existing, api) {
   function partChip(k, active, attr) {
     return `<button class="chip ${active === k ? 'on' : ''}" data-${attr}="${k}"><span class="dot" style="background:${ct.parts[k].color}"></span>${esc(ct.parts[k].label)}</button>`;
   }
+  // Ce que l'atelier change : le modèle, donc tous ses exemplaires (les couleurs d'un seul se changent dans l'appart)
+  const scope = api.count ? `<div class="scope"><p>Tu changes <b>le modèle</b>${api.count > 1 ? ` : ses ${api.count} exemplaires changent avec lui` : ''}.${api.own ? ' Le meuble que tu as touché garde ses propres couleurs.' : api.count > 1 ? ' Ceux que tu as recolorés un par un gardent leurs couleurs.' : ''}</p></div>`
+    : api.from ? `<div class="scope"><p>Tu crées <b>un nouveau modèle</b> à partir de « ${esc(api.from)} ». Tes autres meubles ne changent pas.</p></div>` : '';
   function drawPanel() {
     setTip();
     const s = ct.shapes[sel];
@@ -401,7 +404,7 @@ export function openWorkshop(existing, api) {
           <button class="act danger" data-a="del"><b>🗑</b>Supprimer</button>
         </div>
         ${isCat && objs[sel]?.userData.catHandles ? `<h4>Poignées</h4><div class="row"><button class="chip ${s.noHandles ? '' : 'on'}" data-handles="1">Avec</button><button class="chip ${s.noHandles ? 'on' : ''}" data-handles="0">Sans</button></div>` : ''}
-        ${isCat ? `<h4>Couleurs de ce meuble</h4><div class="row scroll">${catParts.map(k => partChip(k, ep, 'edit')).join('')}</div>`
+        ${isCat ? `<h4>Couleurs du modèle</h4><div class="row scroll">${catParts.map(k => partChip(k, ep, 'edit')).join('')}</div>`
           : `<h4>Forme</h4><div class="row">${['box', 'cyl', 'sph'].map(k => `<button class="chip ${s.k === k ? 'on' : ''}" data-kind="${k}">${KINDS[k]}</button>`).join('')}</div>
         ${s.k === 'box' ? `<div class="slider"><span>Angles vifs</span><input type="range" min="0" max="10" value="${Math.round((s.r || 0) * 100)}" data-round><span>Arrondis</span></div>` : ''}
         <h4>Couleur de cette forme</h4><div class="row">${PART_KEYS.map(k => partChip(k, s.p, 'part')).join('')}</div>`}
@@ -418,14 +421,14 @@ export function openWorkshop(existing, api) {
           <div><b>1</b><span>Ajoute des formes, ou pars d'un <b>🛋️ Meuble</b> du catalogue</span></div>
           <div><b>2</b><span>Touche une forme, glisse-la, tire ses pastilles pour la taille</span></div>
           <div><b>3</b><span>Appuie sur <b>✓ Enregistrer</b> : il arrive dans l'appart et dans « Mes créations »</span></div></div>`
-          : `<p class="hint">Touche une forme dans la vue pour la modifier.</p>
-          <h4>Couleurs du meuble</h4><div class="row scroll">${used.map(k => partChip(k, ep, 'edit')).join('')}</div><div class="ws-mat"></div>`}
+          : `${scope}<p class="hint">Touche une forme dans la vue pour la modifier.</p>
+          <h4>Couleurs du modèle</h4><div class="row scroll">${used.map(k => partChip(k, ep, 'edit')).join('')}</div><div class="ws-mat"></div>`}
         <h4>Où se place-t-il ?</h4><div class="row">
           <button class="chip ${ct.mount !== 'wall' && ct.mount !== 'surface' ? 'on' : ''}" data-mount="floor">Au sol</button>
           <button class="chip ${ct.mount === 'surface' ? 'on' : ''}" data-mount="surface">Posé sur un meuble</button>
           <button class="chip ${ct.mount === 'wall' ? 'on' : ''}" data-mount="wall">Accroché au mur</button></div>
         <p class="hint">La petite flèche au sol montre l'avant du meuble.</p>
-        ${existing ? '<button class="btn block" data-a="remove" style="color:#a23b2a;margin-top:10px">Supprimer ce meuble de mes créations</button>' : ''}`;
+        ${existing && !api.isNew ? '<button class="btn block" data-a="remove" style="color:#a23b2a;margin-top:10px">Supprimer ce meuble de mes créations</button>' : ''}`;
       const mw = panel.querySelector('.ws-mat');
       if (mw && ep) mw.appendChild(api.materialEditor(ct.parts[ep], MATERIALS, () => refreshMats(), () => { changed = true; drawPanelKeepScroll(); }));
     }
