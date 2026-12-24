@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Essai du partage · Kutcho</title>
+<!-- Page d'essai, séparée de l'app : aucun compte, aucune donnée enregistrée, appartement inventé. -->
+<style>
+  :root { --a: #2f4fc6; --ink: #2b2925; --muted: #655f56; --line: #e6e1d9; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f4f1ec; color: var(--ink); font: 16px/1.45 system-ui, sans-serif; }
+  main { max-width: 620px; margin: auto; padding: 20px 16px 48px; }
+  h1 { font-size: 27px; line-height: 1.15; margin: 0 0 8px; }
+  h2 { font-size: 19px; margin: 0 0 6px; }
+  p { margin: 0 0 12px; }
+  section { background: #fff; border-radius: 18px; padding: 16px; margin-top: 16px; }
+  .imgs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+  .imgs img { width: 100%; aspect-ratio: 6 / 5; object-fit: cover; border: 1px solid var(--line); border-radius: 8px; display: block; }
+  button { font: 700 16px/1.25 system-ui, sans-serif; width: 100%; min-height: 50px; border: 0; border-radius: 14px; background: #f0ece5; color: var(--ink); margin-top: 8px; padding: 8px 12px; }
+  button.main { background: var(--a); color: #fff; }
+  button:disabled { opacity: .45; }
+  button:focus-visible, textarea:focus-visible { outline: 3px solid #9db0f2; outline-offset: 2px; }
+  textarea { width: 100%; min-height: 110px; font: 16px/1.4 system-ui, sans-serif; border: 2px solid var(--line); border-radius: 12px; padding: 10px; }
+  .msg { font-weight: 600; margin: 12px 0 0; }
+  .msg:empty { display: none; }
+  ul { padding: 0; margin: 12px 0; list-style: none; }
+  li { padding: 8px 0 8px 26px; border-top: 1px solid var(--line); position: relative; }
+  li::before { content: "✓"; position: absolute; left: 2px; color: #1c7a3e; font-weight: 800; }
+  li.no::before { content: "!"; color: #b04a00; }
+  svg { width: 100%; height: auto; display: block; background: #fbfaf8; border-radius: 10px; }
+  small { color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Essai : envoyer un appart à son IA</h1>
+  <p>L'appart est inventé et rien n'est enregistré. L'essai utilise ton compte dans l'appli d'IA que tu choisis.</p>
+
+  <section>
+    <h2>1. Envoyer les 6 images et le message</h2>
+    <div class="imgs" id="imgs"></div>
+    <p>Touche le bouton, puis choisis Claude, ChatGPT ou Gemini. Regarde si les 6 images <b>et</b> le message arrivent.</p>
+    <button class="main" id="tout" disabled>Partager les images et le message</button>
+    <p class="msg" id="etat" role="status">Préparation des images…</p>
+  </section>
+
+  <section>
+    <h2>S'il manque quelque chose</h2>
+    <p>Le message n'est pas arrivé : copie-le et colle-le à côté des images. Les images ne sont pas arrivées : essaie sans le message, ou enregistre-les.</p>
+    <button id="copier">Copier le message</button>
+    <button id="images" disabled>Partager seulement les images</button>
+    <button id="garder" disabled>Enregistrer les images</button>
+  </section>
+
+  <section>
+    <h2>2. Coller la réponse de l'IA</h2>
+    <label for="rep"><small>Copie toute sa réponse, même s'il y a du texte autour.</small></label>
+    <textarea id="rep" autocomplete="off" spellcheck="false"></textarea>
+    <button class="main" id="lire">Contrôler la réponse</button>
+    <div id="bilan" role="status"></div>
+  </section>
+</main>
+<script type="module" src="./essai.js"></script>
+</body>
+</html>
