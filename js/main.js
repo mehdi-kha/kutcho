@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as projects from './projects.js';
-import { CATALOG, CATEGORIES, BRANDS, FIXED, buildFurniture, catalogSections, registerCustom, unregisterCustom } from './catalog.js';
+import { CATALOG, CATEGORIES, BRANDS, NO_PARTNER, FIXED, buildFurniture, catalogSections, registerCustom, unregisterCustom } from './catalog.js';
 import { MATERIALS, FLOOR_MATERIALS, WALL_MATERIALS, SURFACE_GROUPS, PATTERN_KEYS, PALETTE, makeMaterial, colorName, glossName, texturePreview, patternPreview, describeSurface, cellSize } from './materials.js';
 import { ACCENT, LIFT } from './theme.js';
 import { icon } from './icons.js';
@@ -1881,7 +1881,7 @@ function openCatalog() {
       <div class="search">${icon('search')}<input type="search" id="cat-q" placeholder="Canapé, lampe, frigo…" aria-label="Chercher un meuble" autocomplete="off" autocorrect="off" enterkeyhint="search" value="${esc(sheetState.query)}"></div>
       <div id="cat-list"></div>`;
     const list = body.querySelector('#cat-list'), q = body.querySelector('#cat-q');
-    const card = ([t, d]) => `<button class="card" data-type="${esc(t)}"><img alt="" data-thumb="${esc(t)}"><span>${esc(d.label)}<small>${d.dims.map(x => Math.round(x * 100)).join(' × ')} cm${d.brand && sheetState.cat !== d.cat ? `<br>${esc(d.brand)}` : ''}</small></span></button>`;
+    const card = ([t, d]) => `<button class="card" data-type="${esc(t)}"><img alt="" data-thumb="${esc(t)}"><span>${esc(d.label)}<small>${d.dims.map(x => Math.round(x * 100)).join(' × ')} cm${BRANDS.has(d.cat) && sheetState.cat !== d.cat ? `<br>${esc(BRANDS.get(d.cat)[0])}` : ''}</small></span></button>`;
     const draw = () => {
       const cat = sheetState.cat, query = sheetState.query.trim();
       thumbQueue = []; // les vignettes de la page d'avant ne servent plus
@@ -1898,12 +1898,12 @@ function openCatalog() {
           <button class="shop" data-shop><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v8H3zM7 8v3M11 8v4M15 8v3M19 8v4"/></svg><span>Un meuble vu en magasin ?<small>Donne ses mesures et essaie-le ici</small></span><b class="caret">›</b></button>
           <button class="shop" data-guide>${icon('camera')}<span>Mes meubles actuels<small>Des photos et ton appli d'IA les remettent en place</small></span><b class="caret">›</b></button>
           ${ideas.length ? `<div class="section"><h3>Idées · ${esc(room.name)}</h3></div><div class="grid">${ideas.map(t => card([t, CATALOG[t]])).join('')}</div>` : ''}
-          <div class="section"><h3>Par marque</h3></div><div class="grid cats">${brands.map(catCard).join('')}</div>
+          <div class="section"><h3>Dans l'esprit des marques</h3></div><p class="hint first">${NO_PARTNER}</p><div class="grid cats">${brands.map(catCard).join('')}</div>
           <div class="section"><h3>Par pièce</h3></div><div class="grid cats">${cats.map(catCard).join('')}</div>`;
       } else {
         const sections = catalogSections(cat);
         list.innerHTML = `<div class="cat-head"><button class="btn back" data-cat="">‹ Catégories</button><h3>${CATEGORIES.find(([k]) => k === cat)[1]}</h3></div>
-          ${BRANDS.has(cat) ? `<p class="hint first">Kutcho n'est pas affilié à ${esc(BRANDS.get(cat)[0])}.${cat === 'ikea' ? '' : ' Dessins simplifiés. Mesures relevées en décembre 2026, à vérifier sur le site de la marque avant d\'acheter.'}</p>` : ''}
+          ${BRANDS.has(cat) ? `<p class="hint first">${NO_PARTNER}</p>` : ''}
           ${sections.length > 1 ? `<div class="row scroll jump">${sections.map(([title], i) => `<button class="chip" data-jump="${i}">${esc(title)}</button>`).join('')}</div>` : ''}
           <div class="grid">
             ${cat === 'perso' ? `<button class="card" data-new="1"><div class="ph">${icon('shape')}</div><span>Créer un meuble</span></button>` : ''}
@@ -1970,14 +1970,25 @@ function searchCatalog(query) {
   const small = new Set(['a', 'de', 'du', 'des', 'la', 'le', 'les', 'un', 'une', 'd', 'l', 'pour', 'en', 'et']);
   const asked = wordsOf(query).filter((w, i, all) => !small.has(w) || all.length === 1);
   if (!asked.length) return [];
-  return [...mine, ...searchIndex].map(x => {
+  const find = near => [...mine, ...searchIndex].map(x => {
     let score = 0;
     for (const w of asked) {
       const i = x.name.findIndex(n => n.startsWith(w));
-      if (i >= 0) score += i ? 2 : 3; else if (x.syn.some(n => n.startsWith(w))) score += 2.5; else if (x.other.some(n => n.startsWith(w))) score += 1; else return null;
+      if (i >= 0) score += i ? 2 : 3; else if (x.syn.some(n => n.startsWith(w))) score += 2.5; else if (x.other.some(n => n.startsWith(w))) score += 1;
+      else if (near && [...x.name, ...x.other].some(n => closeTo(w, n))) score += 0.5; else return null;
     }
     return { e: x.e, score };
   }).filter(Boolean).sort((a, b) => b.score - a.score).map(x => x.e);
+  const exact = find(false);
+  return exact.length ? exact : find(true); // rien trouvé : on accepte une faute de frappe
+}
+// Une lettre d'écart, ou deux dans un mot d'au moins 6 lettres
+function closeTo(a, b) {
+  const max = a.length < 4 ? 0 : a.length < 6 ? 1 : 2;
+  if (!max || Math.abs(a.length - b.length) > max) return false;
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) row = row.reduce((next, up, j) => [...next, j ? Math.min(up + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] !== b[j - 1])) : i], []);
+  return row[b.length] <= max;
 }
 const CAT_IMG = { salon: 'sofa3', repas: 'diningTable', chambre: 'bedDouble', bureau: 'desk', cuisine: 'fridge', sdb: 'bathFree', rangement: 'coatRack', deco: 'floorLamp', rideaux: 'curtain', plantes: 'monstera', exterieur: 'parasol', escaliers: 'stairTurn', formes: 'genericBox' };
 
@@ -2453,6 +2464,7 @@ function openProjects() {
         <div class="row" style="margin-top:8px"><button class="btn" style="flex:1" data-x="export">Exporter</button><button class="btn" style="flex:1" data-x="import">Importer</button></div>
         ${localStorage.getItem(BACKUP_KEY) ? '<button class="btn block" data-x="restore">Récupérer la dernière session</button>' : ''}
         <p class="hint">Importer ou récupérer ajoute des versions, sans rien effacer.</p></details>
+        <p class="hint">${NO_PARTNER}</p>
       <button class="btn block" data-cloud="out" style="margin-top:18px">Se déconnecter</button>`;
     bindMenus(body); bindFiles(body); install.offer(body.querySelector('.set-install'));
     body.querySelector('[data-snap]').onchange = e => setSnap(e.target.checked);

@@ -12,6 +12,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { meterUV } from './materials.js';
 import { ikeaModels, IKEA_SECTIONS } from './ikea.js';
 import { frenchModels, FRENCH_BRANDS, FRENCH_SECTIONS } from './marques.js';
+export { NO_PARTNER } from './marques.js';
 
 export const CATEGORIES = [
   ['perso', 'Mes créations'],
@@ -2164,8 +2165,8 @@ const SECTIONS = {
     ['Linge & courses', 'dryingRack ironingBoard shoppingTrolley shoppingBag foldedChairs'],
   ],
 };
-// Meubles IKEA (js/ikea.js), en dernier : la recherche propose d'abord les modèles génériques.
-CATEGORIES.push(['ikea', 'Meubles IKEA']);
+// Meubles inspirés d'IKEA (js/ikea.js), en dernier : la recherche propose d'abord les modèles génériques.
+CATEGORIES.push(['ikea', 'Ikeo']);
 SECTIONS.ikea = IKEA_SECTIONS;
 Object.assign(CATALOG, ikeaModels({ P, legs4, unit, shelves, bookRow, bedding, rep }));
 // Marques françaises (js/marques.js) : une catégorie par marque, dessinées avec les meubles génériques ci-dessus.
@@ -2173,7 +2174,7 @@ CATEGORIES.push(...FRENCH_BRANDS.map(([cat, name]) => [cat, name]));
 Object.assign(SECTIONS, FRENCH_SECTIONS);
 Object.assign(CATALOG, frenchModels({ CATALOG, P, unit, sofa, legs4, bedding, rep }));
 // Les catégories qui sont des marques : clé → [nom de la marque, meuble montré sur la carte]
-export const BRANDS = new Map([['ikea', ['IKEA', 'ikeaPoang']], ...FRENCH_BRANDS.map(([cat, name, pic]) => [cat, [name, pic]])]);
+export const BRANDS = new Map([['ikea', ['Ikeo', 'ikeaPoang']], ...FRENCH_BRANDS.map(([cat, name, pic]) => [cat, [name, pic]])]);
 
 // Meubles d'une catégorie, regroupés : [[titre, [[type, def], …]], …] (titre vide = pas de sous-rubrique)
 export function catalogSections(cat) {

@@ -1,22 +1,26 @@
 // =============================================================================
 //  MEUBLES DE MARQUES FRANÇAISES, aux mesures relevées sur le site de chaque marque (décembre 2026)
 // -----------------------------------------------------------------------------
-//  Règles, pour rester dans l'usage permis d'une marque (la nommer pour parler de son produit) :
-//  - le DESSIN est celui d'un meuble générique de js/catalog.js, étiré aux mesures du modèle.
+//  Choix de Mehdi (25 décembre 2026) : l'app montre des noms détournés (marques et modèles), avec la mention
+//  NO_PARTNER partout où ils apparaissent. Clés : laredoute = La Redoute Intérieurs, but = BUT, miliboo = Miliboo,
+//  tikamoon = Tikamoon, gautier = Gautier.
+//  - Le DESSIN est celui d'un meuble générique de js/catalog.js, étiré aux mesures du modèle.
 //    Ne jamais imiter la forme d'un meuble de marque, ni ajouter de logo, de photo ou de texte de la marque ;
 //  - pas de pièce de designer connue pour sa forme (Togo, chaise Tolix, Bistro de Fermob…) ;
-//  - seulement les produits de la marque elle-même, pas ceux d'autres vendeurs de son site ;
-//  - chaque rubrique affiche que Kutcho n'est pas affilié à la marque.
+//  - seulement les produits de la marque elle-même, pas ceux d'autres vendeurs de son site.
 //  Ne jamais renommer une clé : les projets enregistrés s'en servent.
 // =============================================================================
 
-// [clé de la catégorie, nom de la marque, clé du meuble montré sur la carte]
+// La mention affichée avec ces noms, dans le catalogue et dans les réglages
+export const NO_PARTNER = "Kutcho n'a de partenariat avec aucune marque, et aucune ne l'a validé. Ces noms sont inventés. Les meubles, leurs dessins et leurs mesures sont donnés à titre indicatif.";
+
+// [clé de la catégorie, nom affiché, clé du meuble montré sur la carte]
 export const FRENCH_BRANDS = [
-  ['laredoute', 'La Redoute Intérieurs', 'lrdIsla'],
-  ['but', 'BUT', 'butKim'],
-  ['miliboo', 'Miliboo', 'milYumi'],
-  ['tikamoon', 'Tikamoon', 'tikaEsmeeBuffet'],
-  ['gautier', 'Gautier', 'gauSymphonieBed'],
+  ['laredoute', 'La Redoude', 'lrdIsla'],
+  ['but', 'Bute', 'butKim'],
+  ['miliboo', 'Milibou', 'milYumi'],
+  ['tikamoon', 'Tikamoune', 'tikaEsmeeBuffet'],
+  ['gautier', 'Gotier', 'gauSymphonieBed'],
 ];
 
 export const FRENCH_SECTIONS = {
@@ -65,73 +69,73 @@ export function frenchModels({ CATALOG, P, unit, sofa, legs4, bedding, rep }) {
   // clé: [nom, largeur, profondeur, hauteur en cm, [couleurs, dessin]]
   const models = {
     laredoute: {
-      lrdIsla: ['Canapé ISLA 3 places', 209, 117, 96, like('sofa3', tissu('#cfc8ba'))],
-      lrdIvete: ['Canapé convertible IVETE 3 places (fermé)', 188, 107, 67, like('sofa3', tissu('#6f7f73'))],
-      lrdBilbao: ['Meuble TV BILBAO', 160, 42.2, 58, like('tvUnit', { main: bois(CHENE) })],
-      lrdMiva: ['Meuble TV MIVA en métal', 160, 40, 51, like('tvUnit', { main: P.metal('#e8e4da') })],
-      lrdHiba: ['Table à manger HIBA', 180, 90, 76, like('oakTable', { main: bois(CHENE) })],
-      lrdMalio: ['Table à manger MALIO', 200, 90, 75, like('diningTable', { main: bois(PIN), second: bois(PIN) })],
-      lrdTopim: ['Bureau TOPIM', 120, 60, 75.3, like('desk', { main: bois(NOYER), second: P.metal('#c9a227') })],
-      lrdMiji140: ['Lit MIJI 140×190 (avec matelas)', 143.8, 193.8, 55.8, lowBed(CHENE)],
-      lrdMiji160: ['Lit MIJI 160×200 (avec matelas)', 163.8, 203.8, 55.8, lowBed(CHENE)],
-      lrdMizo160: ['Lit MIZO 160×200 (avec matelas)', 171, 211, 55, lowBed(CLAIR)],
-      lrdQuilda: ['Armoire QUILDA', 104, 57, 180, like('wardrobeSliding', { main: bois(CHENE), second: bois(CHENE) })],
-      lrdGabin: ['Commode GABIN', 102, 47, 91, box(PIN, { y0: 0.06, cols: rep(1, [['drawer'], ['drawer'], ['drawer'], ['drawer']]) })],
-      lrdPoiret: ['Vaisselier POIRET', 163, 40.5, 191, like('hutch', { main: bois(PIN) })],
+      lrdIsla: ['Canapé ISLO 3 places', 209, 117, 96, like('sofa3', tissu('#cfc8ba'))],
+      lrdIvete: ['Canapé convertible IVETTO 3 places (fermé)', 188, 107, 67, like('sofa3', tissu('#6f7f73'))],
+      lrdBilbao: ['Meuble TV BILBAYO', 160, 42.2, 58, like('tvUnit', { main: bois(CHENE) })],
+      lrdMiva: ['Meuble TV MIVO en métal', 160, 40, 51, like('tvUnit', { main: P.metal('#e8e4da') })],
+      lrdHiba: ['Table à manger HIBO', 180, 90, 76, like('oakTable', { main: bois(CHENE) })],
+      lrdMalio: ['Table à manger MALIOT', 200, 90, 75, like('diningTable', { main: bois(PIN), second: bois(PIN) })],
+      lrdTopim: ['Bureau TOPIME', 120, 60, 75.3, like('desk', { main: bois(NOYER), second: P.metal('#c9a227') })],
+      lrdMiji140: ['Lit MIJO 140×190 (avec matelas)', 143.8, 193.8, 55.8, lowBed(CHENE)],
+      lrdMiji160: ['Lit MIJO 160×200 (avec matelas)', 163.8, 203.8, 55.8, lowBed(CHENE)],
+      lrdMizo160: ['Lit MIZOU 160×200 (avec matelas)', 171, 211, 55, lowBed(CLAIR)],
+      lrdQuilda: ['Armoire QUILDO', 104, 57, 180, like('wardrobeSliding', { main: bois(CHENE), second: bois(CHENE) })],
+      lrdGabin: ['Commode GABINO', 102, 47, 91, box(PIN, { y0: 0.06, cols: rep(1, [['drawer'], ['drawer'], ['drawer'], ['drawer']]) })],
+      lrdPoiret: ['Vaisselier POIRETTE', 163, 40.5, 191, like('hutch', { main: bois(PIN) })],
     },
     but: {
-      butLouis: ['Canapé LOUIS 3 places', 209, 93, 91, like('sofa3', tissu(GRIS))],
-      butKim: ["Canapé d'angle convertible KIM (méridienne à droite)", 202, 135, 86, angle(0.77, 1)],
-      butKimLeft: ["Canapé d'angle convertible KIM (méridienne à gauche)", 202, 135, 86, angle(0.77, -1)],
-      butCampus: ["Canapé d'angle convertible CAMPUS (méridienne à droite)", 198, 137, 88, angle(0.77, 1)],
-      butCampusLeft: ["Canapé d'angle convertible CAMPUS (méridienne à gauche)", 198, 137, 88, angle(0.77, -1)],
-      butBrugges140: ['Lit BRUGGES 140×190', 177, 200, 88, like('bedDouble', { main: bois('#b08a62') })],
-      butIkast160: ['Lit IKAST 160×200', 169.9, 216, 96.8, like('bedQueen', { main: bois('#e3d8c4') })],
-      butBest: ['Armoire BEST', 177, 60, 200.4, like('wardrobeSliding', { main: bois(CHENE), second: bois(CHENE) })],
-      butBruggesDresser: ['Commode BRUGGES 3 tiroirs', 123, 45, 80, box('#b08a62', { y0: 0.06, cols: rep(1, [['drawer'], ['drawer'], ['drawer']]) })],
-      butEscale: ['Commode ESCALE 3 tiroirs 1 porte', 109.8, 50, 76.8, box(CHENE, { y0: 0.06, cols: [{ s: 1.4, f: [['drawer'], ['drawer'], ['drawer']] }, { f: [['doorL']] }] })],
-      butPrimero: ['Commode PRIMERO 3 tiroirs', 60, 29.8, 70.9, box(CHENE, { y0: 0.05, cols: rep(1, [['drawer'], ['drawer'], ['drawer']]) })],
+      butLouis: ['Canapé LOUISON 3 places', 209, 93, 91, like('sofa3', tissu(GRIS))],
+      butKim: ["Canapé d'angle convertible KIMO (méridienne à droite)", 202, 135, 86, angle(0.77, 1)],
+      butKimLeft: ["Canapé d'angle convertible KIMO (méridienne à gauche)", 202, 135, 86, angle(0.77, -1)],
+      butCampus: ["Canapé d'angle convertible CAMPUSSE (méridienne à droite)", 198, 137, 88, angle(0.77, 1)],
+      butCampusLeft: ["Canapé d'angle convertible CAMPUSSE (méridienne à gauche)", 198, 137, 88, angle(0.77, -1)],
+      butBrugges140: ['Lit BRUGGETTE 140×190', 177, 200, 88, like('bedDouble', { main: bois('#b08a62') })],
+      butIkast160: ['Lit IKASTE 160×200', 169.9, 216, 96.8, like('bedQueen', { main: bois('#e3d8c4') })],
+      butBest: ['Armoire BESTE', 177, 60, 200.4, like('wardrobeSliding', { main: bois(CHENE), second: bois(CHENE) })],
+      butBruggesDresser: ['Commode BRUGGETTE 3 tiroirs', 123, 45, 80, box('#b08a62', { y0: 0.06, cols: rep(1, [['drawer'], ['drawer'], ['drawer']]) })],
+      butEscale: ['Commode ESCALO 3 tiroirs 1 porte', 109.8, 50, 76.8, box(CHENE, { y0: 0.06, cols: [{ s: 1.4, f: [['drawer'], ['drawer'], ['drawer']] }, { f: [['doorL']] }] })],
+      butPrimero: ['Commode PRIMEROT 3 tiroirs', 60, 29.8, 70.9, box(CHENE, { y0: 0.05, cols: rep(1, [['drawer'], ['drawer'], ['drawer']]) })],
     },
     miliboo: {
-      milOslo: ['Canapé OSLO 2 places', 140, 82, 82, like('sofa2', tissu('#c9c9c6', CLAIR))],
-      milKyo: ['Canapé KYO 3 places', 189, 89, 78, like('sofa3', tissu('#ece5d6', CLAIR))],
-      milUlla: ['Canapé convertible ULLA 3 places (fermé)', 205, 82.5, 80.5, like('sofa3', tissu('#d8ccb6', CLAIR))],
-      milFjord: ['Fauteuil FJORD', 88, 75, 78, like('armchair', tissu('#efe9dc', CLAIR))],
-      milYumi: ['Fauteuil YUMI', 96, 84, 89, like('armchair', tissu('#c9c9c6', CHENE))],
-      milBaltik: ['Table basse BALTIK', 120, 59, 45, like('coffeeTable', { main: bois(CLAIR), second: bois(CLAIR) })],
-      milAssa: ['Table basse ovale ASSA', 120, 55, 38, like('coffeeOval', { main: bois(NOYER), second: bois(NOYER) })],
-      milVibes: ['Table à manger VIBES', 160, 90, 76, like('oakTable', { main: bois(TECK) })],
-      milSkye: ['Meuble TV SKYE', 180.5, 40, 50.3, like('tvUnit', { main: bois(NOYER) })],
-      milMillor: ['Buffet MILLOR 4 portes', 180, 40, 75, like('sideboard', { main: bois(CLAIR), second: P.metal('#1e1e1f') })],
-      milLothaire: ['Commode LOTHAIRE 3 tiroirs', 90, 40, 80, like('dresser', { main: bois(NOYER), second: bois(NOYER) })],
-      milEnaelle: ['Bibliothèque ENAELLE', 90, 35, 179.5, like('bookshelf', { main: bois(CLAIR) })],
+      milOslo: ['Canapé OSLOW 2 places', 140, 82, 82, like('sofa2', tissu('#c9c9c6', CLAIR))],
+      milKyo: ['Canapé KYOU 3 places', 189, 89, 78, like('sofa3', tissu('#ece5d6', CLAIR))],
+      milUlla: ['Canapé convertible ULLO 3 places (fermé)', 205, 82.5, 80.5, like('sofa3', tissu('#d8ccb6', CLAIR))],
+      milFjord: ['Fauteuil FJORDE', 88, 75, 78, like('armchair', tissu('#efe9dc', CLAIR))],
+      milYumi: ['Fauteuil YUMO', 96, 84, 89, like('armchair', tissu('#c9c9c6', CHENE))],
+      milBaltik: ['Table basse BALTIQUO', 120, 59, 45, like('coffeeTable', { main: bois(CLAIR), second: bois(CLAIR) })],
+      milAssa: ['Table basse ovale ASSO', 120, 55, 38, like('coffeeOval', { main: bois(NOYER), second: bois(NOYER) })],
+      milVibes: ['Table à manger VIBO', 160, 90, 76, like('oakTable', { main: bois(TECK) })],
+      milSkye: ['Meuble TV SKYO', 180.5, 40, 50.3, like('tvUnit', { main: bois(NOYER) })],
+      milMillor: ['Buffet MILLORE 4 portes', 180, 40, 75, like('sideboard', { main: bois(CLAIR), second: P.metal('#1e1e1f') })],
+      milLothaire: ['Commode LOTAIRO 3 tiroirs', 90, 40, 80, like('dresser', { main: bois(NOYER), second: bois(NOYER) })],
+      milEnaelle: ['Bibliothèque ENAELO', 90, 35, 179.5, like('bookshelf', { main: bois(CLAIR) })],
     },
     tikamoon: {
-      tikaArtoTv: ['Meuble TV ARTO', 180, 40, 45, like('tvUnitLong', { main: bois(CHENE) })],
-      tikaEsmeeTv: ['Meuble TV ESMÉE', 130, 35, 60, like('tvUnitSmall', { main: bois(CHENE), second: bois(CHENE) })],
-      tikaArtoCoffee: ['Table basse ARTO', 100, 56, 42, like('coffeeTable', { main: bois(CHENE), second: bois(CHENE) })],
-      tikaMilla: ['Table basse ronde MILLA', 90, 90, 35, like('coffeeRound', { main: bois(TECK), second: bois(TECK) })],
-      tikaSera: ['Bibliothèque basse SERA', 80, 40, 115, like('bookshelf', { main: bois(TECK) })],
-      tikaEsmeeTable: ['Table à manger ESMÉE', 180, 90, 78, like('diningTable', { main: bois(CHENE), second: bois(CHENE) })],
-      tikaAbel: ['Chaise ABEL', 48, 49, 85, like('chair', { main: bois(CHENE), second: bois(CHENE) })],
-      tikaEsmeeBuffet: ['Buffet ESMÉE', 177, 45, 76, like('sideboardMixed', { main: bois(CHENE), second: bois(CHENE) })],
-      tikaAdrien: ['Lit ADRIEN 160×200 (avec matelas)', 165, 208, 55, lowBed(CHENE)],
-      tikaEsmeeNight: ['Chevet ESMÉE', 48, 35, 42, like('nightstand', { main: bois(CHENE), second: bois(CHENE) })],
-      tikaCome: ['Commode COME 3 tiroirs', 80, 40, 72, like('dresser', { main: bois(CHENE), second: P.metal('#1e1e1f') })],
-      tikaSenson: ['Armoire de rangement SENSON', 110, 43, 128, like('highboard', { main: bois(CHENE), second: bois(CHENE) })],
-      tikaEden: ['Bureau EDEN avec caisson', 160, 60, 74, like('deskLarge', { main: bois(CHENE), second: bois(CHENE) })],
+      tikaArtoTv: ['Meuble TV ARTOT', 180, 40, 45, like('tvUnitLong', { main: bois(CHENE) })],
+      tikaEsmeeTv: ['Meuble TV ESMÉO', 130, 35, 60, like('tvUnitSmall', { main: bois(CHENE), second: bois(CHENE) })],
+      tikaArtoCoffee: ['Table basse ARTOT', 100, 56, 42, like('coffeeTable', { main: bois(CHENE), second: bois(CHENE) })],
+      tikaMilla: ['Table basse ronde MILLO', 90, 90, 35, like('coffeeRound', { main: bois(TECK), second: bois(TECK) })],
+      tikaSera: ['Bibliothèque basse SERO', 80, 40, 115, like('bookshelf', { main: bois(TECK) })],
+      tikaEsmeeTable: ['Table à manger ESMÉO', 180, 90, 78, like('diningTable', { main: bois(CHENE), second: bois(CHENE) })],
+      tikaAbel: ['Chaise ABELLO', 48, 49, 85, like('chair', { main: bois(CHENE), second: bois(CHENE) })],
+      tikaEsmeeBuffet: ['Buffet ESMÉO', 177, 45, 76, like('sideboardMixed', { main: bois(CHENE), second: bois(CHENE) })],
+      tikaAdrien: ['Lit ADRIENO 160×200 (avec matelas)', 165, 208, 55, lowBed(CHENE)],
+      tikaEsmeeNight: ['Chevet ESMÉO', 48, 35, 42, like('nightstand', { main: bois(CHENE), second: bois(CHENE) })],
+      tikaCome: ['Commode COMO 3 tiroirs', 80, 40, 72, like('dresser', { main: bois(CHENE), second: P.metal('#1e1e1f') })],
+      tikaSenson: ['Armoire de rangement SENSONE', 110, 43, 128, like('highboard', { main: bois(CHENE), second: bois(CHENE) })],
+      tikaEden: ['Bureau EDENE avec caisson', 160, 60, 74, like('deskLarge', { main: bois(CHENE), second: bois(CHENE) })],
     },
     gautier: {
-      gauAdulis: ['Buffet ADULIS', 189, 50, 85, like('sideboardMixed', { main: bois('#b9b2a6'), second: P.metal('#6b5a48') })],
-      gauAdulisLarge: ['Grand buffet ADULIS', 227, 50, 85, like('sideboardMixed', { main: bois('#b9b2a6'), second: P.metal('#6b5a48') })],
-      gauNatura: ['Buffet NATURA 3 portes', 170, 51, 84, box(CHENE, DOORS3)],
-      gauArco: ['Buffet ARCO 3 portes', 171, 51, 86, box(CLAIR, DOORS3)],
-      gauArcoCoffee: ['Table basse ARCO', 100, 60, 38, like('coffeeTable', { main: bois(CLAIR), second: bois(CLAIR) })],
-      gauLodge: ['Bibliothèque LODGE', 45, 39, 173, like('shelfNarrow', { main: bois(CLAIR) })],
-      gauSymphonieBed: ['Lit SYMPHONIE', 166, 200, 112, like('bedQueen', { main: bois(CHENE) })],
-      gauSymbioseBed: ['Lit SYMBIOSE', 154, 202, 118, like('bedDouble', { main: bois(NOYER) })],
-      gauGraphic: ['Armoire GRAPHIC 2 portes coulissantes', 150, 63, 209, like('wardrobeSliding', { main: bois(CLAIR), second: bois('#b9ae9f') })],
-      gauMervent: ['Commode MERVENT 4 tiroirs', 120, 48, 85, box('#c39a69', { y0: 0.06, cols: rep(1, [['drawer'], ['drawer'], ['drawer'], ['drawer']]) })],
+      gauAdulis: ['Buffet ADULISSE', 189, 50, 85, like('sideboardMixed', { main: bois('#b9b2a6'), second: P.metal('#6b5a48') })],
+      gauAdulisLarge: ['Grand buffet ADULISSE', 227, 50, 85, like('sideboardMixed', { main: bois('#b9b2a6'), second: P.metal('#6b5a48') })],
+      gauNatura: ['Buffet NATURO 3 portes', 170, 51, 84, box(CHENE, DOORS3)],
+      gauArco: ['Buffet ARCOT 3 portes', 171, 51, 86, box(CLAIR, DOORS3)],
+      gauArcoCoffee: ['Table basse ARCOT', 100, 60, 38, like('coffeeTable', { main: bois(CLAIR), second: bois(CLAIR) })],
+      gauLodge: ['Bibliothèque LODGO', 45, 39, 173, like('shelfNarrow', { main: bois(CLAIR) })],
+      gauSymphonieBed: ['Lit SYMPHONIO', 166, 200, 112, like('bedQueen', { main: bois(CHENE) })],
+      gauSymbioseBed: ['Lit SYMBIOSO', 154, 202, 118, like('bedDouble', { main: bois(NOYER) })],
+      gauGraphic: ['Armoire GRAPHICO 2 portes coulissantes', 150, 63, 209, like('wardrobeSliding', { main: bois(CLAIR), second: bois('#b9ae9f') })],
+      gauMervent: ['Commode MERVENTO 4 tiroirs', 120, 48, 85, box('#c39a69', { y0: 0.06, cols: rep(1, [['drawer'], ['drawer'], ['drawer'], ['drawer']]) })],
     },
   };
   return Object.fromEntries(FRENCH_BRANDS.flatMap(([cat, brand]) => Object.entries(models[cat]).map(([key, [label, w, d, h, [parts, build]]]) =>
