@@ -70,7 +70,8 @@ L'app ouverte ou installée compare ensuite `version.json` à sa propre version 
 | `js/plan-draw.js` | La géométrie des plans dessinés : pièces → murs, à angle droit ou en biais (un mur en biais est un coin de pièce déplacé). Les étages y sont aussi (`draw.levels`). Tests : `node tests/plan-draw.test.mjs` et `node tests/levels.test.mjs`. |
 | `tools/homedesigner.mjs` | Convertit l’appartement du projet homedesigner au format de Kutcho : `node tools/homedesigner.mjs > appartement.json`. |
 | `js/catalog.js` | Le catalogue de meubles (formes générées par code). |
-| `js/ikea.js` | Les meubles IKEA et leurs mesures. Test : `node tests/ikea.test.mjs`. |
+| `js/ikea.js` | Les meubles inspirés d'IKEA (noms affichés détournés) et leurs mesures. Test : `node tests/ikea.test.mjs`. |
+| `js/marques.js` | Les meubles inspirés de marques françaises : noms détournés, mesures du modèle, dessin générique du catalogue. Les règles à suivre et la mention « aucun partenariat » y sont. Test : `node tests/marques.test.mjs`. |
 | `js/materials.js` | Matières, textures procédurales et nuancier. |
 | `js/patterns.js` | Le dessin des motifs de sols et de murs. Pour en ajouter un : une fonction ici, une ligne dans `materials.js`. |
 | `js/apartment.js` | Construction 3D des murs, sols, portes et fenêtres, et format d'un plan. |
