@@ -54,24 +54,23 @@ test('l\'image est un vrai PNG, et show_home donne le lien', async () => {
   assert.equal((await call('show_home', { home })).structuredContent.link, `https://exemple.test/#maison=${home}`);
 });
 
-test('le guide photo : coin 1 à gauche en entrant, puis dans le sens des aiguilles d\'une montre', async () => {
-  const home = await flat(), r = await call('photo_guide', { home, room: 'Salon' }), t = r.content[0].text; // on entre par le mur de gauche
-  assert.equal(r.structuredContent.photos, 4);
-  // en entrant par la gauche du plan, on a le mur du haut à sa gauche : coin 1 en haut à gauche, d'où l'on voit la fenêtre du bas
-  assert.match(t, /Photo 1 should show, from left to right: window/); assert.match(t, /Photo 2 should show, from left to right: door to outside/);
-  const same = async (a, b) => assert.equal((await call('look_from', { home, room: 'Salon', from: a })).content[1].data, (await call('look_from', { home, room: 'Salon', from: b })).content[1].data);
-  await same('photo 1', 'top left'); await same('photo 2', 'top right'); await same('photo 3', 'bottom right'); await same('photo 4', 'bottom left');
-  const one = await call('photo_guide', { home, room: 'Salon', spot: 2 }); assert.equal(one.structuredContent.spot, 2);
-  assert.ok((await call('photo_guide', { home, room: 'Salon', spot: 5 })).isError);
+test('les deux photos : depuis la porte, puis depuis le coin le plus loin', async () => {
+  const home = await flat(), look = async from => (await call('look_from', { home, room: 'Salon', from, towards: 'center' })).content[1].data;
+  await call('place_furniture', { home, room: 'Salon', pieces: [{ id: 'buffet', type: 'sideboard', wall: 'top' }] });
+  assert.equal(await look('photo 2'), await look('top right')); // porte d'entrée sur le mur de gauche, tout en bas : le coin le plus loin est en haut à droite
+  // meubler une pièce rend aussi ce que montrent ces deux photos
+  const r = await call('place_furniture', { home, room: 'Salon', pieces: [{ id: 'buffet', type: 'sideboard', wall: 'top' }] });
+  assert.equal(r.content.length, 4);
+  for (const n of [1, 2]) assert.equal(r.content[n + 1].data, (await call('look_from', { home, room: 'Salon', from: `photo ${n}` })).content[1].data);
 });
 
-test('vérifier avec la personne : les murs, puis une pièce meublée', async () => {
-  const home = await flat();
-  assert.match((await call('check_with_person', { home })).content[0].text, /photo_guide for "Salon"/);
-  assert.ok((await call('check_with_person', { home, room: 'Salon' })).isError, 'rien à vérifier dans une pièce vide');
-  await call('place_furniture', { home, room: 'Salon', pieces: [{ id: 'buffet', type: 'sideboard', wall: 'top' }] });
-  const r = await call('check_with_person', { home, room: 'Salon' });
-  assert.deepEqual(r.structuredContent.rooms, [{ name: 'Salon', pieces: 1 }, { name: 'Chambre', pieces: 0 }]); assert.match(r.content[0].text, /photo_guide for "Chambre"/);
+test('demander les photos avant tout plan, puis une seule photo', async () => {
+  const home = (await call('start_home', { name: 'Test' })).content[0].text.match(/home id: (\w+)/)[1];
+  assert.deepEqual((await call('photo_guide', { home })).structuredContent, { kind: 'photos', room: '', photo: 0, rooms: [] });
+  assert.ok((await call('check_with_person', { home })).isError, 'rien à vérifier sans murs');
+  await call('draw_floor', { home, ...FLAT });
+  const one = (await call('photo_guide', { home, room: 'salon', photo: 2 })).structuredContent; assert.equal(one.room, 'Salon'); assert.equal(one.photo, 2);
+  assert.equal((await call('check_with_person', { home })).structuredContent.kind, 'check');
 });
 
 test('les cartes se lisent sans erreur', async () => {
