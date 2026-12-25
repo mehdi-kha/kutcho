@@ -15,6 +15,7 @@ import {
 import { icon } from './icons.js';
 import { canScan, openScan } from './scan.js';
 import { joinRooms } from './scan-geo.js';
+import { hasClaude, openClaude } from './from-claude.js';
 
 const DRAFT = 'sajun-home:plan-brouillon';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -417,7 +418,8 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = n
     return `
         ${restored ? DRAFT_NOTE : ''}
         ${from ? `<button class="btn block primary" data-a="copyRooms">Reprendre les murs : ${esc(levelName(from))}</button><p class="hint">Tu changes ensuite les pièces. Sinon, ajoute-les une par une.</p>` : ''}
-        ${draw.trace || draw.rooms.length ? '' : `${ar ? `${scanBtn('Relever mes pièces', true)}<p class="hint">Tu vises les coins avec l'appareil photo, Kutcho mesure et dessine. Fais toutes les pièces d'un étage à la suite.</p>` : ''}
+        ${draw.trace || draw.rooms.length ? '' : `${hasClaude && at === GROUND ? '<button class="btn block primary" data-a="claude">Le dessiner avec Claude</button><p class="hint">Tu lui envoies ton plan ou tes mesures, puis des photos. Il dessine et place tes meubles.</p>' : ''}
+          ${ar ? `${scanBtn('Relever mes pièces', !hasClaude)}<p class="hint">Tu vises les coins avec l'appareil photo, Kutcho mesure et dessine. Fais toutes les pièces d'un étage à la suite.</p>` : ''}
           <button class="btn block" data-a="photo">${icon('image')}Calquer une photo du plan</button>
           <p class="hint">Bien à plat, vue de dessus. Pour un PDF, fais une capture d'écran.</p>
           ${at === GROUND ? `<button class="btn block" data-a="coachOn">${icon('pen')}${ar ? 'Mesurer au mètre' : 'Je n\'ai pas de plan'}</button><p class="hint">On dessine ensemble, une pièce à la fois. Il faut un mètre.</p>` : ''}`}
@@ -653,7 +655,7 @@ export function openPlanEditor({ plan = null, name = 'Mon appartement', step = n
   }
   const actions = {
     close() { saveDraft(); destroy(); if (house.rooms.length && history.length) appToast('Ton dessin est gardé en brouillon', 3000); onCancel?.(); },
-    undo, fit,
+    undo, fit, claude: () => openClaude(),
     async save() {
       if (document.activeElement?.matches?.('.pe input')) document.activeElement.blur();
       if (!house.rooms.length) { if (at !== GROUND) goLevel(GROUND); return toast(house.levels ? 'Ajoute au moins une pièce au rez-de-chaussée' : 'Ajoute au moins une pièce'); }

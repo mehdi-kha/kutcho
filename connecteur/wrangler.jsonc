@@ -1,0 +1,9 @@
+{
+  // Le serveur du connecteur Claude, sur l'offre gratuite de Cloudflare (sans carte : au-delà des limites du jour, il s'arrête, il ne facture pas).
+  "name": "kutcho",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "durable_objects": { "bindings": [{ "name": "HOMES", "class_name": "Home" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Home"] }]
+}
