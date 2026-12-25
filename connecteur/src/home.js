@@ -323,7 +323,8 @@ export function wallLine(R, w) {
   for (const i of R.items) {
     if (i.mount === 'ceiling' || isRug(i)) continue;
     const pts = boxCorners(tidy(i)).map(p => [dot([p[0] - w.a[0], p[1] - w.a[1]], w.d), dot([p[0] - w.a[0], p[1] - w.a[1]], w.inn)]), near = Math.min(...pts.map(p => p[1]));
-    if (near < 0.25) here.push({ lo: Math.min(...pts.map(p => p[0])), hi: Math.max(...pts.map(p => p[0])), says: i.id });
+    const lo = Math.min(...pts.map(p => p[0])), hi = Math.max(...pts.map(p => p[0]));
+    if (near < 0.25 && Math.min(hi, w.len) - Math.max(lo, 0) > 0.02) here.push({ lo, hi, says: i.id }); // dans une pièce en L, un meuble peut être dans l'alignement d'un mur sans être devant
   }
   return `${w.label}, ${cm(w.len)} cm: ${here.sort((a, b) => a.lo + a.hi - b.lo - b.hi).map(h => `${h.says} [${cm(h.lo)}–${cm(h.hi)}]`).join(', ') || 'nothing'}`;
 }

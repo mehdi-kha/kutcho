@@ -524,4 +524,5 @@ details > summary { cursor: pointer; font-weight: 600; font-size: 17px; padding:
 .fc { grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "top" "panel" "foot"; }
 .gd.fc a.btn.primary { color: #fff; }
 .gd.fc textarea { min-height: 176px; }
+.fc-photos { display: flex; gap: 12px; margin: 8px 0; } .fc-photos figure { flex: 1; max-width: 220px; margin: 0; } .fc-photos svg { display: block; width: 100%; } .fc-photos figcaption { margin-top: 6px; font-size: 15px; line-height: 1.35; }
 .fc details { margin-top: 12px; font-size: 15px; } .fc summary { min-height: 44px; display: flex; align-items: center; color: var(--muted); cursor: pointer; }

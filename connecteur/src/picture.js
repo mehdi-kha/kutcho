@@ -9,7 +9,7 @@ import { T, bbox, inside, wallSegments, pointOn } from '../../js/plan-draw.js';
 import { corners as boxCorners } from '../../js/distances.js';
 import { tidy, keyOf } from './home.js';
 
-const PAL = { white: '#ffffff', ink: '#14161c', floor: '#f1ece3', floor2: '#e2dccf', wall: '#3a3d46', grid: '#e4e1da', window: '#58b1da', door: '#b5713a', open: '#cfcac0', red: '#c0162c', grey: '#8b8e97', side: '#d9d6cf', accent: '#2443e0', soft: '#d5dcfa',
+const PAL = { white: '#ffffff', ink: '#14161c', floor: '#f1ece3', floor2: '#e2dccf', wall: '#3a3d46', grid: '#e4e1da', window: '#58b1da', door: '#b5713a', open: '#cfcac0', red: '#c0162c', grey: '#8b8e97', side: '#d9d6cf',
   c0: '#9ec5ea', c1: '#f2b8a0', c2: '#b7d8a3', c3: '#e9d27f', c4: '#cdb4e2', c5: '#9fd8cc', c6: '#f0b3cd', c7: '#c9c3a8',
   d0: '#6d9bc7', d1: '#cb876b', d2: '#86ad70', d3: '#bfa54b', d4: '#9b7eb5', d5: '#68aa9c', d6: '#c47f9e', d7: '#97906f' };
 const NAMES = Object.keys(PAL), INDEX = Object.fromEntries(NAMES.map((k, i) => [k, i]));
@@ -95,8 +95,8 @@ function plan(g, floor, view, items, { names = true } = {}) { // view : { x, z (
   }
   if (names) for (const [R, i] of items) { const b = bbox(boxCorners(tidy(i)).map(at)); g.text(i.id, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, { room: Math.max(b.x1 - b.x0 + 14, 40), on: 'white' }); }
 }
-function fitView(b, w, h, pad, ox = 0, oy = 0, most = Infinity) {
-  const s = Math.min(most, (w - 2 * pad) / (b.x1 - b.x0), (h - 2 * pad) / (b.z1 - b.z0));
+function fitView(b, w, h, pad, ox = 0, oy = 0) {
+  const s = Math.min((w - 2 * pad) / (b.x1 - b.x0), (h - 2 * pad) / (b.z1 - b.z0));
   return { s, x: b.x0, z: b.z0, ox: ox + (w - s * (b.x1 - b.x0)) / 2, oy: oy + (h - s * (b.z1 - b.z0)) / 2 };
 }
 /** Tous les étages, l'un sous l'autre. */
@@ -117,39 +117,15 @@ export function housePicture(built) {
 
 // Rien entre ces deux points de la pièce
 const clear = (R, p, q) => { for (let i = 0; i <= 20; i++) if (!inside(R.inner, p[0] + (q[0] - p[0]) * i / 20, p[1] + (q[1] - p[1]) * i / 20)) return false; return true; };
-/** Où se mettre pour photographier une pièce : ses coins, le premier à gauche en entrant, puis dans le sens des aiguilles d'une montre. */
+/** D'où sont prises les deux photos demandées (js/two-photos.js) : la porte par où l'on entre, puis le coin le plus loin d'elle. Vide sans porte. */
 export function photoSpots(R) {
-  const walls = [...R.walls], ring = [walls.shift()];
-  while (walls.length) { const w = ring.at(-1), end = [0, 1].map(k => w.a[k] + w.d[k] * w.len); walls.sort((p, q) => Math.hypot(p.a[0] - end[0], p.a[1] - end[1]) - Math.hypot(q.a[0] - end[0], q.a[1] - end[1])); ring.push(walls.shift()); }
   const ways = R.openings.filter(o => o.type !== 'window' && !/balcon|terrasse|jardin/.test(keyOf(o.says))), like = re => ways.find(o => re.test(keyOf(o.says)));
-  const entry = like(/entree|couloir|palier|hall/) || like(/outside/) || ways.find(o => o.type !== 'open') || ways[0] || null; // par où l'on arrive
-  const from = entry ? ring.findIndex(w => w.i === entry.wall.i) + 1 : 0, turn = [...ring.slice(from), ...ring.slice(0, from)];
-  let spots = turn.map((w, i) => ({ at: w.a, prev: turn.at(i - 1), w })).filter(c => c.prev.d[0] * c.w.d[1] - c.prev.d[1] * c.w.d[0] > 0.2);
-  const b = bbox(R.inner);
-  if (spots.length > 4) { const keep = new Set([[b.x0, b.z0], [b.x1, b.z0], [b.x1, b.z1], [b.x0, b.z1]].map(g => [...spots].sort((p, q) => Math.hypot(p.at[0] - g[0], p.at[1] - g[1]) - Math.hypot(q.at[0] - g[0], q.at[1] - g[1]))[0])); spots = spots.filter(s => keep.has(s)); }
-  if ((b.x1 - b.x0) * (b.z1 - b.z0) < 4 && spots.length > 2) spots = [spots[0], spots[2] || spots[1]]; // petite pièce : deux coins opposés montrent tout
-  const mid = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
-  return { entry, spots: spots.map((s, i) => {
-    // on vise le milieu ; dans une pièce en L, si le mur d'à côté gêne, on vise droit devant le coin
-    const v = [0, 1].map(k => s.w.d[k] - s.prev.d[k]), L = Math.hypot(...v), straight = r => [0, 1].map(k => s.at[k] + v[k] / L * r), hidden = turn.length > 4 && ((mid[0] - s.at[0]) * v[0] + (mid[1] - s.at[1]) * v[1]) / L / Math.hypot(mid[0] - s.at[0], mid[1] - s.at[1]) < 0.9;
-    const at = hidden ? straight(0.25) : pullIn(R, s.at), to = hidden ? straight(1.75) : mid, aim = Math.atan2(to[1] - at[1], to[0] - at[0]);
-    // ce qui doit se voir sur la photo, de gauche à droite
-    const sees = R.openings.map(o => { const t = (o.lo + o.hi) / 2, p = [0, 1].map(k => o.wall.a[k] + o.wall.d[k] * t), a = Math.atan2(p[1] - at[1], p[0] - at[0]) - aim; return { o, a: Math.atan2(Math.sin(a), Math.cos(a)) }; })
-      .filter(x => Math.abs(x.a) < 0.5 && clear(R, at, [0, 1].map(k => x.o.wall.a[k] + x.o.wall.d[k] * (x.o.lo + x.o.hi) / 2 + x.o.wall.inn[k] * 0.05))).sort((x, y) => x.a - y.a).map(x => x.o);
-    return { n: i + 1, at, to, sees };
-  }) };
-}
-/** Une pièce seule, vue de dessus, pour la personne : ses meubles, ou bien les endroits d'où la photographier. */
-export function topPicture(R, guide = null) {
-  const W = 900, b = bbox(R.room.pts), H = Math.round(clampTo((W - 160) * (b.z1 - b.z0) / (b.x1 - b.x0) + 130, 420, 900)), g = new Sheet(W, H), v = fitView(b, W, H, 66, 0, 0, 190), at = p => [(p[0] - v.x) * v.s + v.ox, (p[1] - v.z) * v.s + v.oy];
-  plan(g, { draw: { rooms: [R.room], open: [] }, rooms: [R] }, v, guide ? [] : order(R.items).map(i => [R, i, R.items.indexOf(i)]));
-  for (const { at: p, to } of (guide?.spots || []).filter(s => !guide.only || s.n === guide.only)) { const a = Math.atan2(to[1] - p[1], to[0] - p[0]), r = Math.min(b.x1 - b.x0, b.z1 - b.z0) * 0.42; g.poly([p, ...[-0.55, -0.3, 0, 0.3, 0.55].map(t => [p[0] + Math.cos(a + t) * r, p[1] + Math.sin(a + t) * r])].map(at), 'soft'); }
-  for (const { n, at: p } of guide?.spots || []) { const c = at(p); g.poly(Array.from({ length: 28 }, (_, k) => [c[0] + 26 * Math.cos(k * Math.PI / 14), c[1] + 26 * Math.sin(k * Math.PI / 14)]), guide.only && n !== guide.only ? 'grey' : 'accent'); g.text(String(n), c[0], c[1], { c: 'white', k: 5 }); }
-  for (const o of R.openings) { // à l'extérieur de la pièce, pour se repérer
-    const t = (o.lo + o.hi) / 2, p = at([0, 1].map(k => o.wall.a[k] + o.wall.d[k] * t)), word = guide && o === guide.entry ? 'TU ENTRES ICI' : { window: 'FENETRE', door: 'PORTE' }[o.type];
-    if (word) g.text(word, p[0] - o.wall.inn[0] * 48, p[1] - o.wall.inn[1] * 32, { k: 2, c: guide && o === guide.entry ? 'accent' : 'grey', on: 'white' });
-  }
-  return g.png();
+  const entry = like(/entree|couloir|palier|hall/) || like(/outside/) || ways.find(o => o.type !== 'open') || ways[0]; // par où l'on arrive
+  if (!entry) return [];
+  const w = entry.wall, way = d => [0, 1].map(k => w.a[k] + w.d[k] * (entry.lo + entry.hi) / 2 + w.inn[k] * d), away = p => Math.hypot(p[0] - way(0)[0], p[1] - way(0)[1]);
+  const seen = R.inner.filter(p => clear(R, way(0.1), pullIn(R, p))), corner = pullIn(R, (seen.length ? seen : R.inner).reduce((a, p) => away(p) > away(a) ? p : a));
+  const b = bbox(R.inner), mid = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2], ahead = clear(R, way(0.1), mid) && Math.hypot(mid[0] - way(0.1)[0], mid[1] - way(0.1)[1]) > 0.3 ? mid : corner;
+  return [{ n: 1, at: way(0.1), to: ahead }, { n: 2, at: corner, to: way(0.1) }];
 }
 
 /** Une pièce : vue de dessus à gauche, puis chaque mur comme on le voit en le regardant. */
@@ -242,12 +218,12 @@ function pullIn(R, p) { // un peu vers le milieu : on ne se met pas dans le mur
   const b = bbox(R.inner), mid = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2], L = Math.hypot(mid[0] - p[0], mid[1] - p[1]) || 1, t = Math.min(0.25, L / 2) / L, q = [p[0] + (mid[0] - p[0]) * t, p[1] + (mid[1] - p[1]) * t];
   return inside(R.inner, ...q) ? q : p;
 }
-/** D'où l'on regarde : une photo du guide (« photo 1 »), un coin (« top left »), une porte (nom de la pièce voisine), un mur, ou un point { x, y } en cm. */
+/** D'où l'on regarde : une des deux photos demandées (« photo 1 »), un coin (« top left »), une porte (nom de la pièce voisine), un mur, ou un point { x, y } en cm. */
 export function spotIn(R, where) {
   const b = bbox(R.inner), mid = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
   if (where && typeof where === 'object') return Number.isFinite(where.x) && Number.isFinite(where.y) ? [b.x0 + where.x / 100, b.z0 + where.y / 100] : null;
   const k = keyOf(where), pull = p => pullIn(R, p), photo = k.match(/^photo (\d)$/);
-  if (photo) return photoSpots(R).spots[photo[1] - 1]?.at ?? null;
+  if (photo) return photoSpots(R)[photo[1] - 1]?.at ?? null;
   if (k === 'center' || k === 'middle') return mid;
   const c = k.match(/^(top|bottom)[ -](left|right)$/);
   if (c) { const goal = [c[2] === 'left' ? b.x0 : b.x1, c[1] === 'top' ? b.z0 : b.z1]; return pull([...R.inner].sort((p, q) => Math.hypot(p[0] - goal[0], p[1] - goal[1]) - Math.hypot(q[0] - goal[0], q[1] - goal[1]))[0]); }
