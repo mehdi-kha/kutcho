@@ -6,7 +6,7 @@ import { sizesFile } from '../tools/connector-sizes.mjs';
 import { answer } from '../connecteur/src/mcp.js';
 import { cleanDraw, cleanFurniture, cleanName, HOME_ID } from '../js/home-exchange.js';
 import { buildPlan } from '../js/plan-draw.js';
-import { toPlan } from '../connecteur/src/home.js';
+import { toPlan, emptyHome } from '../connecteur/src/home.js';
 
 const kept = new Map();
 const homes = { app: 'https://exemple.test/', read: async id => kept.has(id) ? JSON.parse(kept.get(id)) : null, write: async (id, s) => { kept.set(id, JSON.stringify(s)); }, create: async s => { const id = `maison${kept.size}`; kept.set(id, JSON.stringify(s)); return id; } };
@@ -76,6 +76,15 @@ test('demander les photos avant tout plan, puis une seule photo', async () => {
 test('les cartes se lisent sans erreur', async () => {
   const { VIEW } = await import('../connecteur/src/view.js');
   new Function(VIEW.match(/<script>([\s\S]*)<\/script>/)[1]); // une apostrophe mal protégée casserait toutes les cartes
+});
+
+test('une maison préparée vide par Kutcho garde son identifiant, et Kutcho sait quand elle est finie', async () => {
+  kept.set('vide', JSON.stringify({ ...emptyHome(''), app: true }));
+  const r = await call('start_home', { home: 'vide', name: 'Chez moi' });
+  assert.match(r.content[0].text, /home id: vide/); assert.match(r.content[0].text, /Nothing is drawn yet/); assert.equal(JSON.parse(kept.get('vide')).name, 'Chez moi');
+  await call('draw_floor', { home: 'vide', ...FLAT }); assert.ok(!JSON.parse(kept.get('vide')).ready, 'pas finie tant que Claude ne la montre pas');
+  const shown = await call('show_home', { home: 'vide' }); assert.equal(shown.structuredContent.waits, true); assert.equal(JSON.parse(kept.get('vide')).ready, 1);
+  await call('show_home', { home: 'vide' }); assert.equal(JSON.parse(kept.get('vide')).ready, 2, 'proposée à nouveau après une correction');
 });
 
 test('identifiant inconnu, outil inconnu, notification', async () => {

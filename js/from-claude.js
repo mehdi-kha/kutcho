@@ -3,19 +3,22 @@
 // -----------------------------------------------------------------------------
 //  La personne utilise son propre compte Claude. Le connecteur (dossier connecteur/) n'a accès ni aux comptes
 //  ni aux projets : il garde une maison à part, qui s'ouvre ici par un lien « #maison=… », toujours dans un NOUVEAU projet.
+//  Kutcho prépare l'identifiant avant la conversation et retrouve la maison tout seul quand la personne revient : sur iPhone,
+//  un lien s'ouvre dans Safari, jamais dans l'app installée.
 //  La classe « pe » (celle de l'éditeur de plan) signale au reste de l'app qu'un travail est en cours.
 // =============================================================================
 import { icon } from './icons.js';
 import { T, buildPlan, bbox, wallSegments, pointOn } from './plan-draw.js';
 import { PHOTOS, DRAWINGS } from './two-photos.js';
 import { corners } from './distances.js';
+import { inIosBrowser } from './install.js';
 import { HOME_ID, cleanDraw, cleanFurniture, cleanName } from './home-exchange.js';
 
 // Adresse du connecteur, sans barre à la fin. Vide : rien de tout ceci n'apparaît dans l'app.
 export const SERVER = 'https://kutcho.kutcho.workers.dev';
 export const hasClaude = !!SERVER;
 
-const WAITING = 'sajun-home:maison', OPENED = 'sajun-home:maisons', LINKED = 'sajun-home:claude', SENT = 'sajun-home:maison-envoyee';
+const WAITING = 'sajun-home:maison', OPENED = 'sajun-home:maisons', LINKED = 'sajun-home:claude', SENT = 'sajun-home:maison-envoyee', EXPECTED = 'sajun-home:maisons-attendues';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one) => `${n} ${one}${n > 1 ? 's' : ''}`;
 const ADD = `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Kutcho&connectorUrl=${encodeURIComponent(`${SERVER}/mcp`)}`;
@@ -37,6 +40,32 @@ export function openWaiting(app) {
   const id = sessionStorage.getItem(WAITING);
   if (!id || document.querySelector('.pe')) return false;
   openHome(id, app); return true;
+}
+
+// --- La maison attendue ---
+// Celles confiées à Claude depuis cet appareil : { id, seen }, seen = la dernière version déjà proposée
+const expected = () => read(EXPECTED, []), keepExpected = l => { try { localStorage.setItem(EXPECTED, JSON.stringify(l.slice(-5))); } catch {} };
+const expect = id => { if (!expected().some(x => x.id === id)) keepExpected([...expected(), { id, seen: 0 }]); };
+const sawHome = (id, n) => keepExpected(expected().map(x => x.id === id ? { id, seen: Math.max(x.seen, n) } : x));
+let host = null, checking = false;
+/** Propose la maison dès que Claude l'a finie : à l'ouverture de l'app, et quand on y revient. busy() : vrai si on ne doit pas déranger. */
+export function watchHomes(app, busy = () => false) {
+  if (!hasClaude || host) return;
+  host = app;
+  const check = async () => {
+    if (checking || document.visibilityState !== 'visible') return;
+    checking = true;
+    for (const { id, seen } of expected()) {
+      try {
+        if (!((await ask(`/maison/${id}`)).ready > seen)) continue;
+        const guide = document.querySelector('.fc-guide'); // on revient de Claude : son écran a fini de servir
+        if (guide ? document.querySelector('.fc:not(.fc-guide)') : document.querySelector('.pe') || busy()) break;
+        guide?.remove(); openHome(id, app); break;
+      } catch (e) { if (e.status === 404) keepExpected(expected().filter(x => x.id !== id)); else if (e.status !== 409) break; } // effacée, pas encore dessinée, ou pas d'internet
+    }
+    checking = false;
+  };
+  document.addEventListener('visibilitychange', check); check();
 }
 
 function screen(title) {
@@ -70,19 +99,21 @@ function drawing(plan) {
 }
 
 function openHome(id, { create }) {
-  const s = screen('Ta maison'), done = () => { sessionStorage.removeItem(WAITING); s.root.remove(); };
+  let version = 0;
+  const s = screen('Ta maison'), done = () => { sawHome(id, version); sessionStorage.removeItem(WAITING); s.root.remove(); };
   s.acts.close = done;
   let plan;
   async function load() {
     s.body.innerHTML = '<p class="gd-say" role="status">On va chercher ta maison…</p>'; s.foot.innerHTML = '';
     try {
       const home = await ask(`/maison/${id}`), name = cleanName(home.name) || 'Ma maison';
+      version = Number(home.ready) || 0;
       plan = buildPlan(cleanDraw(home.plan.draw)); plan.furniture = cleanFurniture(home.plan.furniture);
       const rooms = plan.draw.rooms.length + (plan.draw.levels || []).reduce((n, l) => n + l.rooms.length, 0);
       s.body.innerHTML = `<div class="gd-map">${drawing(plan)}</div>
         <p class="gd-say">${plural(rooms, 'pièce')}, ${plural(plan.furniture.length, 'meuble')}</p>
         <label class="field"><span>Nom du projet</span><input id="fc-name" maxlength="60" value="${esc(name)}" autocomplete="off"></label>
-        <p class="hint">${read(OPENED, []).includes(id) ? 'Tu as déjà ouvert cette maison. Elle s\'ouvrira dans un second projet, le premier ne change pas.' : 'Elle s\'ouvre dans un nouveau projet. Tes autres projets ne changent pas.'}</p>`;
+        <p class="hint">${read(OPENED, []).includes(id) ? 'Tu as déjà ouvert cette maison. Elle s\'ouvrira dans un second projet, le premier ne change pas.' : 'Elle s\'ouvre dans un nouveau projet. Tes autres projets ne changent pas.'}${inIosBrowser() ? ' Tu le retrouveras dans l\'appli Kutcho, avec le même compte.' : ''}</p>`;
       s.foot.innerHTML = '<button class="btn block primary" data-a="create">Créer mon projet</button>';
     } catch (e) {
       console.warn('maison', e);
@@ -97,7 +128,7 @@ function openHome(id, { create }) {
     b.disabled = true;
     const name = cleanName(s.root.querySelector('#fc-name').value) || 'Ma maison';
     try {
-      sessionStorage.removeItem(WAITING); // avant : créer le projet recharge la page
+      sawHome(id, version); sessionStorage.removeItem(WAITING); // avant : créer le projet recharge la page
       const pending = create(plan, name);
       try { localStorage.setItem(OPENED, JSON.stringify([...new Set([...read(OPENED, []), id])].slice(-50))); } catch {}
       await pending;
@@ -112,7 +143,7 @@ function openHome(id, { create }) {
 const android = /Android/.test(navigator.userAgent), NO_APP = '#sans-claude';
 const chatUrl = text => `https://claude.ai/new?q=${encodeURIComponent(text)}`; // si Claude ignore « q », le message est déjà copié
 const appLink = text => `intent://${chatUrl(text).slice(8)}#Intent;scheme=https;package=com.anthropic.claude;S.browser_fallback_url=${encodeURIComponent(location.href.split('#')[0] + NO_APP)};end`;
-const NEW_HOME = 'Utilise Kutcho pour dessiner mon logement, puis placer mes meubles. Je t\'envoie les photos de toutes les pièces d\'un coup, et tu fais le reste.';
+const NEW_HOME = id => `Utilise Kutcho pour dessiner mon logement, puis placer mes meubles.${id ? ` Son identifiant est ${id}.` : ''} Je t'envoie les photos de toutes les pièces d'un coup, et tu fais le reste.`;
 const DRAWN = id => `Utilise Kutcho. Mon logement est déjà dessiné, son identifiant est ${id}. Ouvre-le : je t'envoie les photos de toutes les pièces d'un coup, et tu places mes meubles.`;
 async function copyText(t, ta) {
   try { await navigator.clipboard.writeText(t); return true; } catch { ta.focus(); ta.select(); return document.execCommand('copy'); }
@@ -120,7 +151,7 @@ async function copyText(t, ta) {
 /** project : { id, name, draw } pour meubler un plan déjà dessiné ; rien pour partir de zéro. */
 export function openClaude(project = null) {
   if (document.querySelector('.fc')) return;
-  const s = screen('Avec Claude'); let message = project ? '' : NEW_HOME, linked = !!read(LINKED, false), failed = false, noApp = false;
+  const s = screen('Avec Claude'); let message = '', home = '', linked = !!read(LINKED, false), failed = false, noApp = false;
   function paint() {
     s.body.innerHTML = `<p class="gd-say">${project ? 'Claude regarde tes photos et place tes meubles' : 'Claude dessine ton logement avec tes photos'}</p>
       <p class="hint">Avec ton propre compte Claude, même gratuit.</p>
@@ -130,29 +161,39 @@ export function openClaude(project = null) {
         <li><b>Commence la conversation</b>${message ? `<p class="hint">${noApp ? 'L\'appli Claude ne s\'est pas ouverte. Le message est copié : colle-le sur le site.' : 'Ton premier message est copié en même temps : colle-le s\'il n\'est pas déjà écrit.'}</p>
             ${noApp ? `<a class="btn primary" href="${esc(chatUrl(message))}" target="_blank" rel="noopener">Ouvrir le site de Claude</a>` : `<button class="btn ${linked ? 'primary' : ''}" data-a="go">Ouvrir Claude</button>`}
             <details><summary>Voir le message</summary><textarea readonly rows="6" aria-label="Message pour Claude">${esc(message)}</textarea><button class="btn small" data-a="copy">${icon('copy')}Copier</button></details>`
-          : failed ? '<p class="hint">Ton plan n\'est pas parti. Vérifie ta connexion internet.</p><button class="btn" data-a="send">Réessayer</button>' : '<p class="hint" role="status">On prépare ton plan…</p>'}</li>
+          : failed ? '<p class="hint">Ton plan n\'est pas parti. Vérifie ta connexion internet.</p><button class="btn" data-a="send">Réessayer</button>' : '<p class="hint" role="status">Un instant…</p>'}</li>
         <li><b>Envoie-lui 2 photos par pièce</b><div class="fc-photos">${DRAWINGS.map((d, i) => `<figure>${d}<figcaption>${i + 1}. ${PHOTOS[i]}</figcaption></figure>`).join('')}</div><p class="hint">${project ? '' : 'Ajoute une photo de ton plan si tu en as un. '}Tu peux tout envoyer d'un coup.</p></li>
-        <li><b>Reviens avec son bouton</b><p class="hint">Touche « Ouvrir dans Kutcho » sous sa réponse. Ta maison s'ouvre dans un nouveau projet${project ? ', celui-ci ne change pas' : ''}.</p></li>
+        <li><b>Reviens dans Kutcho</b><p class="hint">Quand Claude a fini, ta maison t'attend ici. Elle s'ouvre dans un nouveau projet${project ? ', celui-ci ne change pas' : ''}.</p></li>
       </ol>
+      <details><summary>J'ai un lien de Claude</summary><label class="field"><span>Colle-le ici</span><input id="fc-link" autocomplete="off" autocapitalize="off" spellcheck="false"></label></details>
       ${project ? '<p class="hint">Ton plan (murs, portes, noms des pièces) est envoyé au connecteur de Kutcho, sans ton nom ni ton adresse. Il s\'efface tout seul au bout de 30 jours.</p>' : ''}`;
   }
   async function send() {
     failed = false; paint();
     try {
-      const draw = cleanDraw(project.draw), key = JSON.stringify([project.id, draw]); let last = null;
+      const draw = project ? cleanDraw(project.draw) : undefined, key = JSON.stringify([project?.id ?? 'nouveau', draw]); let last = null;
       try { last = JSON.parse(sessionStorage.getItem(SENT)); } catch {}
       if (last?.key !== key) { // le même plan garde la même maison : on peut revenir sur cet écran sans recommencer
-        const { id } = await ask('/maison', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: cleanName(project.name), draw }) });
+        const { id } = await ask('/maison', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: cleanName(project?.name), draw }) });
         if (!HOME_ID.test(id)) throw new Error('identifiant');
         last = { key, id }; try { sessionStorage.setItem(SENT, JSON.stringify(last)); } catch {}
       }
-      message = DRAWN(last.id);
-    } catch (e) { console.warn('maison', e); failed = true; }
+      home = last.id; message = (project ? DRAWN : NEW_HOME)(home);
+    } catch (e) { console.warn('maison', e); if (project) failed = true; else message = NEW_HOME(''); } // sans identifiant, il reste le lien donné par Claude
     if (s.root.isConnected) paint();
   }
   s.acts.add = () => { localStorage.setItem(LINKED, 'true'); setTimeout(() => { linked = true; paint(); }, 1500); };
-  s.acts.copy = async () => s.toast(await copyText(message, s.body.querySelector('textarea')) ? 'Message copié. Colle-le dans Claude.' : 'Copie impossible : appuie longtemps sur le message');
+  // le message part chez Claude : on attend cette maison. Un autre logement, plus tard, en aura une neuve.
+  const leave = () => { if (home) expect(home); if (!project) sessionStorage.removeItem(SENT); };
+  s.root.classList.add('fc-guide');
+  s.body.addEventListener('input', e => {
+    if (e.target.id !== 'fc-link') return;
+    const id = e.target.value.trim().match(/(?:^|maison=)([a-z2-7]{20})$/)?.[1];
+    if (id && host) { s.root.remove(); openHome(id, host); } else if (e.target.value.length > 20) s.toast('Ce n\'est pas un lien de Kutcho');
+  });
+  s.acts.copy = async () => { leave(); s.toast(await copyText(message, s.body.querySelector('textarea')) ? 'Message copié. Colle-le dans Claude.' : 'Copie impossible : appuie longtemps sur le message'); };
   s.acts.go = async () => {
+    leave();
     const copied = copyText(message, s.body.querySelector('textarea')); // sans attendre sur iPhone : il refuse d'ouvrir une page trop loin du toucher
     if (!android) return window.open(chatUrl(message), '_blank', 'noopener');
     await copied; location.href = appLink(message);
@@ -160,5 +201,5 @@ export function openClaude(project = null) {
   const back = () => { if (!s.root.isConnected) return removeEventListener('hashchange', back); if (location.hash !== NO_APP) return; history.replaceState(history.state, '', location.pathname + location.search); noApp = true; paint(); };
   addEventListener('hashchange', back);
   s.acts.send = send;
-  if (project) send(); else paint();
+  send();
 }

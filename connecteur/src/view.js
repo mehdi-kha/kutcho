@@ -55,7 +55,7 @@ export const VIEW = `<!DOCTYPE html>
       $('name').textContent = d.name || 'Ta maison';
       button('Ouvrir dans Kutcho', true, () => ask('ui/open-link', { url: d.link }).then(r => { if (r && r.isError) throw r; }).catch(() => note('Le lien ne s\\'ouvre pas ici. Touche celui que Claude a écrit sous cette carte.')));
       if (canAnswer) answer('Il y a une erreur', false, 'Il y a une erreur dans ma maison.');
-      note('Elle s\\'ouvre dans un nouveau projet. Tes autres projets ne changent pas.');
+      note((d.waits ? 'Tu as l\\'appli Kutcho ? Rouvre-la : ta maison t\\'y attend. ' : '') + 'Elle s\\'ouvre dans un nouveau projet. Tes autres projets ne changent pas.');
     } else { $('name').textContent = 'Claude corrige quelque chose…'; return size(); }
     if (pic) { $('plan').onload = size; $('plan').src = 'data:image/png;base64,' + pic.data; $('plan').hidden = false; }
     if (rooms.length > 1 && d.kind === 'photos' && !d.room) { $('rooms').hidden = false; for (const r of rooms) { const li = document.createElement('li'); li.textContent = r.name; $('rooms').append(li); } }

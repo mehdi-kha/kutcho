@@ -109,8 +109,8 @@ const CARD = { ui: { resourceUri: VIEW_URI }, 'ui/resourceUri': VIEW_URI }; // a
 const TOOLS = [
   {
     name: 'start_home', title: 'Commencer une maison', annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    description: 'ALWAYS call this first when someone wants to draw or furnish their home, flat or house in Kutcho, from a floor plan, photos or a description. Returns a home id, how to work and the list of furniture types. With a home id sent by Kutcho, opens that home: its walls are already drawn and only the furniture is missing.',
-    inputSchema: { type: 'object', additionalProperties: false, properties: { name: str('Name for the home, in the person\'s language ("Maison des parents").'), home: str('A home id the person already has, to continue it.') } },
+    description: 'ALWAYS call this first when someone wants to draw or furnish their home, flat or house in Kutcho, from a floor plan, photos or a description. Returns a home id, how to work and the list of furniture types. If the person\'s message gives a home id, always pass it: Kutcho waits for the result under that id.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: { name: str('Name for the home, in the person\'s language ("Maison des parents").'), home: str('The home id written in the person\'s message, if any.') } },
   },
   {
     name: 'draw_floor', title: 'Dessiner un étage', annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -150,8 +150,8 @@ const TOOLS = [
     _meta: CARD,
   },
   {
-    name: 'show_home', title: 'Montrer la maison', annotations: { readOnlyHint: true, openWorldHint: false },
-    description: 'Shows the finished home to the person, with the button that opens it in Kutcho. Call it when the plan is ready, and after later changes.',
+    name: 'show_home', title: 'Montrer la maison', annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    description: 'Shows the finished home to the person, with the button that opens it in Kutcho, and tells Kutcho it is ready. Call it when the plan is ready, and after later changes.',
     inputSchema: { type: 'object', required: ['home'], additionalProperties: false, properties: { home: HOME } },
     _meta: CARD,
   },
@@ -189,6 +189,10 @@ const RUN = {
     const types = `FURNITURE TYPES: type (name, width×depth in cm). Take the closest one, then set its real size.\n${typeList()}`;
     if (a.home) {
       const state = await open(homes, a.home), built = build(state), rooms = [...built.rooms.values()];
+      if (!rooms.length) { // préparée vide par Kutcho
+        if (a.name) { state.name = emptyHome(a.name).name; await homes.write(a.home, state); }
+        return { content: [say(`Home "${state.name}", home id: ${a.home}\nNothing is drawn yet. Use this id in every call. Now: call photo_guide, unless they already sent the photos.\n\n${GUIDE}\n\n${types}`)] };
+      }
       return { content: [say(`Home "${state.name}", home id: ${a.home}\n\nIts walls are already drawn, by the person: don't ask for a plan or sizes, and don't check them. Only the photos are missing: call photo_guide. Empty rooms: ${progress(built).filter(r => !r.pieces).map(r => r.name).join(', ') || 'none'}.\n\n${rooms.map(r => `${r.floor.n ? `[floor ${r.floor.n}] ` : ''}${roomText(r)}`).join('\n')}\n\n${GUIDE}\n\n${types}`), await picture(housePicture(built))] };
     }
     const state = emptyHome(a.name), id = await homes.create(state);
@@ -245,10 +249,11 @@ const RUN = {
   },
   async show_home(a, homes) {
     const state = await open(homes, a.home), built = build(state); toPlan(state, built);
+    state.ready = (state.ready || 0) + 1; await homes.write(a.home, state); // Kutcho la propose alors à la personne
     const link = `${homes.app}#maison=${a.home}`, bad = built.problems.filter(p => p.bad), n = [...built.rooms.values()].reduce((s, r) => s + r.items.length, 0);
     return {
-      content: [say(`Give the person this link: [Ouvrir dans Kutcho](${link})\nIt opens as a new project, their other projects do not change.${bad.length ? `\n\nStill to fix before saying it is finished:\n${problemsText(bad)}` : ''}`), await picture(housePicture(built))],
-      structuredContent: { kind: 'done', name: state.name, link, pieces: n, rooms: progress(built) },
+      content: [say(`Give the person this link: [Ouvrir dans Kutcho](${link})\nIt opens as a new project, their other projects do not change.${state.app ? '\nThey started from Kutcho: tell them they can also just go back to Kutcho, where the home is waiting for them. On an iPhone this is the way to get it in the app.' : ''}${bad.length ? `\n\nStill to fix before saying it is finished:\n${problemsText(bad)}` : ''}`), await picture(housePicture(built))],
+      structuredContent: { kind: 'done', name: state.name, link, waits: !!state.app, pieces: n, rooms: progress(built) },
     };
   },
 };

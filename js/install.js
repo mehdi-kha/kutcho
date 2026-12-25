@@ -18,6 +18,8 @@ export function way({ ua, touch = 0 }) {
 }
 const here = () => way({ ua: navigator.userAgent, touch: navigator.maxTouchPoints });
 const opened = () => navigator.standalone === true || ['standalone', 'fullscreen', 'minimal-ui'].some(m => matchMedia(`(display-mode: ${m})`).matches);
+/** Kutcho ouvert dans un navigateur d'iPhone ou d'iPad : iOS n'ouvre jamais un lien dans l'app installée, qui a aussi sa propre mémoire. */
+export const inIosBrowser = () => ['ios', 'ios-app'].includes(here()) && !opened();
 const possible = () => !opened() && (!!ready || !!here() && !localStorage.getItem(DONE));
 
 /** À appeler dès l'ouverture : le navigateur ne propose sa fenêtre qu'une fois. */
