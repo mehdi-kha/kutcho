@@ -12,8 +12,8 @@ registerHooks({
     return next(spec, ctx);
   },
 });
-const { CATALOG } = await import('../js/catalog.js');
-const LEFT_OUT = new Set(['ikea', 'formes', 'perso']);
+const { CATALOG, BRANDS } = await import('../js/catalog.js');
+const LEFT_OUT = new Set([...BRANDS.keys(), 'formes', 'perso']);
 
 export function sizesFile() {
   const rows = Object.entries(CATALOG).filter(([, c]) => !LEFT_OUT.has(c.cat)).map(([k, c]) => {

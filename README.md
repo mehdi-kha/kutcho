@@ -71,6 +71,7 @@ L'app ouverte ou installée compare ensuite `version.json` à sa propre version 
 | `tools/homedesigner.mjs` | Convertit l’appartement du projet homedesigner au format de Kutcho : `node tools/homedesigner.mjs > appartement.json`. |
 | `js/catalog.js` | Le catalogue de meubles (formes générées par code). |
 | `js/ikea.js` | Les meubles IKEA et leurs mesures. Test : `node tests/ikea.test.mjs`. |
+| `js/marques.js` | Les meubles de marques françaises : le nom et les mesures du modèle, sur un dessin générique du catalogue. Les règles à suivre (pas de logo, de photo ni de forme imitée) sont en haut du fichier. Test : `node tests/marques.test.mjs`. |
 | `js/materials.js` | Matières, textures procédurales et nuancier. |
 | `js/patterns.js` | Le dessin des motifs de sols et de murs. Pour en ajouter un : une fonction ici, une ligne dans `materials.js`. |
 | `js/apartment.js` | Construction 3D des murs, sols, portes et fenêtres, et format d'un plan. |

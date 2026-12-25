@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as projects from './projects.js';
-import { CATALOG, CATEGORIES, FIXED, buildFurniture, catalogSections, registerCustom, unregisterCustom } from './catalog.js';
+import { CATALOG, CATEGORIES, BRANDS, FIXED, buildFurniture, catalogSections, registerCustom, unregisterCustom } from './catalog.js';
 import { MATERIALS, FLOOR_MATERIALS, WALL_MATERIALS, SURFACE_GROUPS, PATTERN_KEYS, PALETTE, makeMaterial, colorName, glossName, texturePreview, patternPreview, describeSurface, cellSize } from './materials.js';
 import { ACCENT, LIFT } from './theme.js';
 import { icon } from './icons.js';
@@ -1881,7 +1881,7 @@ function openCatalog() {
       <div class="search">${icon('search')}<input type="search" id="cat-q" placeholder="Canapé, lampe, frigo…" aria-label="Chercher un meuble" autocomplete="off" autocorrect="off" enterkeyhint="search" value="${esc(sheetState.query)}"></div>
       <div id="cat-list"></div>`;
     const list = body.querySelector('#cat-list'), q = body.querySelector('#cat-q');
-    const card = ([t, d]) => `<button class="card" data-type="${esc(t)}"><img alt="" data-thumb="${esc(t)}"><span>${esc(d.label)}<small>${d.dims.map(x => Math.round(x * 100)).join(' × ')} cm</small></span></button>`;
+    const card = ([t, d]) => `<button class="card" data-type="${esc(t)}"><img alt="" data-thumb="${esc(t)}"><span>${esc(d.label)}<small>${d.dims.map(x => Math.round(x * 100)).join(' × ')} cm${d.brand && sheetState.cat !== d.cat ? `<br>${esc(d.brand)}` : ''}</small></span></button>`;
     const draw = () => {
       const cat = sheetState.cat, query = sheetState.query.trim();
       thumbQueue = []; // les vignettes de la page d'avant ne servent plus
@@ -1890,18 +1890,20 @@ function openCatalog() {
         list.innerHTML = found.length ? `<div class="grid">${found.map(card).join('')}</div>`
           : `<p class="hint">Rien trouvé pour « ${esc(query)} ». Essaie un mot plus simple, ou fabrique-le toi-même.</p><button class="btn block" data-new="1">${icon('shape')}Créer un meuble</button>`;
       } else if (!cat) {
-        const rank = ([k]) => k === 'ikea' ? 0 : k === 'perso' ? 2 : 1, cats = [...CATEGORIES].sort((x, y) => rank(x) - rank(y));
+        const cats = [...CATEGORIES.filter(([k]) => k !== 'perso' && !BRANDS.has(k)), CATEGORIES.find(([k]) => k === 'perso')], brands = CATEGORIES.filter(([k]) => BRANDS.has(k));
+        const catCard = ([k, l]) => `<button class="card" data-cat="${k}">${k === 'perso' ? `<div class="ph">${icon('shape')}</div>` : `<img alt="" data-thumb="${CAT_IMG[k]}">`}<span>${l}</span></button>`;
         const room = focused || roomAt(controls.target.x, controls.target.z), ideas = room ? suggestionsFor(room, PLAN.draw).filter(t => CATALOG[t]) : [];
         list.innerHTML = `${isEditable(PLAN) ? `<button class="shop plain" data-newroom>${icon('plan')}<span>Une pièce<small>Chambre, salle de bain, terrasse…</small></span><b class="caret">›</b></button>`
             : `<div class="shop plain off">${icon('plan')}<span>Une pièce<small>Pas possible ici : ce plan n'a pas été dessiné dans Kutcho</small></span></div>`}
           <button class="shop" data-shop><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v8H3zM7 8v3M11 8v4M15 8v3M19 8v4"/></svg><span>Un meuble vu en magasin ?<small>Donne ses mesures et essaie-le ici</small></span><b class="caret">›</b></button>
           <button class="shop" data-guide>${icon('camera')}<span>Mes meubles actuels<small>Des photos et ton appli d'IA les remettent en place</small></span><b class="caret">›</b></button>
           ${ideas.length ? `<div class="section"><h3>Idées · ${esc(room.name)}</h3></div><div class="grid">${ideas.map(t => card([t, CATALOG[t]])).join('')}</div>` : ''}
-          <div class="section"><h3>Tout le catalogue</h3></div><div class="grid cats">${cats.map(([k, l]) => `<button class="card" data-cat="${k}">${k === 'perso' ? `<div class="ph">${icon('shape')}</div>` : `<img alt="" data-thumb="${CAT_IMG[k]}">`}<span>${l}</span></button>`).join('')}</div>`;
+          <div class="section"><h3>Par marque</h3></div><div class="grid cats">${brands.map(catCard).join('')}</div>
+          <div class="section"><h3>Par pièce</h3></div><div class="grid cats">${cats.map(catCard).join('')}</div>`;
       } else {
         const sections = catalogSections(cat);
         list.innerHTML = `<div class="cat-head"><button class="btn back" data-cat="">‹ Catégories</button><h3>${CATEGORIES.find(([k]) => k === cat)[1]}</h3></div>
-          ${cat === 'ikea' ? '<p class="hint first">Kutcho n\'est pas affilié à IKEA.</p>' : ''}
+          ${BRANDS.has(cat) ? `<p class="hint first">Kutcho n'est pas affilié à ${esc(BRANDS.get(cat)[0])}.${cat === 'ikea' ? '' : ' Dessins simplifiés. Mesures relevées en décembre 2026, à vérifier sur le site de la marque avant d\'acheter.'}</p>` : ''}
           ${sections.length > 1 ? `<div class="row scroll jump">${sections.map(([title], i) => `<button class="chip" data-jump="${i}">${esc(title)}</button>`).join('')}</div>` : ''}
           <div class="grid">
             ${cat === 'perso' ? `<button class="card" data-new="1"><div class="ph">${icon('shape')}</div><span>Créer un meuble</span></button>` : ''}
@@ -1979,7 +1981,7 @@ function searchCatalog(query) {
 }
 const CAT_IMG = { salon: 'sofa3', repas: 'diningTable', chambre: 'bedDouble', bureau: 'desk', cuisine: 'fridge', sdb: 'bathFree', rangement: 'coatRack', deco: 'floorLamp', rideaux: 'curtain', plantes: 'monstera', exterieur: 'parasol', escaliers: 'stairTurn', formes: 'genericBox' };
 
-CAT_IMG.ikea = 'ikeaPoang';
+for (const [cat, [, pic]] of BRANDS) CAT_IMG[cat] = pic;
 
 // --- Vignettes du catalogue (rendues une fois) ---
 const thumbs = new Map(); let thumbQueue = [], thumbBusy = false, thumbR, thumbScene, thumbCam;
