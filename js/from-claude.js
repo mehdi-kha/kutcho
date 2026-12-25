@@ -10,8 +10,8 @@ import { T, buildPlan, bbox, wallSegments, pointOn } from './plan-draw.js';
 import { corners } from './distances.js';
 import { HOME_ID, cleanDraw, cleanFurniture, cleanName } from './home-exchange.js';
 
-// Adresse du connecteur, sans barre à la fin. Vide : il n'est pas encore en ligne, et rien de tout ceci n'apparaît dans l'app.
-export const SERVER = '';
+// Adresse du connecteur, sans barre à la fin. Vide : rien de tout ceci n'apparaît dans l'app.
+export const SERVER = 'https://kutcho.kutcho.workers.dev';
 export const hasClaude = !!SERVER;
 
 const WAITING = 'sajun-home:maison', OPENED = 'sajun-home:maisons', LINKED = 'sajun-home:claude', SENT = 'sajun-home:maison-envoyee';
