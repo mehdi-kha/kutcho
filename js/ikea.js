@@ -8,19 +8,22 @@
 // =============================================================================
 
 export const IKEA_SECTIONS = [
-  ['Canapés', 'ikeaEktorp3 ikeaEktorpChaise ikeaKivik3 ikeaVimle3 ikeaSoderhamn3 ikeaLandskrona3 ikeaGlostad3 ikeaGlostadChaise ikeaKlippan ikeaFriheten ikeaFrihetenLeft'],
-  ['Fauteuils', 'ikeaPoang ikeaPoangRock ikeaStrandmon ikeaEktorpChair ikeaTullsta'],
-  ['Tables basses & meubles TV', 'ikeaLackSide ikeaLackCoffee ikeaLackCoffeeLarge ikeaLackTv ikeaLackTvLong ikeaBestaTv180 ikeaBestaTv240 ikeaHemnesTv'],
-  ['Étagères & rangements', 'ikeaBilly80 ikeaBilly40 ikeaBillyLow ikeaBillyHigh ikeaBillyOxberg ikeaKallax4 ikeaKallax2x2 ikeaKallax2x4 ikeaKallax4x2 ikeaKallax3x4 ikeaKallax4x4 ikeaKallax5x5 ikeaBestaLow ikeaBestaTall ikeaEketCube ikeaEketFour ikeaLackShelf ikeaIvar ikeaHyllis ikeaVittsjo ikeaMilsbo ikeaTrofast'],
-  ['Lits', 'ikeaMalmBed140 ikeaMalmBed160 ikeaMalmBed180 ikeaMalmBedDrawers ikeaBrimnesBed ikeaSlattum ikeaTarva ikeaHemnesDaybed ikeaBrimnesDaybed ikeaKura ikeaSundvik'],
-  ['Armoires', 'ikeaPax50 ikeaPax100Low ikeaPax100 ikeaPax150 ikeaPaxSliding ikeaKleppstad ikeaBrimnesWardrobe'],
-  ['Commodes & chevets', 'ikeaMalm6 ikeaMalm4 ikeaMalm2 ikeaHemnes8 ikeaHemnes3 ikeaHemnesNight ikeaMalmVanity'],
-  ['Tables', 'ikeaLisabo ikeaVihals ikeaNorden ikeaDocksta ikeaSkogsta'],
-  ['Chaises & tabourets', 'ikeaLisaboChair ikeaTeodores ikeaOdger ikeaStefan ikeaKyrre ikeaBekvam'],
-  ['Bureau', 'ikeaLagkaptenAlex ikeaAlex ikeaMicke ikeaMalmDesk ikeaMarkus'],
+  ['Canapés', 'ikeaEktorp3 ikeaEktorpChaise ikeaKivik3 ikeaVimle3 ikeaSoderhamn3 ikeaLandskrona3 ikeaGlostad3 ikeaGlostadChaise ikeaKlippan ikeaFriheten ikeaFrihetenLeft ikeaEktorp2 ikeaVimle4 ikeaSoderhamn4 ikeaLandskrona2 ikeaJattebo3 ikeaGlostad2 ikeaFriheten3 ikeaHammarn'],
+  ['Fauteuils', 'ikeaPoang ikeaPoangRock ikeaStrandmon ikeaEktorpChair ikeaTullsta ikeaEkenaset ikeaGlostadPouf'],
+  ['Tables basses & meubles TV', 'ikeaLackSide ikeaLackCoffee ikeaLackCoffeeLarge ikeaLackTv ikeaLackTvLong ikeaBestaTv180 ikeaBestaTv240 ikeaHemnesTv ikeaGladom ikeaBorgeby ikeaVittsjoCoffee ikeaIdanasCoffee ikeaLackTv120 ikeaBestaTv120 ikeaBestaTvOpen ikeaFjallboTv ikeaBrimnesTv ikeaBrimnesTv120 ikeaByas ikeaVihalsTv ikeaHaugaTv ikeaIdanasTv ikeaHavstaTv ikeaRadmansoTv ikeaTonstadTv ikeaStockholmTv ikeaFryksasTv'],
+  ['Cubes à composer', 'ikeaEketCube25 ikeaEketCubeFloor ikeaEketDoor ikeaEketGlass ikeaEketDrawers ikeaEketMedia ikeaEketDrawersWide ikeaEketDoorTall ikeaEketDoors ikeaEketFourFloor ikeaEketRow2 ikeaEketRow4 ikeaEketRow6 ikeaEketRow8 ikeaEketWall5 ikeaEketShelf3 ikeaEketShelf5 ikeaEketLegs1 ikeaEketLegs2 ikeaEketLegs4 ikeaEketLow2 ikeaEketLow3 ikeaEketTall3 ikeaEketLow8'],
+  ['Étagères & rangements', 'ikeaBilly80 ikeaBilly40 ikeaBillyLow ikeaBillyHigh ikeaBillyOxberg ikeaKallax4 ikeaKallax2x2 ikeaKallax2x4 ikeaKallax4x2 ikeaKallax3x4 ikeaKallax4x4 ikeaKallax5x5 ikeaBestaLow ikeaBestaTall ikeaEketCube ikeaEketFour ikeaLackShelf ikeaIvar ikeaHyllis ikeaVittsjo ikeaMilsbo ikeaTrofast ikeaBilly40Low ikeaBilly160 ikeaBilly200 ikeaKallax2x1 ikeaKallaxStand ikeaBaggebo ikeaHyllisLow ikeaIvarCabinet ikeaTonstadShelf ikeaIdanasShelf ikeaIdanasGlass ikeaIdanasBuffet ikeaHavstaLow ikeaHavstaBuffet ikeaHavstaGlass ikeaHavstaTall ikeaHaugaBuffet ikeaVihalsBuffet ikeaVihalsShelf ikeaVihalsShelfLow ikeaVihalsSliding ikeaFjallboBuffet ikeaStockholmCabinet'],
+  ['Lits', 'ikeaMalmBed140 ikeaMalmBed160 ikeaMalmBed180 ikeaMalmBedDrawers ikeaBrimnesBed ikeaSlattum ikeaTarva ikeaHemnesDaybed ikeaBrimnesDaybed ikeaKura ikeaSundvik ikeaNeiden90 ikeaNeiden140 ikeaBrimnesLow ikeaKleppstadBed ikeaIdanasBed ikeaTuffingBunk ikeaMydal ikeaStora'],
+  ['Armoires', 'ikeaPax50 ikeaPax100Low ikeaPax100 ikeaPax150 ikeaPaxSliding ikeaKleppstad ikeaBrimnesWardrobe ikeaPax175 ikeaPaxSliding150 ikeaKleppstad2 ikeaKleppstadSliding ikeaBrimnes2 ikeaLastare80 ikeaLastare120 ikeaVihalsWardrobe ikeaHaugaSliding ikeaVisthus ikeaIdanasWardrobe'],
+  ['Commodes & chevets', 'ikeaMalm6 ikeaMalm4 ikeaMalm2 ikeaHemnes8 ikeaHemnes3 ikeaHemnesNight ikeaMalmVanity ikeaHemnes6 ikeaBrimnes3 ikeaBrimnes4 ikeaBrimnes4Narrow ikeaBrimnesNight ikeaStorklinta6 ikeaStorklinta6Tall ikeaStorklinta4 ikeaStorklinta3 ikeaStorklinta5 ikeaStorklinta2 ikeaRast ikeaRadmanso6 ikeaRadmanso3 ikeaIdanas6 ikeaIdanas4 ikeaHauga3 ikeaVihals4 ikeaVihals6 ikeaGullaberg8 ikeaLillberget5'],
+  ['Tables', 'ikeaLisabo ikeaVihals ikeaNorden ikeaDocksta ikeaSkogsta ikeaSandsberg ikeaVihalsBar'],
+  ['Chaises & tabourets', 'ikeaLisaboChair ikeaTeodores ikeaOdger ikeaStefan ikeaKyrre ikeaBekvam ikeaKarskar ikeaSandsbergChair ikeaGunde ikeaMarius'],
+  ['Bureau', 'ikeaLagkaptenAlex ikeaAlex ikeaMicke ikeaMalmDesk ikeaMarkus ikeaAlexDesk ikeaAlexDeskSmall ikeaLinnmon ikeaTorald ikeaTrotten ikeaFlintan'],
   ['Cuisine', 'ikeaRaskog ikeaForhoja ikeaTornviken ikeaVadholma'],
   ['Entrée', 'ikeaTrones ikeaBissa ikeaStall ikeaHemnesShoes ikeaMackapar'],
   ['Lampes & miroirs', 'ikeaHektar ikeaFado ikeaHovet ikeaNissedal ikeaLindbyn'],
+  ["Chambre d'enfant", 'ikeaSmastadWardrobe ikeaSmastadWardrobeLow ikeaSmastad3 ikeaSmastad6 ikeaSmastadBench ikeaFlisat ikeaLatt ikeaTrogen'],
+  ['Jardin & balcon', 'ikeaNammaroLounger ikeaNammaroSofa ikeaTarno ikeaTarnoChair ikeaStackholmen'],
 ];
 
 export function ikeaModels({ CATALOG, P, legs4, unit, shelves, bookRow, bedding, rep }) {
@@ -154,6 +157,91 @@ export function ikeaModels({ CATALOG, P, legs4, unit, shelves, bookRow, bedding,
   const FACADE = (color = BLANC, knob = '#8b8b88') => ({ main: mur(color, 'Structure et façades'), third: P.metal(knob, 'Poignées') });
   const LIT = (main, couette = '#e9e4d8') => ({ main, second: tissu(couette, 'Couette') });
 
+  const metalRack = (k, w, d, h) => {
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { k.box('main', 0.003, h, 0.03, sx * (w / 2 - 0.0015), 0, sz * (d / 2 - 0.015)); k.box('main', 0.03, h, 0.003, sx * (w / 2 - 0.015), 0, sz * (d / 2 - 0.0015)); }
+    const n = Math.max(2, Math.round(h / 0.36)); for (let i = 0; i < n; i++) k.box('main', w - 0.008, 0.028, d - 0.008, 0, 0.08 + i * (h - 0.12) / (n - 1), 0, 0.002);
+  };
+  const slidingWardrobe = (k, w, d, h) => {
+    k.box('main', w, h, d - 0.07, 0, 0, -0.035);
+    for (const y of [0, h - 0.04]) k.box('second', w, 0.04, 0.07, 0, y, d / 2 - 0.035);
+    for (const s of [-1, 1]) { const z = d / 2 - (s < 0 ? 0.05 : 0.02), dw = w / 2 + 0.02, x = s * (w / 2 - dw / 2); k.box('main', dw - 0.004, h - 0.08, 0.022, x, 0.04, z, 0.002); for (const e of [-1, 1]) k.box('second', 0.022, h - 0.08, 0.026, x + e * (dw / 2 - 0.013), 0.04, z); }
+  };
+  const box = (cols, o) => (k, w, d, h) => unit(plain(k), w, d, h, { y0: 0.02, cols, ...o }); // caisson sans poignées
+  // Cubes à assembler. grid = lignes de haut en bas, une lettre par cube de 35 cm : o ouvert, p porte, v porte vitrée, t 2 tiroirs, . vide.
+  // Majuscule = élément double : O et T en largeur, P en hauteur. feet = hauteur des pieds.
+  const cubes = (grid, feet = 0) => (k, w, d, h) => {
+    const nx = grid[0] === 'O' || grid[0] === 'T' ? 1 : grid[0].length, tall = grid[0].includes('P'), ny = tall ? 1 : grid.length, cw = w / nx, ch = (h - feet) / ny, t = 0.014, z = d / 2 - 0.009;
+    if (feet > 0.05) { legs4(k, 'second', w, d, feet, 0.04, 0.014, false); for (const s of [-1, 1]) k.box('second', w - 0.06, 0.02, 0.02, 0, feet - 0.02, s * (d / 2 - 0.04)); } else if (feet) k.box('black', w - 0.06, feet, d - 0.06, 0, 0, 0);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const c = grid[j][i].toLowerCase(), x = -w / 2 + cw * (i + 0.5), y = feet + ch * (ny - 1 - j);
+      if (c === '.') continue;
+      const dep = c === 'o' ? d : d - 0.02, zc = (dep - d) / 2;
+      for (const s of [-1, 1]) k.box('main', t, ch - 0.002, dep, x + s * (cw / 2 - t / 2), y, zc);
+      for (const e of [0, ch - t]) k.box('main', cw - 2 * t, t, dep, x, y + e, zc);
+      k.box('main', cw - 0.002, ch - 0.002, 0.008, x, y, -d / 2 + 0.004);
+      if (c === 'o' && (i * 2 + j * 3) % 5 === 3) bookRow(k, x - cw / 2 + 0.02, x + cw * 0.25, y + t, ch - 2 * t, d, 7 + i * 31 + j * 97);
+      if (c === 'p') { const n = tall ? 1 : Math.max(1, Math.round(cw / 0.45)); for (let q = 0; q < n; q++) k.box('main', cw / n - 0.004, ch - 0.004, 0.018, x - cw / 2 + cw / n * (q + 0.5), y + 0.002, z, 0.002); }
+      if (c === 't') for (let q = 0; q < 2; q++) { k.box('black', cw - 0.004, 0.004, 0.004, x, y + ch / 2 - 0.002, z + 0.0075); k.box('main', cw - 0.004, ch / 2 - 0.005, 0.018, x, y + 0.002 + q * ch / 2, z, 0.002); }
+      if (c === 'v') { for (const s of [-1, 1]) { k.box('main', 0.03, ch - 0.004, 0.018, x + s * (cw / 2 - 0.017), y + 0.002, z); k.box('main', cw - 0.06, 0.03, 0.018, x, s < 0 ? y + 0.002 : y + ch - 0.032, z); } k.box('glass', cw - 0.06, ch - 0.06, 0.004, x, y + 0.03, z); }
+    }
+  };
+  const billyRow = n => (k, w, d, h) => { for (let i = 0; i < n; i++) { const n0 = k.group.children.length; billy(k, w / n, d, h); k.group.children.slice(n0).forEach(m => { m.position.x += -w / 2 + w / n * (i + 0.5); }); } };
+  // Meuble à deux portes coulissantes, sur pieds de y0 ; groove = largeur des stries des portes (0 = lisses)
+  const slidingUnit = (y0, groove = 0) => (k, w, d, h) => {
+    if (y0 > 0.05) legs4(k, 'main', w, d, y0, 0.05, 0.022, false); else k.box('black', w - 0.04, y0, d - 0.06, 0, 0, -0.02);
+    k.box('main', w, h - y0, d - 0.05, 0, y0, -0.025); for (const y of [y0, h - 0.02]) k.box('main', w, 0.02, d, 0, y, 0);
+    for (const s of [-1, 1]) k.box('main', 0.02, h - y0, d, s * (w / 2 - 0.01), y0, 0);
+    for (const s of [-1, 1]) {
+      const dw = w / 2, x = s * (w / 4 - 0.012), z = d / 2 - (s < 0 ? 0.036 : 0.016), dh = h - y0 - 0.05;
+      k.box('main', dw - 0.01, dh, 0.016, x, y0 + 0.025, z, 0.002); k.box('black', 0.02, Math.min(0.16, dh * 0.4), 0.003, x + s * (dw / 2 - 0.05), y0 + 0.025 + dh * 0.4, z + 0.008);
+      if (groove) for (let i = 1, n = Math.round(dw / groove / 1.6); i < n; i++) k.box('black', 0.003, dh - 0.01, 0.002, x - dw / 2 + dw * i / n, y0 + 0.03, z + 0.008);
+    }
+  };
+  // Structure en métal, tablettes en bois ; doors = portes grillagées
+  const industrial = (rows, doors = false) => (k, w, d, h) => {
+    const u = 0.022;
+    for (const x of doors ? [-1, 0, 1] : [-1, 1]) for (const z of [-1, 1]) k.box('main', u, h - 0.02, u, x * (w / 2 - u / 2), 0, z * (d / 2 - u / 2));
+    for (let i = 0; i <= rows; i++) { const y = i === rows ? h - 0.025 : 0.1 + i * (h - 0.12) / rows; k.box(i === rows ? 'second' : 'main', w, 0.025, d - (i === rows ? 0 : 0.01), 0, y, 0); }
+    if (!doors) return;
+    k.box('main', w - 0.02, h - 0.14, 0.006, 0, 0.1, -d / 2 + 0.01);
+    const n = Math.round(w / 0.03); for (let i = 1; i < n; i++) k.box('main', 0.004, h - 0.14, 0.004, -w / 2 + w * i / n, 0.115, d / 2 - 0.008);
+  };
+  const roundLow = glass => (k, w, d, h) => { // table basse ronde
+    const sc = m => { m.scale.z = d / w; return m; };
+    if (glass) { sc(k.cyl('glass', w / 2 - 0.004, w / 2 - 0.004, 0.008, 0, h - 0.008, 0, 48)); const r = k.torus('main', w / 2 - 0.01, 0.01, 0, h - 0.02, 0); r.scale.y = d / w; sc(k.cyl('main', w * 0.42, w * 0.42, 0.012, 0, 0.12, 0, 48)); }
+    else sc(k.cyl('main', w / 2, w / 2, 0.022, 0, h - 0.022, 0, 48));
+    for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2, x = Math.cos(a) * w * 0.42, z = Math.sin(a) * d * 0.42; k.rod('main', glass ? 0.01 : 0.018, [x, 0, z], [x * (glass ? 1 : 0.85), h - 0.02, z * (glass ? 1 : 0.85)]); }
+  };
+  const pineBed = pillows => (k, w, d, h) => { // lit bas en pin, tête à deux lattes
+    for (const s of [-1, 1]) { k.box('main', 0.045, h, 0.045, s * (w / 2 - 0.0225), 0, -d / 2 + 0.0225); k.box('main', 0.045, 0.3, 0.045, s * (w / 2 - 0.0225), 0, d / 2 - 0.0225); k.box('main', 0.022, 0.12, d - 0.09, s * (w / 2 - 0.02), 0.16, 0); }
+    k.box('main', w - 0.09, 0.12, 0.022, 0, 0.16, d / 2 - 0.0225); for (let i = 0; i < 2; i++) k.box('main', w - 0.09, 0.1, 0.022, 0, h - 0.11 - i * 0.15, -d / 2 + 0.0225);
+    k.box('main', w - 0.05, 0.02, d - 0.06, 0, 0.18, 0); bedding(k, w - 0.06, d - 0.09, 0.2, 0, 0.01, pillows);
+  };
+  const openWardrobe = (k, w, d, h) => { // dressing sans portes : penderies, tablettes, tiroirs
+    unit(plain(k), w, d, h, { y0: 0.06, cols: [{ f: [['open', 1]] }, { s: 0.6, f: [['open'], ['open'], ['open'], ['open'], ['drawer', 0.7], ['drawer', 0.7]] }, { f: [['open', 1.4], ['open', 1]] }] });
+    const cw = w / 2.6;
+    for (const s of [-1, 1]) {
+      const x = s * (w / 2 - cw / 2), y = h - 0.12; k.rod('chrome', 0.012, [x - cw / 2 + 0.02, y, 0], [x + cw / 2 - 0.02, y, 0]);
+      const l = s < 0 ? 1.05 : 0.8; for (let i = 0; i < 7; i++) k.box('second', 0.035, Math.min(l, h * 0.4) - (i % 3) * 0.08, d * 0.7, x - cw * 0.35 + i * cw * 0.1, y - Math.min(l, h * 0.4) + (i % 3) * 0.08, 0, 0.012);
+    }
+  };
+  const woodChair = (k, w, d, h) => { // fauteuil bas : cadre de bois carré, deux coussins
+    for (const s of [-1, 1]) { const x = s * (w / 2 - 0.018); for (const z of [-1, 1]) k.box('second', 0.036, 0.54, 0.036, x, 0, z * (d / 2 - 0.018)); k.box('second', 0.036, 0.03, d, x, 0.54, 0, 0.005); k.box('second', 0.024, 0.05, d - 0.06, x, 0.22, 0); }
+    k.box('second', w - 0.06, 0.03, d - 0.1, 0, 0.25, 0); k.box('main', w - 0.08, 0.14, d - 0.1, 0, 0.28, 0.05, 0.045);
+    const tilt = 0.16, l = (h - 0.38) / Math.cos(tilt), b = k.box('main', w - 0.08, l, 0.14, 0, 0, 0, 0.05); b.rotation.x = -tilt; b.position.set(0, 0.36, -d / 2 + 0.09 + Math.sin(tilt) * l);
+  };
+  const sunbed = (k, w, d, h) => { // bain de soleil : lattes, dossier relevé vers -z
+    const y = 0.3, l = d * 0.62, rise = h - y - 0.1, run = d - l - 0.06, a = Math.atan2(rise, run), len = Math.hypot(rise, run);
+    legs4(k, 'main', w, d, y, 0.05, 0.025, false);
+    for (const s of [-1, 1]) k.box('main', 0.03, 0.05, d, s * (w / 2 - 0.015), y - 0.05, 0);
+    k.box('main', w, 0.02, l, 0, y, d / 2 - l / 2); k.box('second', w - 0.04, 0.05, l - 0.01, 0, y + 0.02, d / 2 - l / 2, 0.02);
+    for (const [part, t, up] of [['main', 0.02, 0], ['second', 0.05, 0.02]]) { const m = k.box(part, w - (up ? 0.04 : 0), t, len, 0, 0, 0, up ? 0.02 : 0.002); m.geometry.translate(0, up, -len / 2); m.position.set(0, y + 0.01, d / 2 - l); m.rotation.x = a; }
+  };
+  const drawerDesk = (k, w, d, h) => { // bureau : bandeau à deux tiroirs sur deux pieds pleins
+    k.box('main', w, 0.02, d, 0, h - 0.02, 0, 0.003); k.box('main', w - 0.02, 0.11, d - 0.03, 0, h - 0.13, -0.01);
+    for (const s of [-1, 1]) { const x = s * w / 4; k.box('black', w / 2 - 0.016, 0.1, 0.003, x, h - 0.125, d / 2 - 0.0245); k.box('main', w / 2 - 0.024, 0.09, 0.016, x, h - 0.12, d / 2 - 0.016, 0.002); for (const z of [-1, 1]) k.box('main', 0.05, h - 0.02, 0.05, s * (w / 2 - 0.03), 0, z * (d / 2 - 0.04)); k.box('main', 0.02, 0.05, d - 0.1, s * (w / 2 - 0.03), 0.12, 0); }
+  };
+
   // --- Modèles : [nom, largeur, profondeur, hauteur en cm, couleurs, dessin, options] ---
   const defs = {
     ikeaEktorp3: ['Canapé 3 places à accoudoirs ronds', 218, 88, 88, SOFA('#e6dfd0'), (k, w, d, h) => couch(k, w, d, h, { arm: 0.24, roll: true, leg: 0.03, armH: 0.64 })],
@@ -219,10 +307,7 @@ export function ikeaModels({ CATALOG, P, legs4, unit, shelves, bookRow, bedding,
       const n = Math.max(2, Math.round(h / 0.4)); for (let i = 0; i < n; i++) k.box('main', w - 0.066, 0.018, d, 0, 0.12 + i * (h - 0.2) / (n - 1), 0);
       k.rod('chrome', 0.004, [-w / 2 + 0.03, 0.35, -d / 2 + 0.01], [w / 2 - 0.03, h * 0.75, -d / 2 + 0.01]); k.rod('chrome', 0.004, [w / 2 - 0.03, 0.35, -d / 2 + 0.01], [-w / 2 + 0.03, h * 0.75, -d / 2 + 0.01]);
     }],
-    ikeaHyllis: ['Étagère en métal simple', 60, 27, 140, { main: P.metal('#c3c7c9', 'Acier') }, (k, w, d, h) => {
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) { k.box('main', 0.003, h, 0.03, sx * (w / 2 - 0.0015), 0, sz * (d / 2 - 0.015)); k.box('main', 0.03, h, 0.003, sx * (w / 2 - 0.015), 0, sz * (d / 2 - 0.0015)); }
-      const n = Math.max(2, Math.round(h / 0.36)); for (let i = 0; i < n; i++) k.box('main', w - 0.008, 0.028, d - 0.008, 0, 0.08 + i * (h - 0.12) / (n - 1), 0, 0.002);
-    }],
+    ikeaHyllis: ['Étagère en métal simple', 60, 27, 140, { main: P.metal('#c3c7c9', 'Acier') }, metalRack],
     ikeaVittsjo: ['Étagère en métal et verre', 100, 36, 175, { main: P.metal('#2a2624', 'Structure') }, (k, w, d, h) => {
       const u = 0.022, n = Math.max(2, Math.round(h / 0.36));
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box('main', u, h, u, sx * (w / 2 - u / 2), 0, sz * (d / 2 - u / 2));
@@ -298,11 +383,7 @@ export function ikeaModels({ CATALOG, P, legs4, unit, shelves, bookRow, bedding,
     ikeaPax100Low: ['Armoire blanche 100 basse', 100, 60, 201, FACADE(), (k, w, d, h) => unit(k, w, d, h, { y0: 0.06, cols: door(Math.max(1, Math.round(w / 0.5))) })],
     ikeaPax100: ['Armoire blanche 100', 100, 60, 236, FACADE(), (k, w, d, h) => unit(k, w, d, h, { y0: 0.06, cols: door(Math.max(1, Math.round(w / 0.5))) })],
     ikeaPax150: ['Armoire blanche 150', 150, 60, 236, FACADE(), (k, w, d, h) => unit(k, w, d, h, { y0: 0.06, cols: door(Math.max(1, Math.round(w / 0.5))) })],
-    ikeaPaxSliding: ['Armoire blanche 200 portes coulissantes', 200, 66, 236, { main: mur(BLANC, 'Structure et portes'), second: P.metal('#c9cacb', 'Rails') }, (k, w, d, h) => {
-      k.box('main', w, h, d - 0.07, 0, 0, -0.035);
-      for (const y of [0, h - 0.04]) k.box('second', w, 0.04, 0.07, 0, y, d / 2 - 0.035);
-      for (const s of [-1, 1]) { const z = d / 2 - (s < 0 ? 0.05 : 0.02), dw = w / 2 + 0.02, x = s * (w / 2 - dw / 2); k.box('main', dw - 0.004, h - 0.08, 0.022, x, 0.04, z, 0.002); for (const e of [-1, 1]) k.box('second', 0.022, h - 0.08, 0.026, x + e * (dw / 2 - 0.013), 0.04, z); }
-    }],
+    ikeaPaxSliding: ['Armoire blanche 200 portes coulissantes', 200, 66, 236, { main: mur(BLANC, 'Structure et portes'), second: P.metal('#c9cacb', 'Rails') }, slidingWardrobe],
     ikeaKleppstad: ['Armoire simple 3 portes', 117, 55, 176, FACADE(BLANC, '#f6f5f1'), (k, w, d, h) => unit(k, w, d, h, { y0: 0.08, cols: door(Math.max(1, Math.round(w / 0.39))) })],
     ikeaBrimnesWardrobe: ['Armoire 3 portes avec poignées', 117, 50, 190, FACADE(), (k, w, d, h) => {
       unit(k, w, d, h, { y0: 0.05, cols: door(3) }); k.box('mirror', w / 3 - 0.05, h - 0.14, 0.004, 0, 0.09, d / 2 + 0.001);
@@ -405,6 +486,161 @@ export function ikeaModels({ CATALOG, P, legs4, unit, shelves, bookRow, bedding,
     ikeaHovet: ['Grand miroir', 78, 4, 196, { main: P.metal('#c9cacb', 'Cadre') }, (k, w, d, h) => mirrorOf(k, w, d, h, 0.012), { mount: 'wall', y: 0.1 }],
     ikeaNissedal: ['Miroir rectangulaire', 65, 4, 150, { main: mur('#ffffff', 'Cadre') }, (k, w, d, h) => mirrorOf(k, w, d, h, 0.03), { mount: 'wall', y: 0.4 }],
     ikeaLindbyn: ['Miroir rond', 80, 4, 80, { main: P.metal('#1e1e1f', 'Cadre') }, (k, w, d, h) => { const f = k.disc('main', 0.5, d * 0.8, 0, 0, 0); f.scale.set(w, h, 1); f.position.set(0, h / 2, -d * 0.1); const g = k.disc('mirror', 0.5, 0.004, 0, 0, 0); g.scale.set(w - 0.024, h - 0.024, 1); g.position.set(0, h / 2, d * 0.3 + 0.001); }, { mount: 'wall', y: 1.1 }],
+
+    // --- Deuxième série (décembre 2026) ---
+    ikeaEketCube25: ['Cube mural peu profond', 35, 25, 35, { main: mur('#e3d8c4', 'Cubes') }, cubes(['o']), { mount: 'wall', y: 1.3 }],
+    ikeaEketCubeFloor: ['Cube à poser', 35, 35, 35, { main: mur(BLANC, 'Cubes') }, cubes(['o'])],
+    ikeaEketDoor: ['Cube mural avec porte', 35, 35, 35, { main: P.bois('#7a573c', 'Cubes') }, cubes(['p']), { mount: 'wall', y: 1.3 }],
+    ikeaEketGlass: ['Cube mural avec porte vitrée', 35, 35, 35, { main: mur(BLANC, 'Cubes') }, cubes(['v']), { mount: 'wall', y: 1.3 }],
+    ikeaEketDrawers: ['Cube à 2 tiroirs', 35, 35, 35, { main: mur(BLANC, 'Cubes') }, cubes(['t'])],
+    ikeaEketMedia: ['Cube large ouvert', 70, 35, 35, { main: P.bois('#7a573c', 'Cubes') }, cubes(['O'])],
+    ikeaEketDrawersWide: ['Cube large à 2 tiroirs', 70, 35, 35, { main: mur('#55585b', 'Cubes') }, cubes(['T'])],
+    ikeaEketDoorTall: ['Cube haut avec porte', 35, 35, 70, { main: mur(BLANC, 'Cubes') }, cubes(['P', ' '])],
+    ikeaEketDoors: ['Cube double avec 2 portes', 70, 35, 70, { main: P.bois('#7a573c', 'Cubes') }, cubes(['PP', '  '])],
+    ikeaEketFourFloor: ['Cube 4 cases à poser', 70, 35, 70, { main: mur('#55585b', 'Cubes') }, cubes(['oo', 'oo'])],
+    ikeaEketRow2: ['Cubes muraux avec 2 tiroirs, 2 en ligne', 70, 35, 35, { main: mur(BLANC, 'Cubes') }, cubes(['ot']), { mount: 'wall', y: 1.1 }],
+    ikeaEketRow4: ['Cubes muraux, 4 en ligne', 140, 35, 35, { main: mur('#e3d8c4', 'Cubes') }, cubes(['oooo']), { mount: 'wall', y: 1.2 }],
+    ikeaEketRow6: ['Cubes muraux, 6 en ligne', 210, 35, 35, { main: P.bois('#7a573c', 'Cubes') }, cubes(['popopo']), { mount: 'wall', y: 0.4 }],
+    ikeaEketRow8: ['Cubes muraux avec portes, 8 en ligne', 280, 35, 35, { main: mur(BLANC, 'Cubes') }, cubes(['ppooppoo']), { mount: 'wall', y: 0.4 }],
+    ikeaEketWall5: ['Composition murale de cubes 175', 175, 35, 70, { main: mur(BLANC, 'Cubes') }, cubes(['opo.o', '.o.po']), { mount: 'wall', y: 1 }],
+    ikeaEketShelf3: ['Étagère murale peu profonde, 6 cubes', 70, 25, 105, { main: P.bois('#7a573c', 'Cubes') }, cubes(['oo', 'oo', 'oo']), { mount: 'wall', y: 0.8 }],
+    ikeaEketShelf5: ['Étagère murale peu profonde, 10 cubes', 70, 25, 175, { main: P.bois('#7a573c', 'Cubes') }, cubes(['oo', 'oo', 'oo', 'oo', 'oo']), { mount: 'wall', y: 0.3 }],
+    ikeaEketLegs1: ['Cubes sur pieds, colonne', 35, 35, 80, { main: mur(BLANC, 'Cubes'), second: P.bois(BOULEAU, 'Pieds') }, cubes(['o', 'p'], 0.1)],
+    ikeaEketLegs2: ['Cubes sur pieds, 4 cases', 70, 35, 80, { main: P.bois('#7a573c', 'Cubes'), second: P.metal(NOIR, 'Pieds') }, cubes(['op', 'to'], 0.1)],
+    ikeaEketLegs4: ['Cubes sur pieds, buffet 140', 140, 35, 80, { main: mur('#55585b', 'Cubes'), second: P.bois(BOULEAU, 'Pieds') }, cubes(['oopp', 'ttoo'], 0.1)],
+    ikeaEketLow2: ['Cubes à poser avec portes 70', 70, 35, 72, { main: mur(BLANC, 'Cubes') }, cubes(['oo', 'pp'], 0.02)],
+    ikeaEketLow3: ['Cubes à poser avec portes 105', 105, 35, 72, { main: mur(BLANC, 'Cubes') }, cubes(['opo', 'pop'], 0.02)],
+    ikeaEketTall3: ['Cubes à poser, 9 cases', 105, 35, 107, { main: P.bois('#7a573c', 'Cubes') }, cubes(['opo', 'oto', 'pop'], 0.02)],
+    ikeaEketLow8: ['Cubes à poser, long buffet 280', 280, 35, 72, { main: mur(BLANC, 'Cubes') }, cubes(['ooppooot', 'ppoottoo'], 0.02)],
+
+    ikeaEktorp2: ['Canapé 2 places à accoudoirs ronds', 179, 88, 88, SOFA('#e6dfd0'), (k, w, d, h) => couch(k, w, d, h, { seats: 2, arm: 0.24, roll: true, leg: 0.03, armH: 0.64 })],
+    ikeaVimle4: ['Grand canapé 4 places avec méridienne', 322, 164, 83, SOFA('#cfc4b0'), (k, w, d, h) => couch(k, w, d, h, { seats: 4, arm: 0.15, armH: 0.68, seatH: 0.48, leg: 0.04, chaise: 1, base: 0.98 })],
+    ikeaSoderhamn4: ['Canapé 4 places bas avec méridienne', 285, 151, 83, { main: tissu('#c9b79d'), second: P.metal('#c4c4c2', 'Pieds') }, (k, w, d, h) => couch(k, w, d, h, { seats: 3, arm: 0.06, armH: 0.69, seatH: 0.4, leg: 0.14, back: 0.69, backT: 0.1, chaise: 1, base: 0.99 })],
+    ikeaLandskrona2: ['Canapé 2 places sur pieds', 166, 93, 80, SOFA('#7d4a3c', '#b98a5a'), (k, w, d, h) => couch(k, w, d, h, { seats: 2, arm: 0.14, armH: 0.64, seatH: 0.47, leg: 0.17 })],
+    ikeaJattebo3: ['Canapé modulable 3 places', 240, 95, 71, SOFA('#8b8a4e'), (k, w, d, h) => couch(k, w, d, h, { seats: 3, arm: 0.12, armH: 0.6, seatH: 0.43, leg: 0.03 })],
+    ikeaGlostad2: ['Canapé compact 2 places', 121, 78, 68, SOFA('#55565a'), (k, w, d, h) => couch(k, w, d, h, { seats: 2, arm: 0.07, armH: 0.57, seatH: 0.41, leg: 0.2 })],
+    ikeaFriheten3: ['Canapé convertible 3 places (fermé)', 225, 105, 83, SOFA('#5b5c60'), (k, w, d, h) => couch(k, w, d, h, { arm: 0.11, armH: 0.64, seatH: 0.44, leg: 0.03 })],
+    ikeaHammarn: ['Banquette convertible (fermée)', 128, 85, 78, SOFA('#55565a'), (k, w, d, h) => couch(k, w, d, h, { seats: 1, arm: 0.02, armH: 0.3, seatH: 0.42, leg: 0.2, back: h, loose: false })],
+
+    ikeaEkenaset: ['Fauteuil bas à structure en bois', 64, 78, 76, { main: tissu('#ddd2bf', 'Coussins'), second: P.bois('#a9764a', 'Structure') }, woodChair],
+    ikeaGlostadPouf: ['Repose-pieds compact', 68, 58, 41, SOFA('#55565a'), (k, w, d, h) => { legs4(k, 'second', w, d, 0.2, 0.06, 0.02, false); k.box('main', w, h - 0.2, d, 0, 0.2, 0, 0.05); }],
+
+    ikeaGladom: ["Petite table d'appoint avec plateau", 45, 45, 53, { main: P.metal('#1e1e1f', 'Table') }, (k, w, d, h) => { k.cyl('main', w / 2, w / 2, 0.012, 0, h - 0.06, 0, 40).scale.z = d / w; const r = k.torus('main', w / 2 - 0.006, 0.006, 0, h - 0.02, 0); r.scale.y = d / w; for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; k.rod('main', 0.008, [Math.cos(a) * w * 0.42, 0, Math.sin(a) * d * 0.42], [Math.cos(a) * w * 0.42, h - 0.05, Math.sin(a) * d * 0.42]); } }],
+    ikeaBorgeby: ['Table basse ronde en bouleau', 70, 70, 42, { main: P.bois(BOULEAU, 'Bouleau') }, roundLow()],
+    ikeaVittsjoCoffee: ['Table basse ronde en verre', 75, 75, 45, { main: P.metal('#d8cdb8', 'Structure') }, roundLow(true)],
+    ikeaIdanasCoffee: ['Table basse de style ancien', 107, 55, 49, { main: mur(BLANC, 'Plateau'), second: mur(BLANC, 'Pieds') }, (k, w, d, h) => { table(k, w, d, h, { leg: 0.06, inset: 0.05, apron: 0.09 }); k.box('second', w - 0.1, 0.02, d - 0.1, 0, 0.12, 0); }],
+    ikeaLackTv120: ['Meuble TV ouvert 120', 120, 35, 36, { main: mur(BLANC, 'Meuble') }, (k, w, d, h) => lack(k, w, d, h, true)],
+    ikeaBestaTv120: ['Meuble TV sans poignées 120', 120, 42, 48, { main: mur(BLANC, 'Structure et façades') }, box(door(2))],
+    ikeaBestaTvOpen: ['Meuble TV à niches 180', 180, 40, 38, { main: mur(BLANC, 'Structure') }, box(rep(3, [['open']]))],
+    ikeaFjallboTv: ['Meuble TV industriel', 150, 36, 54, { main: P.metal(NOIR, 'Structure'), second: P.bois('#a9764a', 'Tablettes') }, industrial(2)],
+    ikeaBrimnesTv: ['Meuble TV à portes vitrées 180', 180, 41, 53, FACADE(), (k, w, d, h) => unit(k, w, d, h, { y0: 0.04, cols: [{ f: [['open', 0.5], ['glass', 1]] }, { f: [['open', 0.5], ['drawer', 1]] }, { f: [['open', 0.5], ['glass', 1]] }] })],
+    ikeaBrimnesTv120: ['Meuble TV à portes vitrées 120', 120, 41, 53, FACADE(), (k, w, d, h) => unit(k, w, d, h, { y0: 0.04, cols: rep(2, [['open', 0.5], ['glass', 1]]) })],
+    ikeaByas: ['Meuble TV brillant 160', 160, 42, 45, { main: mur(BLANC, 'Structure et façades') }, box([{ f: [['door']] }, { s: 1.6, f: [['open']] }, { f: [['door']] }])],
+    ikeaVihalsTv: ['Meuble TV à tiroirs 146', 146, 37, 50, { main: mur(BLANC, 'Structure et façades') }, box(rep(2, [['open', 0.6], ['drawer', 1]]))],
+    ikeaHaugaTv: ['Grand meuble TV à tiroirs 206', 206, 46, 54, FACADE(), (k, w, d, h) => unit(k, w, d, h, { y0: 0.12, base: 'legs', legs: 'main', cols: [{ f: [['drawer'], ['drawer']] }, { s: 1.4, f: [['open'], ['open']] }, { f: [['drawer'], ['drawer']] }] })],
+    ikeaIdanasTv: ['Meuble TV de style ancien', 162, 40, 63, FACADE(BLANC, '#3a3633'), (k, w, d, h) => unit(k, w, d, h, { y0: 0.1, base: 'legs', legs: 'main', cols: [{ f: [['door']] }, { s: 1.4, f: [['open'], ['drawer']] }, { f: [['doorL']] }] })],
+    ikeaHavstaTv: ['Meuble TV en pin massif', 160, 47, 62, FACADE('#b9ae9c', '#3a3633'), (k, w, d, h) => unit(k, w, d, h, { y0: 0.08, cols: [{ f: [['door']] }, { s: 1.4, f: [['open'], ['drawer']] }, { f: [['doorL']] }] })],
+    ikeaRadmansoTv: ['Meuble TV en noyer à tiroirs', 176, 48, 66, { main: P.bois('#7a573c', 'Structure et façades') }, (k, w, d, h) => unit(plain(k), w, d, h, { y0: 0.16, base: 'legs', legs: 'main', cols: rep(2, [['open', 0.6], ['drawer', 1]]) })],
+    ikeaTonstadTv: ['Meuble TV en chêne à portes coulissantes', 178, 37, 55, { main: P.bois(CHENE, 'Structure et portes') }, slidingUnit(0.1)],
+    ikeaStockholmTv: ['Meuble TV en chêne strié', 179, 42, 56, { main: P.bois('#c89f6c', 'Structure et portes') }, slidingUnit(0.14, 0.03)],
+    ikeaFryksasTv: ['Meuble TV en rotin', 157, 41, 49, { main: P.bois(CHENE, 'Structure'), second: { label: 'Rotin', mat: 'osier', color: '#d8b98a', gloss: 0 } }, (k, w, d, h) => { legs4(k, 'main', w, d, 0.12, 0.04, 0.02, false); k.box('main', w, 0.025, d, 0, h - 0.025, 0); k.box('second', w - 0.01, h - 0.145, d - 0.015, 0, 0.12, -0.005, 0.01); for (const x of [-1, 1]) k.box('black', 0.004, h - 0.17, 0.004, x * w / 6, 0.13, d / 2 - 0.013); }],
+
+    ikeaBilly40Low: ['Bibliothèque blanche basse étroite', 40, 28, 106, { main: mur(BLANC, 'Structure') }, billy],
+    ikeaBilly160: ['Bibliothèque blanche 160', 160, 28, 202, { main: mur(BLANC, 'Structure') }, billyRow(2)],
+    ikeaBilly200: ['Bibliothèque blanche 200 avec surmeubles', 200, 28, 237, { main: mur(BLANC, 'Structure') }, billyRow(3)],
+    ikeaKallax2x1: ['Étagère cubes 2 cases', 77, 39, 41, OUVERT(), kallax],
+    ikeaKallaxStand: ['Étagère cubes 8 cases sur pieds', 147, 39, 94, { ...OUVERT(), third: P.metal(NOIR, 'Pieds') }, (k, w, d, h) => { const y = Math.min(0.17, h * 0.2), n0 = k.group.children.length; kallax(k, w, d, h - y); k.group.children.slice(n0).forEach(m => { m.position.y += y; }); legs4(k, 'third', w, d, y, 0.03, 0.014, false); for (const s of [-1, 1]) k.box('third', w - 0.04, 0.02, 0.02, 0, y - 0.02, s * (d / 2 - 0.03)); }],
+    ikeaBaggebo: ['Étagère fine en métal grillagé', 50, 25, 160, { main: P.metal(BLANC, 'Structure') }, (k, w, d, h) => { legs4(k, 'main', w, d, h, 0.012, 0.012, false); const n = Math.max(2, Math.round(h / 0.36)); for (let i = 0; i <= n; i++) k.box('main', w - 0.02, 0.014, d - 0.02, 0, 0.08 + i * (h - 0.1) / n, 0); }],
+    ikeaHyllisLow: ['Étagère en métal basse', 60, 27, 74, { main: P.metal('#c3c7c9', 'Acier') }, metalRack],
+    ikeaIvarCabinet: ['Meuble en pin à 2 portes', 80, 30, 83, { main: P.bois(PIN, 'Pin') }, box(door(2))],
+    ikeaTonstadShelf: ['Bibliothèque en chêne', 82, 37, 201, { main: P.bois(CHENE, 'Structure') }, box(rep(1, [['open'], ['open'], ['open'], ['open'], ['open']]))],
+    ikeaIdanasShelf: ['Bibliothèque de style ancien', 81, 39, 211, FACADE(BLANC, '#3a3633'), (k, w, d, h) => unit(k, w, d, h, { y0: 0.1, base: 'legs', legs: 'main', cols: rep(1, [['open'], ['open'], ['open'], ['open'], ['drawer', 0.8]]) })],
+    ikeaIdanasGlass: ['Vitrine de style ancien', 81, 39, 211, FACADE(BLANC, '#3a3633'), (k, w, d, h) => unit(k, w, d, h, { y0: 0.1, base: 'legs', legs: 'main', cols: rep(1, [['glass', 5], ['drawer', 1]]) })],
+    ikeaIdanasBuffet: ['Buffet de style ancien', 124, 50, 95, FACADE(BLANC, '#3a3633'), (k, w, d, h) => unit(k, w, d, h, { y0: 0.1, base: 'legs', legs: 'main', cols: door(2).map(c => ({ f: [['drawer', 0.35], ...c.f] })) })],
+    ikeaHavstaLow: ['Meuble bas en pin massif', 81, 47, 89, FACADE(BLANC, '#3a3633'), (k, w, d, h) => unit(k, w, d, h, { y0: 0.08, cols: door(2) })],
+    ikeaHavstaBuffet: ['Buffet en pin massif', 121, 47, 89, FACADE('#b9ae9c', '#3a3633'), (k, w, d, h) => unit(k, w, d, h, { y0: 0.08, cols: [...door(2), { f: [['drawer'], ['drawer'], ['drawer']] }] })],
+    ikeaHavstaGlass: ['Vitrine basse en pin massif', 81, 37, 134, FACADE(BLANC, '#3a3633'), (k, w, d, h) => unit(k, w, d, h, { y0: 0.08, cols: [{ f: [['glass']] }, { f: [['glass']] }] })],
+    ikeaHavstaTall: ['Vaisselier en pin massif', 81, 47, 212, FACADE('#b9ae9c', '#3a3633'), (k, w, d, h) => unit(k, w, d, h, { y0: 0.08, cols: [{ f: [['glass', 1.4], ['door', 1]] }, { f: [['glass', 1.4], ['doorL', 1]] }] })],
+    ikeaHaugaBuffet: ['Buffet à portes et tiroirs', 140, 46, 84, FACADE(), (k, w, d, h) => unit(k, w, d, h, { y0: 0.12, base: 'legs', legs: 'main', cols: [...door(2), { f: [['drawer'], ['drawer'], ['drawer']] }] })],
+    ikeaVihalsBuffet: ['Buffet simple 140', 140, 37, 75, { main: mur(BLANC, 'Structure et façades') }, box(door(3))],
+    ikeaVihalsShelf: ['Étagère double 10 tablettes', 95, 37, 200, { main: mur(BLANC, 'Structure') }, box(rep(2, [['open'], ['open'], ['open'], ['open'], ['open'], ['open']]))],
+    ikeaVihalsShelfLow: ['Étagère double basse', 95, 37, 90, { main: mur(BLANC, 'Structure') }, box(rep(2, [['open'], ['open'], ['open']]))],
+    ikeaVihalsSliding: ['Meuble bas à portes coulissantes', 95, 47, 90, { main: mur(BLANC, 'Structure et portes') }, slidingUnit(0.03)],
+    ikeaFjallboBuffet: ['Buffet industriel à portes grillagées', 111, 47, 95, { main: P.metal(NOIR, 'Structure'), second: P.bois('#a9764a', 'Tablettes') }, industrial(2, true)],
+    ikeaStockholmCabinet: ['Meuble haut en chêne à 2 portes', 80, 40, 126, { main: P.bois('#c89f6c', 'Structure et portes') }, (k, w, d, h) => unit(plain(k), w, d, h, { y0: 0.16, base: 'legs', legs: 'main', cols: door(2) })],
+
+    ikeaNeiden90: ['Lit simple en pin 90×200', 94, 205, 65, LIT(P.bois(PIN, 'Pin')), pineBed(1)],
+    ikeaNeiden140: ['Lit en pin 140×200', 144, 205, 65, LIT(P.bois(PIN, 'Pin')), pineBed(2)],
+    ikeaBrimnesLow: ['Lit 160×200 à tiroirs, sans tête de lit', 166, 206, 47, LIT(mur(BLANC, 'Structure')), (k, w, d, h) => panelBed(k, w, d, h, { foot: h - 0.15, headT: 0.02, drawers: 2 })],
+    ikeaKleppstadBed: ['Lit 140×200 à tête en tissu', 146, 207, 86, { ...LIT(mur(BLANC, 'Structure')), third: tissu('#d9cdb8', 'Tête de lit') }, (k, w, d, h) => { panelBed(k, w, d, h, { foot: 0.32 }); k.box('third', w - 0.08, h - 0.45, 0.02, 0, 0.42, -d / 2 + 0.07, 0.01); }],
+    ikeaIdanasBed: ['Lit coffre matelassé 160×200', 170, 224, 120, LIT(tissu('#d8ccb8', 'Structure')), (k, w, d, h) => { panelBed(k, w, d, h, { foot: 0.39, headT: 0.1, y0: 0.05, r: 0.03 }); for (let i = 1; i < 6; i++) k.box('main', 0.008, h - 0.6, 0.006, -w / 2 + w * i / 6, 0.56, -d / 2 + 0.103); }],
+    ikeaTuffingBunk: ['Lits superposés en métal bas 90×200', 96.5, 207, 130.5, { ...CATALOG.bunkBed.parts, main: P.metal('#45484c', 'Structure') }, CATALOG.bunkBed.build],
+    ikeaMydal: ['Lits superposés en pin 90×200', 97, 206, 157, CATALOG.bunkBed.parts, CATALOG.bunkBed.build],
+    ikeaStora: ['Lit mezzanine en bois 140×200', 152, 213, 214, { ...CATALOG.loftBed.parts, main: P.bois(PIN, 'Structure') }, CATALOG.loftBed.build],
+
+    ikeaPax175: ['Dressing ouvert 175', 175, 58, 201, { main: mur(BLANC, 'Structure'), second: tissu('#8d99a6', 'Vêtements') }, openWardrobe],
+    ikeaPaxSliding150: ['Armoire blanche 150 portes coulissantes', 150, 66, 201, { main: mur(BLANC, 'Structure et portes'), second: P.metal('#c9cacb', 'Rails') }, slidingWardrobe],
+    ikeaKleppstad2: ['Armoire simple 2 portes', 79, 55, 176, FACADE(BLANC, '#f6f5f1'), (k, w, d, h) => unit(k, w, d, h, { y0: 0.08, cols: door(2) })],
+    ikeaKleppstadSliding: ['Armoire simple à portes coulissantes', 117, 55, 176, { main: mur(BLANC, 'Structure et portes') }, slidingUnit(0.06)],
+    ikeaBrimnes2: ['Armoire 2 portes avec poignées', 78, 50, 190, FACADE(), (k, w, d, h) => unit(k, w, d, h, { y0: 0.05, cols: door(2) })],
+    ikeaLastare80: ['Armoire 80 avec 2 portes', 80, 62, 201, FACADE(), (k, w, d, h) => unit(k, w, d, h, { y0: 0.06, cols: door(2) })],
+    ikeaLastare120: ['Armoire 120 avec 3 portes', 120, 62, 201, FACADE(), (k, w, d, h) => unit(k, w, d, h, { y0: 0.06, cols: door(3) })],
+    ikeaVihalsWardrobe: ['Armoire droite 2 portes', 105, 57, 200, { main: mur(BLANC, 'Structure et façades') }, box(door(2))],
+    ikeaHaugaSliding: ['Armoire à portes coulissantes 118', 118, 55, 199, { main: mur(BLANC, 'Structure et portes') }, slidingUnit(0.12)],
+    ikeaVisthus: ['Armoire bicolore à tiroirs', 122, 59, 216, FACADE('#8a8d90'), (k, w, d, h) => unit(k, w, d, h, { y0: 0.06, cols: [{ s: 2, f: [['doors', 3], ['drawer', 0.6]] }, { f: [['door', 1.2], ['drawer', 0.6], ['drawer', 0.6], ['drawer', 0.6]] }] })],
+    ikeaIdanasWardrobe: ['Grande armoire de style ancien', 180, 59, 211, FACADE(BLANC, '#3a3633'), (k, w, d, h) => unit(k, w, d, h, { y0: 0.1, base: 'legs', legs: 'main', cols: door(4) })],
+
+    ikeaHemnes6: ['Commode classique haute 6 tiroirs', 108, 50, 131, FACADE(BLANC, '#3a3633'), (k, w, d, h) => chest(k, w, d, h, { rows: [[2, 0.75], [1, 1], [1, 1], [1, 1], [1, 1]], legs: 0.11, knob: 'round', over: 0.015 })],
+    ikeaBrimnes3: ['Commode 3 tiroirs avec poignées', 78, 46, 95, FACADE(), (k, w, d, h) => chest(k, w, d, h, { rows: [[1, 1], [1, 1], [1, 1]], knob: 'bar' })],
+    ikeaBrimnes4: ['Commode 4 tiroirs avec poignées', 78, 46, 124, FACADE(), (k, w, d, h) => chest(k, w, d, h, { rows: [[1, 1], [1, 1], [1, 1], [1, 1]], knob: 'bar' })],
+    ikeaBrimnes4Narrow: ['Chiffonnier étroit 4 tiroirs', 39, 46, 124, FACADE(), (k, w, d, h) => chest(k, w, d, h, { rows: [[1, 1], [1, 1], [1, 1], [1, 1]], knob: 'bar' })],
+    ikeaBrimnesNight: ['Table de chevet avec niche', 39, 41, 53, FACADE(), (k, w, d, h) => unit(k, w, d, h, { y0: 0.03, cols: rep(1, [['open'], ['drawer']]) })],
+    ikeaStorklinta6: ['Commode sans poignées 6 tiroirs', 140, 50, 75, { main: mur(BLANC, 'Commode') }, (k, w, d, h) => chest(k, w, d, h, { rows: [[2, 1], [2, 1], [2, 1]] })],
+    ikeaStorklinta6Tall: ['Commode sans poignées haute 6 tiroirs', 70, 50, 120, { main: mur(BLANC, 'Commode') }, (k, w, d, h) => chest(k, w, d, h, { rows: [[2, 0.8], [1, 1], [1, 1], [1, 1], [1, 1]] })],
+    ikeaStorklinta4: ['Commode sans poignées 4 tiroirs', 70, 50, 98, { main: mur(BLANC, 'Commode') }, (k, w, d, h) => chest(k, w, d, h, { rows: [[1, 1], [1, 1], [1, 1], [1, 1]] })],
+    ikeaStorklinta3: ['Commode sans poignées 3 tiroirs', 70, 50, 75, { main: mur(BLANC, 'Commode') }, (k, w, d, h) => chest(k, w, d, h, { rows: [[1, 1], [1, 1], [1, 1]] })],
+    ikeaStorklinta5: ['Chiffonnier sans poignées 5 tiroirs', 40, 50, 120, { main: mur(BLANC, 'Commode') }, (k, w, d, h) => chest(k, w, d, h, { rows: [[1, 1], [1, 1], [1, 1], [1, 1], [1, 1]] })],
+    ikeaStorklinta2: ['Table de chevet sans poignées', 40, 50, 53, { main: mur(BLANC, 'Chevet') }, (k, w, d, h) => chest(k, w, d, h, { rows: [[1, 1], [1, 1]] })],
+    ikeaRast: ['Petite commode en pin 3 tiroirs', 60, 35, 59, { main: P.bois(PIN, 'Pin'), third: P.bois(PIN, 'Boutons') }, (k, w, d, h) => chest(k, w, d, h, { rows: [[1, 1], [1, 1], [1, 1]], legs: 0.06, knob: 'round' })],
+    ikeaRadmanso6: ['Commode en noyer 6 tiroirs', 159, 48, 81, { main: P.bois('#7a573c', 'Commode') }, (k, w, d, h) => chest(k, w, d, h, { rows: [[2, 1], [2, 1], [2, 1]], legs: 0.14 })],
+    ikeaRadmanso3: ['Commode en noyer 3 tiroirs', 90, 48, 81, { main: P.bois('#7a573c', 'Commode') }, (k, w, d, h) => chest(k, w, d, h, { rows: [[1, 1], [1, 1], [1, 1]], legs: 0.14 })],
+    ikeaIdanas6: ['Commode de style ancien 6 tiroirs', 162, 50, 95, FACADE(BLANC, '#3a3633'), (k, w, d, h) => chest(k, w, d, h, { rows: [[2, 1], [2, 1], [2, 1]], legs: 0.1, knob: 'round', over: 0.01 })],
+    ikeaIdanas4: ['Commode de style ancien 4 tiroirs', 104, 50, 118, FACADE(BLANC, '#3a3633'), (k, w, d, h) => chest(k, w, d, h, { rows: [[1, 1], [1, 1], [1, 1], [1, 1]], legs: 0.1, knob: 'round', over: 0.01 })],
+    ikeaHauga3: ['Commode sur pieds 3 tiroirs', 70, 46, 84, FACADE(), (k, w, d, h) => chest(k, w, d, h, { rows: [[1, 1], [1, 1], [1, 1]], legs: 0.12, knob: 'bar' })],
+    ikeaVihals4: ['Commode simple 4 tiroirs', 70, 47, 90, { main: mur(BLANC, 'Commode') }, (k, w, d, h) => chest(k, w, d, h, { rows: [[1, 1], [1, 1], [1, 1], [1, 1]] })],
+    ikeaVihals6: ['Commode simple haute 6 tiroirs', 70, 47, 120, { main: mur(BLANC, 'Commode') }, (k, w, d, h) => chest(k, w, d, h, { rows: [[2, 1], [1, 1], [1, 1], [1, 1], [1, 1]] })],
+    ikeaGullaberg8: ['Grande commode 8 tiroirs', 168, 48, 100, FACADE(), (k, w, d, h) => chest(k, w, d, h, { rows: [[2, 1], [2, 1], [2, 1], [2, 1]], knob: 'round' })],
+    ikeaLillberget5: ['Commode peu profonde 5 tiroirs', 70, 43, 108, FACADE(), (k, w, d, h) => chest(k, w, d, h, { rows: [[1, 1], [1, 1], [1, 1], [1, 1], [1, 1]], knob: 'bar' })],
+
+    ikeaSandsberg: ['Petite table carrée', 67, 67, 73, { main: mur(NOIR, 'Plateau'), second: P.metal(NOIR, 'Pieds') }, (k, w, d, h) => table(k, w, d, h, { t: 0.02, leg: 0.03, inset: 0.03, apron: 0.04 })],
+    ikeaVihalsBar: ['Table haute', 125, 74, 92, { main: mur(BLANC, 'Plateau'), second: mur(BLANC, 'Pieds') }, (k, w, d, h) => table(k, w, d, h, { leg: 0.06, inset: 0.04 })],
+
+    ikeaKarskar: ['Chaise en bois exotique', 43, 49, 85, { main: P.bois('#a86f42', 'Assise et dossier'), second: P.bois('#a86f42', 'Pieds') }, (k, w, d, h) => chair(k, w, d, h, 0.45, zb => { for (let i = 0; i < 2; i++) k.box('main', w - 0.09, 0.08, 0.016, 0, h - 0.1 - i * 0.16, zb - 0.004 + i * 0.012, 0.004); })],
+    ikeaSandsbergChair: ['Chaise simple en métal', 45, 45, 76, { main: mur(NOIR, 'Assise et dossier'), second: P.metal(NOIR, 'Pieds') }, (k, w, d, h) => chair(k, w, d, h, 0.45, zb => { for (let i = 0; i < 1; i++) k.box('main', w - 0.09, 0.12, 0.016, 0, h - 0.1 - i * 0.16, zb - 0.004 + i * 0.012, 0.004); })],
+    ikeaGunde: ['Chaise pliante en métal', 41, 45, 78, CATALOG.foldingChair.parts, CATALOG.foldingChair.build],
+    ikeaMarius: ['Tabouret empilable en métal', 40, 40, 45, { main: { label: 'Assise', mat: 'plastique', color: '#1e1e1f', gloss: 0.3 }, second: P.metal('#1e1e1f', 'Pieds') }, (k, w, d, h) => { const s = k.cyl('main', w * 0.4, w * 0.4, 0.025, 0, h - 0.025, 0, 36); s.scale.z = d / w; for (const x of [-1, 1]) for (const z of [-1, 1]) k.rod('second', 0.01, [x * (w / 2 - 0.012), 0, z * (d / 2 - 0.012)], [x * w * 0.24, h - 0.02, z * d * 0.24]); }],
+
+    ikeaAlexDesk: ['Bureau à 2 tiroirs 132', 132, 58, 76, { main: mur(BLANC, 'Bureau') }, drawerDesk],
+    ikeaAlexDeskSmall: ['Bureau à 2 tiroirs 100', 100, 48, 76, { main: mur(BLANC, 'Bureau') }, drawerDesk],
+    ikeaLinnmon: ['Bureau simple sur 4 pieds', 100, 60, 74, { main: mur(BLANC, 'Plateau'), second: P.metal(BLANC, 'Pieds') }, (k, w, d, h) => table(k, w, d, h, { leg: 0.04, inset: 0.04, apron: 0, round: true })],
+    ikeaTorald: ['Très petit bureau', 65, 40, 75, { main: mur(BLANC, 'Plateau'), second: P.metal(BLANC, 'Pieds') }, (k, w, d, h) => table(k, w, d, h, { leg: 0.04, inset: 0.04, apron: 0, round: true })],
+    ikeaTrotten: ['Bureau assis-debout électrique (position assise)', 160, 80, 71, { main: mur(BLANC, 'Plateau'), second: P.metal(BLANC, 'Pieds') }, (k, w, d, h) => { k.box('main', w, 0.025, d, 0, h - 0.025, 0, 0.004); for (const s of [-1, 1]) { const x = s * (w / 2 - 0.25); k.box('second', 0.07, 0.03, d - 0.06, x, 0, 0, 0.006); k.box('second', 0.08, h - 0.055, 0.05, x, 0.03, 0, 0.004); k.box('second', 0.05, 0.04, d - 0.2, x, h - 0.065, 0); } k.box('second', w - 0.5, 0.04, 0.05, 0, h - 0.065, 0); }],
+    ikeaFlintan: ['Chaise de bureau à accoudoirs', 71, 71, 114, CATALOG.officeChair.parts, CATALOG.officeChair.build],
+
+    ikeaSmastadWardrobe: ['Armoire enfant avec 3 tiroirs', 60, 57, 181, { main: mur(BLANC, 'Structure et façades') }, box(rep(1, [['doors', 2], ['drawer', 0.5], ['drawer', 0.5], ['drawer', 0.5]]))],
+    ikeaSmastadWardrobeLow: ['Petite armoire enfant', 60, 57, 123, { main: mur(BLANC, 'Structure et façades') }, box(rep(1, [['doors']]))],
+    ikeaSmastad3: ['Commode enfant 3 tiroirs', 60, 57, 63, { main: mur(BLANC, 'Structure et façades') }, (k, w, d, h) => chest(k, w, d, h, { rows: [[1, 1], [1, 1], [1, 1]] })],
+    ikeaSmastad6: ['Commode enfant haute 6 tiroirs', 60, 57, 123, { main: mur(BLANC, 'Structure et façades') }, (k, w, d, h) => chest(k, w, d, h, { rows: [[1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1]] })],
+    ikeaSmastadBench: ['Banc coffre à jouets', 90, 52, 48, { main: mur(BLANC, 'Banc') }, (k, w, d, h) => { k.box('main', w, 0.03, d, 0, h - 0.03, 0, 0.004); for (const s of [-1, 1]) k.box('main', 0.02, h - 0.03, d - 0.02, s * (w / 2 - 0.01), 0, 0); k.box('main', w - 0.04, h - 0.03, 0.01, 0, 0, -d / 2 + 0.02); k.box('main', w - 0.06, h - 0.12, d - 0.06, 0, 0.04, 0.02, 0.006); k.box('black', 0.2, 0.025, 0.004, 0, h - 0.14, d / 2 - 0.009); }],
+    ikeaFlisat: ['Table de jeu enfant en pin', 83, 58, 48, { main: P.bois(PIN, 'Pin'), second: P.bois(PIN, 'Pieds') }, (k, w, d, h) => table(k, w, d, h, { leg: 0.045, inset: 0.05, apron: 0.1 })],
+    ikeaLatt: ['Petite table enfant', 63, 48, 45, { main: mur(BLANC, 'Plateau'), second: P.bois(PIN, 'Pieds') }, (k, w, d, h) => table(k, w, d, h, { t: 0.018, leg: 0.035, inset: 0.02, apron: 0.05 })],
+    ikeaTrogen: ['Marchepied enfant', 40, 38, 33, { main: P.bois('#e8b93c', 'Marchepied') }, (k, w, d, h) => { k.box('main', w, 0.02, d * 0.55, 0, h - 0.02, -d * 0.225, 0.004); k.box('main', w - 0.04, 0.02, d * 0.5, 0, h / 2 - 0.02, d * 0.25, 0.004); for (const s of [-1, 1]) { k.box('main', 0.02, h - 0.02, d * 0.5, s * (w / 2 - 0.02), 0, -d * 0.25); k.box('main', 0.02, h / 2 - 0.02, d * 0.5, s * (w / 2 - 0.03), 0, d * 0.25); } }],
+
+    ikeaNammaroLounger: ['Bain de soleil en bois', 67, 193, 78, CATALOG.lounger.parts, sunbed],
+    ikeaNammaroSofa: ['Canapé de jardin 2 places en bois', 162, 92, 87, CATALOG.outdoorSofa.parts, CATALOG.outdoorSofa.build],
+    ikeaTarno: ['Petite table de balcon', 55, 54, 70, { main: P.bois('#a9764a', 'Plateau'), second: P.metal(NOIR, 'Pieds') }, (k, w, d, h) => { for (let i = 0; i < 6; i++) k.box('main', w, 0.018, d / 6 - 0.008, 0, h - 0.018, -d / 2 + d / 6 * (i + 0.5)); for (const z of [-1, 1]) { k.rod('second', 0.01, [-w / 2 + 0.03, 0, z * (d / 2 - 0.04)], [w / 2 - 0.06, h - 0.02, z * (d / 2 - 0.04)]); k.rod('second', 0.01, [w / 2 - 0.03, 0, z * (d / 2 - 0.06)], [-w / 2 + 0.06, h - 0.02, z * (d / 2 - 0.06)]); } }],
+    ikeaTarnoChair: ['Chaise pliante de balcon', 39, 40, 79, CATALOG.foldingChair.parts, CATALOG.foldingChair.build],
+    ikeaStackholmen: ['Tabouret de jardin en bois', 48, 35, 43, { main: P.bois('#a9764a', 'Bois') }, (k, w, d, h) => { for (let i = 0; i < 5; i++) k.box('main', w, 0.02, d / 5 - 0.01, 0, h - 0.02, -d / 2 + d / 5 * (i + 0.5)); legs4(k, 'main', w, d, h - 0.02, 0.04, 0.02, false); for (const z of [-1, 1]) k.box('main', w - 0.08, 0.04, 0.02, 0, h - 0.06, z * (d / 2 - 0.04)); }],
   };
 
   // Lit banquette : dossier et côtés pleins, tiroirs devant
