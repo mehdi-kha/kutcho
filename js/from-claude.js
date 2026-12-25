@@ -106,25 +106,31 @@ function openHome(id, { create }) {
 }
 
 // --- Envoyer la personne vers Claude ---
-const NEW_HOME = 'Utilise Kutcho pour dessiner mon logement, puis placer mes meubles. Guide-moi, une question à la fois : demande-moi d\'abord un plan, une photo du plan ou mes mesures, puis des photos de chaque pièce.';
-const DRAWN = id => `Utilise Kutcho. Mon logement est déjà dessiné, son identifiant est ${id}. Ouvre-le, puis demande-moi les photos d'une pièce à la fois pour y placer mes meubles.`;
+// Android : une app installée ouvre les liens dans son propre navigateur. Un lien « intent » vise l'appli Claude elle-même ;
+// si elle n'est pas là, on revient ici avec #sans-claude (sans recharger) et on propose le site.
+const android = /Android/.test(navigator.userAgent), NO_APP = '#sans-claude';
+const chatUrl = text => `https://claude.ai/new?q=${encodeURIComponent(text)}`; // si Claude ignore « q », le message est déjà copié
+const appLink = text => `intent://${chatUrl(text).slice(8)}#Intent;scheme=https;package=com.anthropic.claude;S.browser_fallback_url=${encodeURIComponent(location.href.split('#')[0] + NO_APP)};end`;
+const NEW_HOME = 'Utilise Kutcho pour dessiner mon logement, puis placer mes meubles. Guide-moi, une question à la fois : les murs d\'abord, avec ou sans plan, puis les meubles, une pièce après l\'autre, avec des photos.';
+const DRAWN = id => `Utilise Kutcho. Mon logement est déjà dessiné, son identifiant est ${id}. Ouvre-le, puis guide-moi pour photographier une pièce à la fois et y placer mes meubles.`;
 async function copyText(t, ta) {
   try { await navigator.clipboard.writeText(t); return true; } catch { ta.focus(); ta.select(); return document.execCommand('copy'); }
 }
 /** project : { id, name, draw } pour meubler un plan déjà dessiné ; rien pour partir de zéro. */
 export function openClaude(project = null) {
   if (document.querySelector('.fc')) return;
-  const s = screen('Avec Claude'); let message = project ? '' : NEW_HOME, linked = !!read(LINKED, false), failed = false;
+  const s = screen('Avec Claude'); let message = project ? '' : NEW_HOME, linked = !!read(LINKED, false), failed = false, noApp = false;
   function paint() {
     s.body.innerHTML = `<p class="gd-say">${project ? 'Claude regarde tes photos et place tes meubles' : 'Claude dessine ton logement avec toi'}</p>
       <p class="hint">Tu discutes avec lui dans son appli, avec ton propre compte Claude. Un compte gratuit suffit, mais il limite le nombre de messages.</p>
       <ol class="gd-do">
-        <li><b>${linked ? 'Kutcho est ajouté à ton Claude' : 'Ajoute Kutcho à ton Claude'}</b><p class="hint">${linked ? 'Déjà fait.' : 'Une seule fois. La page de Claude s\'ouvre déjà remplie : touche « Ajouter ».'}</p>
+        <li><b>${linked ? 'Kutcho est ajouté à ton Claude' : 'Ajoute Kutcho à ton Claude'}</b><p class="hint">${linked ? 'Déjà fait.' : 'Une seule fois. La page de Claude s\'ouvre déjà remplie : touche « Ajouter », puis ferme-la pour revenir ici. L\'appli Claude ne sait pas faire cette étape, le site oui.'}</p>
           <a class="btn ${linked ? 'small' : 'primary'}" data-a="add" href="${esc(ADD)}" target="_blank" rel="noopener">${linked ? 'L\'ajouter encore' : 'Ajouter Kutcho'}</a></li>
-        <li><b>Copie ce message</b>${message ? `<textarea readonly rows="4" aria-label="Message pour Claude">${esc(message)}</textarea><button class="btn ${linked ? 'primary' : ''}" data-a="copy">${icon('copy')}Copier le message</button>`
+        <li><b>Commence la conversation</b>${message ? `<p class="hint">${noApp ? 'L\'appli Claude ne s\'est pas ouverte. Le message est copié : colle-le sur le site.' : 'Ce bouton copie aussi ton premier message. S\'il n\'est pas déjà écrit dans Claude, colle-le.'}</p>
+            ${noApp ? `<a class="btn primary" href="${esc(chatUrl(message))}" target="_blank" rel="noopener">Ouvrir le site de Claude</a>` : `<button class="btn ${linked ? 'primary' : ''}" data-a="go">Ouvrir Claude</button>`}
+            <details><summary>Voir le message</summary><textarea readonly rows="6" aria-label="Message pour Claude">${esc(message)}</textarea><button class="btn small" data-a="copy">${icon('copy')}Copier</button></details>`
           : failed ? '<p class="hint">Ton plan n\'est pas parti. Vérifie ta connexion internet.</p><button class="btn" data-a="send">Réessayer</button>' : '<p class="hint" role="status">On prépare ton plan…</p>'}</li>
-        <li><b>Colle-le dans Claude</b><p class="hint">Puis envoie tes photos, une pièce à la fois. Pour chaque pièce : une photo depuis chaque coin, pour voir tous les murs.</p>
-          <a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">Ouvrir Claude</a></li>
+        <li><b>Laisse-toi guider</b><p class="hint">${project ? '' : 'Pas de plan ? Vous le dessinez ensemble, pièce par pièce. '}Pour les meubles, il te montre où te mettre pour chaque photo.</p></li>
         <li><b>Reviens avec son bouton</b><p class="hint">À la fin, Claude te donne « Ouvrir dans Kutcho ». Ta maison s'ouvre dans un nouveau projet${project ? ', celui-ci ne change pas' : ''}.</p></li>
       </ol>
       ${project ? '<p class="hint">Ton plan (murs, portes, noms des pièces) est envoyé au connecteur de Kutcho, sans ton nom ni ton adresse. Il s\'efface tout seul au bout de 30 jours.</p>' : ''}`;
@@ -145,6 +151,13 @@ export function openClaude(project = null) {
   }
   s.acts.add = () => { localStorage.setItem(LINKED, 'true'); setTimeout(() => { linked = true; paint(); }, 1500); };
   s.acts.copy = async () => s.toast(await copyText(message, s.body.querySelector('textarea')) ? 'Message copié. Colle-le dans Claude.' : 'Copie impossible : appuie longtemps sur le message');
+  s.acts.go = async () => {
+    const copied = copyText(message, s.body.querySelector('textarea')); // sans attendre sur iPhone : il refuse d'ouvrir une page trop loin du toucher
+    if (!android) return window.open(chatUrl(message), '_blank', 'noopener');
+    await copied; location.href = appLink(message);
+  };
+  const back = () => { if (!s.root.isConnected) return removeEventListener('hashchange', back); if (location.hash !== NO_APP) return; history.replaceState(history.state, '', location.pathname + location.search); noApp = true; paint(); };
+  addEventListener('hashchange', back);
   s.acts.send = send;
   if (project) send(); else paint();
 }
