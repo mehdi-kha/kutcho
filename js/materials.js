@@ -1,6 +1,7 @@
 // Matières, textures procédurales et nuancier.
 import * as THREE from 'three';
 import { PATTERNS } from './patterns.js';
+import { GRAINS } from './woods.js';
 
 // ---------------------------------------------------------------------------
 // Matières proposées. rough = [rugosité en mat, rugosité en brillant].
@@ -22,6 +23,27 @@ export const MATERIALS = {
   plastique: { label: 'Plastique', rough: [0.7, 0.15] },
   ceramique: { label: 'Céramique', rough: [0.4, 0.03], clearcoat: true },
 };
+
+// Veines du bois d'un meuble, enregistrées avec la couleur et toutes facultatives (absentes : le bois d'origine) :
+//  wood = clé de WOODS ; size = veines agrandies (1 = taille normale) ; angle = 90 pour des veines verticales
+// Choisir un bois met aussi sa couleur naturelle, qu'on peut changer ensuite.
+// Ne jamais renommer une clé : elle est enregistrée dans les versions.
+export const WOODS = {
+  chene:  { label: 'Chêne', desc: 'chêne', tex: 'grainOak', scale: 1, view: 0.6, color: '#d8b98f' },
+  noyer:  { label: 'Noyer', desc: 'noyer', tex: 'grainWalnut', scale: 1, view: 0.6, color: '#805a40' },
+  pin:    { label: 'Pin', desc: 'pin', tex: 'grainPine', scale: 1, view: 0.6, color: '#e6c793' },
+  brut:   { label: 'Bois brut', desc: 'bois brut', tex: 'grainRaw', scale: 1, view: 0.6, color: '#b8946a' },
+  contreplaque: { label: 'Contre\u00adplaqué', desc: 'contreplaqué', tex: 'grainPly', scale: 1, view: 0.6, color: '#e0c49c' },
+};
+export const GRAIN_KEYS = ['wood', 'size', 'angle'];
+// L'aspect d'une partie de meuble, sans le reste (nom, « comme la base »…)
+export function lookOf(p) {
+  const o = { mat: p.mat, color: p.color, gloss: p.gloss ?? 0.3 };
+  if (p.mat === 'bois') for (const k of GRAIN_KEYS) if (p[k]) o[k] = p[k];
+  return o;
+}
+export function setLook(spec, look) { for (const k of GRAIN_KEYS) delete spec[k]; return Object.assign(spec, lookOf(look)); }
+export const sameLook = (a, b) => { const x = lookOf(a), y = lookOf(b); return ['mat', 'color', 'gloss', ...GRAIN_KEYS].every(k => x[k] === y[k]); };
 
 // Matières et motifs pour les sols et les murs.
 //  scale  : côté du dessin répété, en mètres
@@ -132,6 +154,12 @@ export function colorName(hex) {
   }
   return best;
 }
+// « bois chêne clair satiné, veines de chêne verticales » pour une partie de meuble (prompt IA)
+export function describeLook(spec) {
+  const wood = spec.mat === 'bois' && WOODS[spec.wood], upright = spec.mat === 'bois' && spec.angle;
+  const veins = wood || upright ? `, veines${wood ? ` de ${wood.desc}` : ''}${upright ? ' verticales' : ''}` : '';
+  return `${MATERIALS[spec.mat]?.label.toLowerCase() || spec.mat} ${colorName(spec.color)} ${glossName(spec.gloss ?? 0.3)}${veins}`;
+}
 // « parquet à bâtons rompus noyer satiné, rainures noir, largeur des lames 12 cm » (prompt IA)
 export function describeSurface(spec, table, gloss = 0.3) {
   const def = table[spec.mat] || Object.values(table)[0];
@@ -152,7 +180,7 @@ export function glossName(g) {
 // la couleur choisie vient se multiplier dessus).
 // ---------------------------------------------------------------------------
 const texCache = {};
-const HD = new Set(['woodNarrow', 'woodHerring', 'woodChevron', 'woodBasket', 'jungle', 'terrazzo', 'hexSmall']); // dessins fins sur une grande surface
+const HD = new Set(['woodNarrow', 'woodHerring', 'woodChevron', 'woodBasket', 'jungle', 'terrazzo', 'hexSmall', ...Object.keys(GRAINS)]); // dessins fins sur une grande surface
 function rnd(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 
 function canvasTex(name, size, draw) {
@@ -176,7 +204,7 @@ function noise(g, s, r, a, n, size = 1) {
 const gray = (v, a = 1) => `rgba(${v},${v},${v},${a})`;
 
 const DRAW = {
-  ...PATTERNS,
+  ...PATTERNS, ...GRAINS,
   fabric(g, s, r) {
     g.fillStyle = gray(235); g.fillRect(0, 0, s, s);
     for (let y = 0; y < s; y += 2) { g.fillStyle = gray(205 + r() * 30, 0.5); g.fillRect(0, y, s, 1); }
@@ -431,6 +459,16 @@ export function getTexture(name) {
   return texCache[name];
 }
 
+// Veines agrandies ou tournées : une copie par réglage, partagée entre les meubles (l'image, elle, n'est pas copiée)
+const grainCache = {};
+function grainTexture(name, size, angle) {
+  if (size === 1 && !angle) return getTexture(name);
+  return grainCache[`${name} ${size} ${angle}`] ||= (() => {
+    const t = getTexture(name).clone(); t.repeat.set(1 / size, 1 / size); t.rotation = angle * Math.PI / 180;
+    return t;
+  })();
+}
+
 // Deuxième couleur et nuances : le gris du dessin dit quelle couleur mettre (voir `split`).
 const MEAN = 225; // gris moyen des lames et carreaux
 function tintPattern(m, def, spec) {
@@ -453,7 +491,7 @@ function tintPattern(m, def, spec) {
 
 // ---------------------------------------------------------------------------
 // Fabrique de matériaux Three.js.
-// spec = { mat, color, gloss } + réglages du motif (PATTERN_KEYS) ; kind = 'item' | 'floor' | 'wall'
+// spec = { mat, color, gloss } + réglages du motif (PATTERN_KEYS) ou des veines (GRAIN_KEYS) ; kind = 'item' | 'floor' | 'wall'
 // ---------------------------------------------------------------------------
 export function makeMaterial(spec, kind = 'item') {
   const table = kind === 'floor' ? FLOOR_MATERIALS : kind === 'wall' ? WALL_MATERIALS : MATERIALS;
@@ -461,7 +499,8 @@ export function makeMaterial(spec, kind = 'item') {
   const gloss = spec.gloss ?? 0.3;
   const rough = THREE.MathUtils.lerp(def.rough[0], def.rough[1], gloss);
   const params = { color: new THREE.Color(spec.color || '#cccccc'), roughness: rough, metalness: def.metal ? 1 : 0 };
-  let tex = getTexture(def.tex);
+  const grain = kind === 'item' && spec.mat === 'bois';
+  let tex = grain ? grainTexture(WOODS[spec.wood]?.tex || def.tex, spec.size || 1, spec.angle || 0) : getTexture(def.tex);
   const side = (def.scale || 1) * (spec.size || 1), angle = (def.turn || 0) + (spec.angle || 0);
   if (tex && kind !== 'item' && (side !== 1 || angle)) { tex = tex.clone(); tex.repeat.set(1 / side, 1 / side); tex.rotation = angle * Math.PI / 180; }
   if (tex) { params.map = tex; if (def.bump) { params.bumpMap = tex; params.bumpScale = def.bump; } }

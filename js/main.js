@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as projects from './projects.js';
 import { CATALOG, CATEGORIES, BRANDS, NO_PARTNER, FIXED, buildFurniture, catalogSections, registerCustom, unregisterCustom } from './catalog.js';
-import { MATERIALS, FLOOR_MATERIALS, WALL_MATERIALS, SURFACE_GROUPS, PATTERN_KEYS, PALETTE, makeMaterial, colorName, glossName, texturePreview, patternPreview, describeSurface, cellSize } from './materials.js';
+import { MATERIALS, FLOOR_MATERIALS, WALL_MATERIALS, SURFACE_GROUPS, PATTERN_KEYS, PALETTE, makeMaterial, colorName, texturePreview, patternPreview, describeSurface, cellSize, WOODS, lookOf, setLook, sameLook, describeLook } from './materials.js';
 import { hiddenNames } from './search-names.js';
 import { ACCENT, LIFT } from './theme.js';
 import { icon } from './icons.js';
@@ -580,8 +580,7 @@ function partSpec(item, part) {
   const def = CATALOG[item.type];
   const own = { ...(def.parts[part] || {}), ...(item.parts?.[part] || {}) };
   if (!followsBase(item, part)) return own;
-  const { mat, color, gloss } = partSpec(item, basePart(def)); // la partie reprend la couleur de base
-  return { ...own, mat, color, gloss };
+  return setLook(own, partSpec(item, basePart(def))); // la partie reprend la couleur de base
 }
 // Couleurs d'un meuble : une « couleur de base » (la partie principale) et, pour chaque
 // autre partie, soit sa couleur à elle, soit { base: true } = « comme la couleur de base ».
@@ -610,8 +609,7 @@ function partLabel(item, part) {
 // Un meuble fait dans l'atelier suit son modèle (« Mes créations ») pour la forme, et pour chaque couleur ou taille
 // restée identique à celle du modèle. Ce qui a été changé sur ce meuble-là est à lui : le modèle n'y touche plus.
 const modelOf = item => store.customTypes.find(c => 'custom:' + c.id === item.type);
-const samePart = (a, b) => !!a && !!b && !a.base && a.mat === b.mat && a.color === b.color && (a.gloss ?? 0.3) === (b.gloss ?? 0.3);
-const plainPart = p => ({ mat: p.mat, color: p.color, gloss: p.gloss ?? 0.3 });
+const samePart = (a, b) => !!a && !!b && !a.base && sameLook(a, b);
 const ownColors = (item, ct = modelOf(item)) => Object.keys(ct.parts).filter(k => !samePart(partSpec(item, k), ct.parts[k]));
 const copiesOf = ct => store.versions.flatMap(v => v.items.filter(it => it.type === 'custom:' + ct.id));
 function putModel(ct) {
@@ -626,7 +624,7 @@ function changeModel(ct) {
   let kept = 0;
   for (const it of items) {
     if (ownColors(it, old).length) kept++;
-    for (const [k, p] of Object.entries(ct.parts)) if (!it.parts[k] || samePart(it.parts[k], old.parts[k])) it.parts[k] = plainPart(p);
+    for (const [k, p] of Object.entries(ct.parts)) if (!it.parts[k] || samePart(it.parts[k], old.parts[k])) it.parts[k] = lookOf(p);
     for (const k of Object.keys(it.parts)) if (!ct.parts[k]) delete it.parts[k];
     ['w', 'd', 'h'].forEach((k, i) => { if (Math.abs(it[k] - old.dims[i]) < 0.002) it[k] = ct.dims[i]; });
   }
@@ -1547,27 +1545,58 @@ function swatches(color = '') {
     + `<label class="sw custom ${isPal || !c ? '' : 'on'}" title="Autre couleur"><input type="color" value="${c || '#888888'}"></label>`;
 }
 
+// Ce qui est choisi dans une rangée qui défile est visible dès l'ouverture
+function showChosen(wrap) {
+  wrap.querySelectorAll('.mats, .motifs').forEach(m => { const on = m.querySelector('.on'); if (on) m.scrollLeft = on.offsetLeft - m.offsetLeft - 40; });
+}
+// Le bois d'un meuble : quelles veines, leur taille et leur sens
+function grainSection(spec) {
+  const pic = (k, w) => {
+    const on = k === (WOODS[spec.wood] ? spec.wood : ''), color = on || !k ? spec.color : w.color;
+    return `<button class="motif ${on ? 'on' : ''}" data-wood="${k}" aria-pressed="${on}"><span class="pic" style="background-color:${color};background-image:url(${patternPreview(w, { color })})"></span>${esc(w.label)}</button>`;
+  };
+  return `<div class="section"><h3>Veines du bois</h3>
+      <div class="motifs">${pic('', { label: 'Simple', tex: MATERIALS.bois.tex, scale: 1, view: 0.6 })}${Object.entries(WOODS).map(([k, w]) => pic(k, w)).join('')}</div>
+      <label class="slider"><span>Fines</span><input type="range" min="-100" max="100" step="10" data-size aria-label="Taille des veines" value="${Math.round(Math.log(spec.size || 1) / Math.log(SIZE_MAX) * 100)}"><span>Larges</span></label>
+      <div class="row" role="group" aria-label="Sens des veines">${[[0, 'Horizontales'], [90, 'Verticales']].map(([a, l]) => `<button class="chip ${(spec.angle || 0) === a ? 'on' : ''}" data-angle="${a}" aria-pressed="${(spec.angle || 0) === a}">${l}</button>`).join('')}</div></div>`;
+}
 // --- Éditeur de matière / couleur / brillance d'un meuble (aussi dans l'atelier) ---
 function materialEditor(spec, table, onChange, onCommit) {
   const wrap = document.createElement('div');
+  const done = () => { onChange(); onCommit(); draw(); };
   const draw = () => {
+    const strips = ['.mats', '.motifs'].map(c => wrap.querySelector(c)?.scrollLeft);
     wrap.innerHTML = `
       <div class="section"><h3>Couleur <span style="text-transform:none;letter-spacing:0">· ${esc(colorName(spec.color))}</span></h3><div class="swatches">
         ${swatches(spec.color)}
       </div></div>
-      <div class="section"><h3>Matière</h3><div class="row scroll">${Object.entries(table).map(([k, m]) =>
+      <div class="section"><h3>Matière</h3><div class="row scroll mats">${Object.entries(table).map(([k, m]) =>
         `<button class="chip ${spec.mat === k ? 'on' : ''}" data-mat="${k}"><span class="tex" style="background-color:${spec.color};${m.tex ? `background-image:url(${texturePreview(m.tex)})` : ''}"></span>${m.label}</button>`).join('')}</div></div>
-      <div class="section"><h3>Reflets</h3><div class="slider"><span>Mat</span><input type="range" min="0" max="100" value="${Math.round((spec.gloss ?? 0.3) * 100)}"><span>Brillant</span></div></div>`;
-    wrap.querySelectorAll('[data-mat]').forEach(b => b.onclick = () => { spec.mat = b.dataset.mat; onChange(); onCommit(); draw(); });
+      ${spec.mat === 'bois' ? grainSection(spec) : ''}
+      <div class="section"><h3>Reflets</h3><div class="slider"><span>Mat</span><input type="range" min="0" max="100" data-gloss value="${Math.round((spec.gloss ?? 0.3) * 100)}"><span>Brillant</span></div></div>`;
+    ['.mats', '.motifs'].forEach((c, i) => { const el = wrap.querySelector(c); if (el && strips[i]) el.scrollLeft = strips[i]; });
+    wrap.querySelectorAll('[data-mat]').forEach(b => b.onclick = () => { setLook(spec, { ...spec, mat: b.dataset.mat }); done(); });
+    wrap.querySelectorAll('[data-wood]').forEach(b => b.onclick = () => {
+      const k = b.dataset.wood; if (k === (spec.wood || '')) return;
+      if (k) { spec.wood = k; spec.color = WOODS[k].color; } else delete spec.wood;
+      done();
+    });
+    wrap.querySelectorAll('[data-angle]').forEach(b => b.onclick = () => { if (+b.dataset.angle) spec.angle = 90; else delete spec.angle; done(); });
+    const size = wrap.querySelector('[data-size]');
+    if (size) {
+      size.oninput = () => { if (+size.value) spec.size = +(SIZE_MAX ** (size.value / 100)).toFixed(3); else delete spec.size; onChange(); };
+      size.onchange = () => onCommit();
+    }
     wrap.querySelectorAll('[data-color]').forEach(b => b.onclick = () => { spec.color = b.dataset.color; onChange(); onCommit(); draw(); });
     const ci = wrap.querySelector('input[type=color]');
     ci.oninput = () => { spec.color = ci.value; onChange(); };
     ci.onchange = () => { onCommit(); draw(); };
-    const gl = wrap.querySelector('input[type=range]');
+    const gl = wrap.querySelector('[data-gloss]');
     gl.oninput = () => { spec.gloss = gl.value / 100; onChange(); };
     gl.onchange = () => onCommit();
   };
   draw();
+  requestAnimationFrame(() => showChosen(wrap));
   return wrap;
 }
 
@@ -1635,9 +1664,7 @@ function surfaceEditor(spec, table, onChange, onCommit) {
     });
   };
   draw();
-  requestAnimationFrame(() => { // le motif actuel est visible dès l'ouverture
-    const m = wrap.querySelector('.motifs'), on = m?.querySelector('.on'); if (on) m.scrollLeft = on.offsetLeft - m.offsetLeft - 40;
-  });
+  requestAnimationFrame(() => showChosen(wrap));
   return wrap;
 }
 
@@ -1728,7 +1755,7 @@ function openItemSheet() {
         ed.appendChild(materialEditor(spec, MATERIALS, () => applyPart(item, part), () => { commit(); refreshPartList(item); }));
         const back = document.createElement('button');
         back.className = 'btn block'; back.id = 'part-origin'; back.innerHTML = icon('reset') + (custom ? 'Remettre la couleur du modèle' : "Remettre la couleur d'origine");
-        back.onclick = () => { Object.assign(spec, { mat: o.mat, color: o.color, gloss: o.gloss ?? 0.3 }); applyPart(item, part); commit(); refreshSheet(); };
+        back.onclick = () => { setLook(spec, o); applyPart(item, part); commit(); refreshSheet(); };
         ed.appendChild(back);
         refreshPartList(item);
       }
@@ -1768,12 +1795,12 @@ function drawScope(item) {
       ${others ? `<p class="hint">Donner ces couleurs au modèle change aussi ${others > 1 ? `les ${others} autres` : 'l\'autre'}, sauf ${others > 1 ? 'ceux qui ont' : 's\'il a'} ${others > 1 ? 'leurs' : 'ses'} propres couleurs.</p>` : ''}`;
   el.querySelectorAll('[data-model]').forEach(b => b.onclick = () => {
     if (b.dataset.model === 'take') {
-      for (const [k, p] of Object.entries(ct.parts)) item.parts[k] = plainPart(p);
+      for (const [k, p] of Object.entries(ct.parts)) item.parts[k] = lookOf(p);
       for (const k of Object.keys(ct.parts)) setPartMaterial(item, k);
       commit(); refreshSheet(); toast('Couleurs du modèle remises', 4000, true);
     } else {
       const next = JSON.parse(JSON.stringify(ct));
-      for (const k of Object.keys(next.parts)) Object.assign(next.parts[k], plainPart(partSpec(item, k)));
+      for (const k of Object.keys(next.parts)) setLook(next.parts[k], partSpec(item, k));
       changeModel(next); refreshSheet(); toast(`Le modèle « ${ct.label} » a ces couleurs`, 4000, true);
     }
   });
@@ -1788,7 +1815,7 @@ function refreshPartList(item) {
     if (p !== basePart(def) && !followsBase(item, p)) b.querySelector('small').textContent = colorName(spec.color);
   });
   const s = item.parts[sheetState.part], o = def.parts[sheetState.part], btn = $('#part-origin');
-  if (btn && s && o) btn.hidden = s.mat === o.mat && s.color === o.color && (s.gloss ?? 0.3) === (o.gloss ?? 0.3);
+  if (btn && s && o) btn.hidden = sameLook(s, o);
 }
 // noHandles est absent des anciennes sauvegardes : les meubles y gardent leurs poignées.
 function setHandles(item, on) {
@@ -2663,8 +2690,7 @@ const STYLES = ['', 'scandinave', 'japandi', 'moderne et épuré', 'bohème chic
 const LIGHTS = { jour: 'lumière naturelle douce de journée qui entre par les fenêtres', soir: 'ambiance du soir, lampes allumées, lumière chaude et tamisée' };
 
 function describeSpec(label, spec) {
-  const m = MATERIALS[spec.mat]?.label.toLowerCase() || spec.mat;
-  return `${label.toLowerCase()} en ${m} ${colorName(spec.color)} ${glossName(spec.gloss ?? 0.3)}`;
+  return `${label.toLowerCase()} en ${describeLook(spec)}`;
 }
 const cm = v => Math.round(v * 100);
 const sizeText = it => `${cm(it.w)}×${cm(it.d)} cm${it.h > 0.03 ? `, ${cm(it.h)} cm de haut` : ''}`;
