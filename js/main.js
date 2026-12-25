@@ -16,7 +16,7 @@ import { prepareShot, isSeen, placeText, isRug, rugNotes } from './photo.js';
 import { suggestionsFor, SHOP_TYPES } from './suggestions.js';
 import { openCompare } from './compare.js';
 import { openGuide } from './guide.js';
-import { hasClaude, openClaude, openWaiting, catchLink } from './from-claude.js';
+import { hasClaude, openClaude, openWaiting, catchLink, watchHomes } from './from-claude.js';
 import { createWalls } from './walls.js';
 import { canRestore, restore } from './plan-edit.js';
 import { createSync } from './sync.js';
@@ -2878,9 +2878,11 @@ setView('3d', null, 0);
 startCloud();
 install.offer($('#install-bar'), { bar: true });
 if (update.justUpdated()) toast('Kutcho a été mis à jour');
+const claudeHost = { create: (plan, name) => goToProject(projects.createProject({ name, plan })) };
 if (sessionStorage.getItem(NEW) === projects.currentId) { sessionStorage.removeItem(NEW); setTimeout(openMoveIn, 600); }
-else if (openWaiting({ create: (plan, name) => goToProject(projects.createProject({ name, plan })) })) {} // une maison préparée avec Claude
+else if (openWaiting(claudeHost)) {} // une maison préparée avec Claude
 else if (!localStorage.getItem('sajun-home:seen2')) { localStorage.setItem('sajun-home:seen2', '1'); setTimeout(openTips, 600); }
+watchHomes(claudeHost, () => !!document.querySelector('.ws, .cmp, .drafting, .modal:not(.hidden)')); // celle que Claude vient de finir
 
 addEventListener('hashchange', async () => {
   if (!catchLink()) return;

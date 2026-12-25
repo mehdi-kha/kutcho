@@ -2,7 +2,7 @@
 //  LE SERVEUR DU CONNECTEUR (Cloudflare Workers)
 // -----------------------------------------------------------------------------
 //    POST /mcp          ce que Claude appelle (voir mcp.js)
-//    POST /maison       Kutcho y dépose un plan déjà dessiné, pour que Claude le meuble
+//    POST /maison       Kutcho y prépare une maison, vide ou avec un plan déjà dessiné : il en garde l'identifiant pour la retrouver tout seul
 //    GET  /maison/<id>  Kutcho y lit la maison préparée par Claude
 //
 //  Aucun accès aux comptes ni aux projets de Kutcho : une maison préparée ici est un brouillon à part, sans nom
@@ -27,10 +27,10 @@ export class Home extends DurableObject {
   async call(msg, id) {
     return this.ctx.blockConcurrencyWhile(() => answer(msg, { app: APP, read: async asked => asked === id ? this.read() : null, write: (_, state) => this.write(state), create: async state => { await this.write(state); return id; } }));
   }
-  /** Un plan déposé par Kutcho. */
+  /** Une maison préparée par Kutcho. */
   async receive(sent) { let state; try { state = fromKutcho(sent); } catch { return false; } await this.write(state); return true; }
-  /** La maison, prête à ouvrir dans Kutcho : { name, plan }, null si elle n'existe pas, false si elle est vide. */
-  async plan() { const state = await this.read(); if (!state) return null; try { return { name: state.name, plan: toPlan(state) }; } catch { return false; } }
+  /** La maison, prête à ouvrir dans Kutcho : { name, plan, ready } (ready : combien de fois Claude l'a montrée finie), null si elle n'existe pas, false si elle est vide. */
+  async plan() { const state = await this.read(); if (!state) return null; try { return { name: state.name, plan: toPlan(state), ready: state.ready || 0 }; } catch { return false; } }
 }
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type, accept, authorization, mcp-protocol-version, mcp-session-id, last-event-id' };
@@ -44,13 +44,14 @@ async function body(req) {
   const t = await req.text(); if (t.length > MAX_BODY) return null;
   try { return JSON.parse(t); } catch { return undefined; }
 }
-// Un plan envoyé par Kutcho : vérifié, et il doit pouvoir se construire
+// Une maison envoyée par Kutcho. Avec un plan : vérifié, et il doit pouvoir se construire. app : Kutcho attend le résultat (voir show_home)
 function fromKutcho(sent) {
+  if (sent.draw === undefined) return { ...emptyHome(cleanName(sent.name)), app: true };
   const { levels = [], ...ground } = cleanDraw(sent.draw), state = emptyHome(cleanName(sent.name)); state.height = Math.round(ground.wallHeight * 100);
   state.floors['0'] = { draw: ground };
   for (const l of levels) state.floors[String(l.n)] = { draw: l };
   toPlan(state);
-  return state;
+  return { ...state, app: true };
 }
 
 export default {

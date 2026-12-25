@@ -4,7 +4,7 @@ import * as projects from './projects.js';
 import * as cloud from './cloud.js';
 import * as install from './install.js';
 import { openPlanEditor } from './plan-editor.js';
-import { hasClaude, openClaude, openWaiting, isWaiting, catchLink } from './from-claude.js';
+import { hasClaude, openClaude, openWaiting, isWaiting, catchLink, watchHomes } from './from-claude.js';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -25,7 +25,7 @@ const wait = msg => show(`<p>${msg}</p>`);
 const INSTALL = '<div class="welcome-install" hidden><button class="btn block" data-install>Installer l\'appli</button></div>';
 const kept = () => projects.allProjects().length ? '<p class="hint">Ce qui est déjà enregistré sur cet appareil est conservé.</p>' : '';
 function showSignIn() {
-  show(`<p>${isWaiting() ? 'Ta maison préparée avec Claude est prête. Connecte-toi pour l\'ouvrir.' : 'Dessine le plan de ton appartement ou de ta maison et imagine son aménagement en 3D.'}</p>
+  show(`<p>${isWaiting() ? 'Ta maison préparée avec Claude est prête. Connecte-toi pour l\'ouvrir.' + (install.inIosBrowser() ? ' Tu as commencé depuis l\'appli Kutcho ? Rouvre-la plutôt : ta maison t\'y attend.' : '') : 'Dessine le plan de ton appartement ou de ta maison et imagine son aménagement en 3D.'}</p>
     <button class="btn block primary" data-w="in">Se connecter avec Google</button>${isWaiting() ? '' : INSTALL}
     <p class="hint">Ton compte garde tes projets et te les redonne sur tous tes appareils.</p>${kept()}`, { in: signIn });
 }
@@ -52,9 +52,9 @@ function showEmpty() {
     ...(hasClaude ? { claude: () => openClaude() } : {}),
     out: signOut,
   });
-  openHome();
+  openHome(); watchHomes(host);
 }
-const openHome = () => openWaiting({ create: (plan, name) => projects.openProject(projects.createProject({ name, plan })) });
+const host = { create: (plan, name) => projects.openProject(projects.createProject({ name, plan })) }, openHome = () => openWaiting(host);
 addEventListener('hashchange', () => { if (catchLink()) location.reload(); }); // un dessin en cours est gardé en brouillon
 
 const projectSync = projects.createProjectSync({
