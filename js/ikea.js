@@ -16,8 +16,9 @@ export const IKEA_SECTIONS = [
   ['Lits', 'ikeaMalmBed140 ikeaMalmBed160 ikeaMalmBed180 ikeaMalmBedDrawers ikeaBrimnesBed ikeaSlattum ikeaTarva ikeaHemnesDaybed ikeaBrimnesDaybed ikeaKura ikeaSundvik ikeaNeiden90 ikeaNeiden140 ikeaBrimnesLow ikeaKleppstadBed ikeaIdanasBed ikeaTuffingBunk ikeaMydal ikeaStora'],
   ['Armoires', 'ikeaPax50 ikeaPax100Low ikeaPax100 ikeaPax150 ikeaPaxSliding ikeaKleppstad ikeaBrimnesWardrobe ikeaPax175 ikeaPaxSliding150 ikeaKleppstad2 ikeaKleppstadSliding ikeaBrimnes2 ikeaLastare80 ikeaLastare120 ikeaVihalsWardrobe ikeaHaugaSliding ikeaVisthus ikeaIdanasWardrobe'],
   ['Commodes & chevets', 'ikeaMalm6 ikeaMalm4 ikeaMalm2 ikeaHemnes8 ikeaHemnes3 ikeaHemnesNight ikeaMalmVanity ikeaHemnes6 ikeaBrimnes3 ikeaBrimnes4 ikeaBrimnes4Narrow ikeaBrimnesNight ikeaStorklinta6 ikeaStorklinta6Tall ikeaStorklinta4 ikeaStorklinta3 ikeaStorklinta5 ikeaStorklinta2 ikeaRast ikeaRadmanso6 ikeaRadmanso3 ikeaIdanas6 ikeaIdanas4 ikeaHauga3 ikeaVihals4 ikeaVihals6 ikeaGullaberg8 ikeaLillberget5'],
-  ['Tables', 'ikeaLisabo ikeaVihals ikeaNorden ikeaDocksta ikeaSkogsta ikeaSandsberg ikeaVihalsBar'],
-  ['Chaises & tabourets', 'ikeaLisaboChair ikeaTeodores ikeaOdger ikeaStefan ikeaKyrre ikeaBekvam ikeaKarskar ikeaSandsbergChair ikeaGunde ikeaMarius'],
+  ['Tables', 'ikeaLisabo ikeaVihals ikeaNorden ikeaDocksta ikeaSkogsta ikeaSandsberg ikeaVihalsBar ikeaAlhult120 ikeaAlhult170 ikeaTonstad ikeaStrandtorp ikeaTjarkil ikeaKarskarTable ikeaNasinge ikeaSkalsta ikeaPinntorp ikeaSkogstaSmall ikeaRosentorp ikeaVihalsRound ikeaSkogstaHigh ikeaRonningeBar ikeaStensele'],
+  ['Chaises & tabourets', 'ikeaLisaboChair ikeaTeodores ikeaOdger ikeaStefan ikeaKyrre ikeaBekvam ikeaKarskar ikeaSandsbergChair ikeaGunde ikeaMarius ikeaTobias ikeaPinntorpChair ikeaRonninge ikeaSkogstaChair ikeaTonstadChair ikeaKrylbo ikeaVihalsFold ikeaGronsta'],
+  ['Tabourets de bar', 'ikeaStig ikeaBergmundBar ikeaDalfred ikeaFranklin ikeaJaninge ikeaGlenn ikeaNordviken'],
   ['Bureau', 'ikeaLagkaptenAlex ikeaAlex ikeaMicke ikeaMalmDesk ikeaMarkus ikeaAlexDesk ikeaAlexDeskSmall ikeaLinnmon ikeaTorald ikeaTrotten ikeaFlintan'],
   ['Cuisine', 'ikeaRaskog ikeaForhoja ikeaTornviken ikeaVadholma'],
   ['Entrée', 'ikeaTrones ikeaBissa ikeaStall ikeaHemnesShoes ikeaMackapar'],
@@ -240,6 +241,19 @@ export function ikeaModels({ CATALOG, P, legs4, unit, shelves, bookRow, bedding,
   const drawerDesk = (k, w, d, h) => { // bureau : bandeau à deux tiroirs sur deux pieds pleins
     k.box('main', w, 0.02, d, 0, h - 0.02, 0, 0.003); k.box('main', w - 0.02, 0.11, d - 0.03, 0, h - 0.13, -0.01);
     for (const s of [-1, 1]) { const x = s * w / 4; k.box('black', w / 2 - 0.016, 0.1, 0.003, x, h - 0.125, d / 2 - 0.0245); k.box('main', w / 2 - 0.024, 0.09, 0.016, x, h - 0.12, d / 2 - 0.016, 0.002); for (const z of [-1, 1]) k.box('main', 0.05, h - 0.02, 0.05, s * (w / 2 - 0.03), 0, z * (d / 2 - 0.04)); k.box('main', 0.02, 0.05, d - 0.1, s * (w / 2 - 0.03), 0.12, 0); }
+  };
+
+  const uTable = (k, w, d, h) => { // plateau sur deux cadres en U
+    k.box('main', w, 0.032, d, 0, h - 0.032, 0, 0.005);
+    for (const s of [-1, 1]) { const x = s * w * 0.36; for (const z of [-1, 1]) k.box('second', 0.045, h - 0.032, 0.045, x, 0, z * (d / 2 - 0.09)); for (const y of [0, h - 0.072]) k.box('second', 0.045, 0.04, d - 0.18, x, y, 0); }
+  };
+  // Chaise à assise et dossier rembourrés
+  const padChair = (k, w, d, h, sy) => chair(k, w, d, h, sy, zb => { k.box('main', w - 0.03, 0.05, d - 0.09, 0, sy - 0.02, 0.02, 0.022); const b = k.box('main', w - 0.09, h - sy - 0.13, 0.04, 0, 0, 0, 0.018); b.rotation.x = -0.1; b.position.set(0, sy + 0.11, zb + 0.025); });
+  const sledChair = (k, w, d, h) => { // coque sur piètement luge
+    const sy = 0.44;
+    for (const s of [-1, 1]) { const x = s * (w / 2 - 0.02), y = 0.012; k.rod('second', 0.011, [x, y, -d / 2 + 0.03], [x, y, d / 2 - 0.02]); k.rod('second', 0.011, [x, y, d / 2 - 0.02], [x - s * 0.04, sy, d / 2 - 0.09]); k.rod('second', 0.011, [x - s * 0.04, sy, d / 2 - 0.09], [x - s * 0.06, sy, -d / 2 + 0.14]); }
+    k.rod('second', 0.011, [-w / 2 + 0.02, 0.012, -d / 2 + 0.03], [w / 2 - 0.02, 0.012, -d / 2 + 0.03]);
+    k.box('main', w - 0.09, 0.03, d - 0.14, 0, sy, 0.02, 0.013); const l = h - sy - 0.04, b = k.box('main', w - 0.11, l, 0.024, 0, 0, 0, 0.011); b.rotation.x = -0.2; b.position.set(0, sy + 0.02, -d / 2 + 0.02 + Math.sin(0.2) * l);
   };
 
   // --- Modèles : [nom, largeur, profondeur, hauteur en cm, couleurs, dessin, options] ---
@@ -641,6 +655,39 @@ export function ikeaModels({ CATALOG, P, legs4, unit, shelves, bookRow, bedding,
     ikeaTarno: ['Petite table de balcon', 55, 54, 70, { main: P.bois('#a9764a', 'Plateau'), second: P.metal(NOIR, 'Pieds') }, (k, w, d, h) => { for (let i = 0; i < 6; i++) k.box('main', w, 0.018, d / 6 - 0.008, 0, h - 0.018, -d / 2 + d / 6 * (i + 0.5)); for (const z of [-1, 1]) { k.rod('second', 0.01, [-w / 2 + 0.03, 0, z * (d / 2 - 0.04)], [w / 2 - 0.06, h - 0.02, z * (d / 2 - 0.04)]); k.rod('second', 0.01, [w / 2 - 0.03, 0, z * (d / 2 - 0.06)], [-w / 2 + 0.06, h - 0.02, z * (d / 2 - 0.06)]); } }],
     ikeaTarnoChair: ['Chaise pliante de balcon', 39, 40, 79, CATALOG.foldingChair.parts, CATALOG.foldingChair.build],
     ikeaStackholmen: ['Tabouret de jardin en bois', 48, 35, 43, { main: P.bois('#a9764a', 'Bois') }, (k, w, d, h) => { for (let i = 0; i < 5; i++) k.box('main', w, 0.02, d / 5 - 0.01, 0, h - 0.02, -d / 2 + d / 5 * (i + 0.5)); legs4(k, 'main', w, d, h - 0.02, 0.04, 0.02, false); for (const z of [-1, 1]) k.box('main', w - 0.08, 0.04, 0.02, 0, h - 0.06, z * (d / 2 - 0.04)); }],
+
+    ikeaAlhult120: ['Table extensible sombre 120 (fermée)', 120, 80, 75, { main: P.bois('#5b4030', 'Plateau'), second: mur(NOIR, 'Pieds') }, (k, w, d, h) => table(k, w, d, h, { leg: 0.06, inset: 0.05 })],
+    ikeaAlhult170: ['Table extensible claire 170 (fermée)', 170, 80, 75, { main: P.bois('#a9764a', 'Plateau'), second: mur('#e3d8c4', 'Pieds') }, (k, w, d, h) => table(k, w, d, h, { leg: 0.06, inset: 0.05 })],
+    ikeaTonstad: ['Table extensible en chêne (fermée)', 140, 85, 75, { main: P.bois(CHENE, 'Plateau'), second: P.bois(CHENE, 'Pieds') }, (k, w, d, h) => table(k, w, d, h, { leg: 0.055, inset: 0.06, round: true })],
+    ikeaStrandtorp: ['Grande table extensible brune (fermée)', 150, 95, 75, { main: P.bois('#6b4a34', 'Plateau'), second: P.bois('#6b4a34', 'Pieds') }, (k, w, d, h) => table(k, w, d, h, { t: 0.035, leg: 0.08, inset: 0.05, apron: 0.09 })],
+    ikeaTjarkil: ['Très grande table extensible en noyer (fermée)', 180, 100, 75, { main: P.bois('#7a573c', 'Plateau'), second: mur(NOIR, 'Pieds') }, (k, w, d, h) => table(k, w, d, h, { leg: 0.07, inset: 0.07, round: true })],
+    ikeaKarskarTable: ['Table extensible en bois exotique (fermée)', 160, 90, 75, { main: P.bois('#a86f42', 'Plateau'), second: P.bois('#a86f42', 'Pieds') }, (k, w, d, h) => table(k, w, d, h, { leg: 0.07, inset: 0.04, apron: 0.09 })],
+    ikeaNasinge: ['Table extensible classique (fermée)', 130, 80, 75, { main: mur(BLANC, 'Plateau'), second: mur(BLANC, 'Pieds') }, (k, w, d, h) => table(k, w, d, h, { leg: 0.07, inset: 0.04, apron: 0.1 })],
+    ikeaSkalsta: ['Table à deux pieds en U', 140, 80, 75, { main: P.bois(CHENE, 'Plateau'), second: P.metal('#45484c', 'Pieds') }, uTable],
+    ikeaPinntorp: ['Table bicolore en pin', 125, 75, 75, { main: P.bois('#c08a52', 'Plateau'), second: mur(BLANC, 'Pieds') }, (k, w, d, h) => table(k, w, d, h, { leg: 0.065, inset: 0.05, apron: 0.09 })],
+    ikeaSkogstaSmall: ['Table en bois massif 160', 160, 81, 74, { main: P.bois('#9a6a42', 'Plateau'), second: P.metal('#1e1e1f', 'Pieds') }, uTable],
+    ikeaRosentorp: ['Table ronde extensible (fermée)', 110, 110, 75, { main: mur(BLANC, 'Plateau'), second: mur(BLANC, 'Pied') }, CATALOG.diningRound.build],
+    ikeaVihalsRound: ['Table ronde à 4 pieds', 107, 107, 75, { main: mur(BLANC, 'Table') }, roundLow()],
+    ikeaSkogstaHigh: ['Table haute en bois massif', 150, 74, 92, { main: P.bois('#9a6a42', 'Plateau'), second: P.metal('#1e1e1f', 'Pieds') }, uTable],
+    ikeaRonningeBar: ['Table de bar carrée en bouleau', 75, 75, 105, { main: P.bois(BOULEAU, 'Plateau'), second: P.bois(BOULEAU, 'Pieds') }, (k, w, d, h) => table(k, w, d, h, { leg: 0.045, inset: 0.04 })],
+    ikeaStensele: ['Table de bar ronde', 70, 70, 105, { main: mur('#45484c', 'Plateau'), second: P.metal('#45484c', 'Pied') }, (k, w, d, h) => { const c = k.cyl('main', w / 2, w / 2, 0.025, 0, h - 0.025, 0, 44); c.scale.z = d / w; k.cyl('second', 0.03, 0.03, h - 0.04, 0, 0.015, 0, 18); k.cyl('second', w * 0.32, w * 0.32, 0.018, 0, 0, 0, 40); }],
+
+    ikeaTobias: ['Chaise coque sur pied luge', 55, 56, 82, { main: { label: 'Coque', mat: 'plastique', color: '#3a3b3d', gloss: 0.4 }, second: P.metal('#1e1e1f', 'Pieds') }, sledChair],
+    ikeaPinntorpChair: ['Chaise en pin à dossier haut', 42, 49, 90, { main: P.bois('#c08a52', 'Assise et dossier'), second: P.bois('#c08a52', 'Pieds') }, (k, w, d, h) => chair(k, w, d, h, 0.45, zb => { for (let i = 0; i < 3; i++) k.box('main', w - 0.09, 0.06, 0.016, 0, h - 0.08 - i * 0.13, zb - 0.004 + i * 0.012, 0.004); })],
+    ikeaRonninge: ['Chaise en bouleau à dossier bas', 46, 49, 79, { main: P.bois(BOULEAU, 'Assise et dossier'), second: P.bois(BOULEAU, 'Pieds') }, (k, w, d, h) => chair(k, w, d, h, 0.45, zb => { for (let i = 0; i < 1; i++) k.box('main', w - 0.09, 0.12, 0.016, 0, h - 0.14 - i * 0, zb - 0.004 + i * 0.012, 0.004); })],
+    ikeaSkogstaChair: ['Chaise en bois massif à dossier haut', 46, 55, 94, { main: P.bois('#9a6a42', 'Assise et dossier'), second: P.bois('#9a6a42', 'Pieds') }, (k, w, d, h) => chair(k, w, d, h, 0.46, zb => { for (let i = 0; i < 2; i++) k.box('main', w - 0.09, 0.13, 0.016, 0, h - 0.15 - i * 0.2, zb - 0.004 + i * 0.012, 0.004); })],
+    ikeaTonstadChair: ['Chaise en chêne à assise en tissu', 42, 48, 88, { main: tissu('#ddd2bf', 'Assise et dossier'), second: P.bois(CHENE, 'Pieds') }, (k, w, d, h) => padChair(k, w, d, h, 0.47)],
+    ikeaKrylbo: ['Chaise enveloppante en tissu', 55, 51, 75, { main: tissu('#c9b79d', 'Assise et dossier'), second: P.metal(NOIR, 'Pieds') }, CATALOG.velvetChair.build],
+    ikeaVihalsFold: ['Chaise pliante simple', 43, 47, 80, { main: { label: 'Assise et dossier', mat: 'plastique', color: '#1e1e1f', gloss: 0.3 }, second: P.metal('#1e1e1f', 'Armature') }, CATALOG.foldingChair.build],
+    ikeaGronsta: ['Chaise à accoudoirs intérieur et extérieur', 59, 49, 78, { main: { label: 'Assise et dossier', mat: 'plastique', color: '#f2f1ec', gloss: 0.3 }, second: P.bois('#c08a52', 'Pieds') }, (k, w, d, h) => { chair(k, w - 0.06, d, h, 0.45, zb => k.box('main', w - 0.14, 0.2, 0.02, 0, h - 0.22, zb, 0.008)); for (const s of [-1, 1]) { k.box('second', 0.04, 0.025, d - 0.06, s * (w / 2 - 0.02), 0.65, 0.01, 0.006); k.rod('second', 0.014, [s * (w / 2 - 0.05), 0.42, d / 2 - 0.08], [s * (w / 2 - 0.02), 0.65, d / 2 - 0.06]); } }],
+
+    ikeaStig: ['Chaise de bar en métal 63', 40, 42, 90, { main: { label: 'Assise et dossier', mat: 'plastique', color: '#1e1e1f', gloss: 0.3 }, second: P.metal('#1e1e1f', 'Pieds') }, (k, w, d, h) => chair(k, w, d, h, 0.63, zb => { for (let i = 0; i < 1; i++) k.box('main', w - 0.09, 0.09, 0.016, 0, h - 0.11 - i * 0, zb - 0.004 + i * 0.012, 0.004); })],
+    ikeaBergmundBar: ['Chaise de bar rembourrée 62', 45, 48, 97, { main: tissu('#8f8f8c', 'Assise et dossier'), second: P.bois('#8a5f3e', 'Pieds') }, (k, w, d, h) => padChair(k, w, d, h, 0.62)],
+    ikeaDalfred: ['Tabouret de bar à vis en bois', 50, 50, 74, { main: P.bois(BOULEAU, 'Bouleau') }, (k, w, d, h) => { k.cyl('main', 0.15, 0.15, 0.035, 0, h - 0.035, 0, 36); k.cyl('main', 0.022, 0.022, 0.3, 0, h - 0.33, 0, 16); k.cyl('main', 0.07, 0.07, 0.035, 0, h - 0.2, 0, 24); for (const x of [-1, 1]) for (const z of [-1, 1]) k.rod('main', 0.017, [x * (w / 2 - 0.02), 0, z * (d / 2 - 0.02)], [x * 0.045, h - 0.18, z * 0.045]); const y = 0.24, q = 0.17 * w / 0.5; for (const e of [-1, 1]) { k.rod('main', 0.011, [-q, y, e * q], [q, y, e * q]); k.rod('main', 0.011, [e * q, y, -q], [e * q, y, q]); } }],
+    ikeaFranklin: ['Chaise de bar pliante 63', 50, 44, 95, { main: { label: 'Assise et dossier', mat: 'plastique', color: '#1e1e1f', gloss: 0.3 }, second: P.metal('#1e1e1f', 'Armature') }, (k, w, d, h) => { const sy = 0.63; for (const s of [-1, 1]) { const x = s * (w / 2 - 0.012); k.rod('second', 0.011, [x, 0, d / 2 - 0.012], [x, h, -d / 2 + 0.05]); k.rod('second', 0.011, [x - s * 0.025, 0, -d / 2 + 0.012], [x - s * 0.025, sy, d / 2 - 0.08]); } k.box('main', w - 0.08, 0.022, d * 0.6, 0, sy - 0.01, 0.02, 0.008); const b = k.box('main', w - 0.04, 0.12, 0.016, 0, 0, 0, 0.006); b.rotation.x = -0.35; b.position.set(0, h - 0.15, -d / 2 + 0.1); k.rod('second', 0.01, [-w / 2 + 0.012, 0.25, d / 2 - 0.1], [w / 2 - 0.012, 0.25, d / 2 - 0.1]); }],
+    ikeaJaninge: ['Tabouret de bar réglable sur pied', 42, 42, 84, { main: { label: 'Assise', mat: 'plastique', color: '#f2f1ec', gloss: 0.3 }, second: P.metal('#c9cacb', 'Pied') }, (k, w, d, h) => { const sy = h - 0.08; k.cyl('second', w / 2, w / 2, 0.02, 0, 0, 0, 44).scale.z = d / w; k.cyl('second', 0.026, 0.026, sy - 0.03, 0, 0.015, 0, 18); k.box('main', 0.38, 0.03, 0.34, 0, sy - 0.03, 0, 0.012); k.box('main', 0.36, 0.09, 0.025, 0, sy - 0.01, -0.158, 0.01); k.torus('second', 0.13, 0.009, 0, 0.28, 0.06); }],
+    ikeaGlenn: ['Tabouret de bar à dossier bas 66', 50, 48, 89, { main: { label: 'Assise et dossier', mat: 'plastique', color: '#f2f1ec', gloss: 0.4 }, second: P.metal('#c9cacb', 'Pieds') }, (k, w, d, h) => chair(k, w, d, h, 0.66, zb => { for (let i = 0; i < 1; i++) k.box('main', w - 0.09, 0.16, 0.016, 0, h - 0.18 - i * 0, zb - 0.004 + i * 0.012, 0.004); })],
+    ikeaNordviken: ['Chaise de bar en bois 75', 40, 48, 101, { main: P.bois(NOIR, 'Assise et dossier'), second: P.bois(NOIR, 'Pieds') }, (k, w, d, h) => chair(k, w, d, h, 0.75, zb => { for (let i = 0; i < 2; i++) k.box('main', w - 0.09, 0.05, 0.016, 0, h - 0.07 - i * 0.11, zb - 0.004 + i * 0.012, 0.004); })],
   };
 
   // Lit banquette : dossier et côtés pleins, tiroirs devant
