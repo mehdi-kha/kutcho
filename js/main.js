@@ -1894,13 +1894,15 @@ function openCatalog() {
         const cats = [...CATEGORIES.filter(([k]) => k !== 'perso' && !BRANDS.has(k)), CATEGORIES.find(([k]) => k === 'perso')], brands = CATEGORIES.filter(([k]) => BRANDS.has(k));
         const catCard = ([k, l]) => `<button class="card" data-cat="${k}">${k === 'perso' ? `<div class="ph">${icon('shape')}</div>` : `<img alt="" data-thumb="${CAT_IMG[k]}">`}<span>${l}</span></button>`;
         const room = focused || roomAt(controls.target.x, controls.target.z), ideas = room ? suggestionsFor(room, PLAN.draw).filter(t => CATALOG[t]) : [];
-        list.innerHTML = `${isEditable(PLAN) ? `<button class="shop plain" data-newroom>${icon('plan')}<span>Une pièce<small>Chambre, salle de bain, terrasse…</small></span><b class="caret">›</b></button>`
-            : `<div class="shop plain off">${icon('plan')}<span>Une pièce<small>Pas possible ici : ce plan n'a pas été dessiné dans Kutcho</small></span></div>`}
+        // Les catégories d'abord ; « une pièce » tient en une ligne au-dessus, pour qu'on la trouve sans défiler
+        list.innerHTML = `${isEditable(PLAN) ? `<button class="add-room" data-newroom>${icon('plan')}<span>Ajouter une pièce au plan</span><b class="caret">›</b></button>` : ''}
+          <div class="section"><h3>Par style de magasin</h3></div><div class="grid cats">${brands.map(catCard).join('')}</div><p class="hint">${NO_PARTNER}</p>
+          <div class="section"><h3>Par pièce</h3></div><div class="grid cats">${cats.map(catCard).join('')}</div>
+          <div class="section"><h3>Autrement</h3></div>
           <button class="shop" data-shop><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v8H3zM7 8v3M11 8v4M15 8v3M19 8v4"/></svg><span>Un meuble vu en magasin ?<small>Donne ses mesures et essaie-le ici</small></span><b class="caret">›</b></button>
           <button class="shop" data-guide>${icon('camera')}<span>Mes meubles actuels<small>Des photos et ton appli d'IA les remettent en place</small></span><b class="caret">›</b></button>
-          ${ideas.length ? `<div class="section"><h3>Idées · ${esc(room.name)}</h3></div><div class="grid">${ideas.map(t => card([t, CATALOG[t]])).join('')}</div>` : ''}
-          <div class="section"><h3>Par style de magasin</h3></div><p class="hint first">${NO_PARTNER}</p><div class="grid cats">${brands.map(catCard).join('')}</div>
-          <div class="section"><h3>Par pièce</h3></div><div class="grid cats">${cats.map(catCard).join('')}</div>`;
+          ${isEditable(PLAN) ? '' : `<div class="shop plain off">${icon('plan')}<span>Une pièce<small>Pas possible ici : ce plan n'a pas été dessiné dans Kutcho</small></span></div>`}
+          ${ideas.length ? `<div class="section"><h3>Idées · ${esc(room.name)}</h3></div><div class="grid">${ideas.map(t => card([t, CATALOG[t]])).join('')}</div>` : ''}`;
       } else {
         const sections = catalogSections(cat);
         list.innerHTML = `<div class="cat-head"><button class="btn back" data-cat="">‹ Catégories</button><h3>${CATEGORIES.find(([k]) => k === cat)[1]}</h3></div>
@@ -2838,7 +2840,7 @@ function openHelp() {
     <p><b>Bouger la vue</b>, comme dans Google Earth : un doigt pour te déplacer, deux doigts pour zoomer et tourner. Glisse deux doigts ensemble vers le haut pour voir de côté, vers le bas pour voir de dessus.</p>
     <p><b>Une pièce</b> : touche son nom pour t'en approcher, y ajouter un meuble, changer les murs ou le sol. <b>Entrer</b> te met debout dans la pièce : glisse un doigt pour regarder autour de toi, garde le doigt sur « Avancer » pour marcher.</p>
     <p><b>Plan</b> (à droite) : ${HOME} vu${LEVELS.length > 1 ? 'e' : ''} de dessus, pour placer précisément. La <b>boussole</b> remet la vue bien droite.</p>
-    <p><b>Ajouter une pièce</b> : « Ajouter », puis « Une pièce ». Tes meubles restent en place.</p>
+    <p><b>Ajouter une pièce</b> : « Ajouter », puis « Ajouter une pièce au plan ». Tes meubles restent en place.</p>
     <p><b>Étages</b> : ajoute-les avec ton initiale, puis « Modifier le plan ». Pose ensuite un escalier avec « Ajouter ». Pour changer d'étage, touche son numéro à droite, ou l'escalier.</p>
     <p><b>Déplacer un meuble</b> : touche-le, choisis <b>Déplacer</b>, fais-le glisser, puis <b>C'est bon</b>. Les distances s'affichent autour. Tant que tu n'as pas choisi, il ne bouge pas.</p>
     <p><b>Murs et portes</b> : touche un mur pour changer sa couleur, le déplacer ou y poser une porte ou une fenêtre. Touche une porte ou une fenêtre pour la changer. Le plan change alors dans toutes tes versions.</p>

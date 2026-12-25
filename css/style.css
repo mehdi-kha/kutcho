@@ -209,7 +209,11 @@ textarea { min-height: 150px; font-size: 16px; resize: vertical; }
 .search { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; background: var(--card); padding-bottom: 8px; }
 .search .i { position: absolute; left: 16px; pointer-events: none; }
 .search input { width: 100%; min-height: 54px; font: inherit; font-size: 17px; color: var(--ink); border: 0; border-radius: 27px; background: var(--fill); padding: 8px 16px 8px 50px; -webkit-appearance: none; appearance: none; }
-.grid.cats { margin-top: 2px; }
+.grid.cats { margin-top: 2px; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 14px 10px; }
+.cats .card { font-size: 15px; gap: 6px; hyphens: auto; -webkit-hyphens: auto; }
+.add-room { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px; text-align: left; font-size: 16px; font-weight: 600; }
+.add-room span { flex: 1; }
+.add-room + .section { margin-top: 10px; }
 .grid .ph { display: grid; place-items: center; }
 .grid .ph .i { width: 52px; height: 52px; stroke-width: 1.2; }
 .cat-head { display: flex; align-items: center; gap: 10px; }
