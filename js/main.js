@@ -1898,7 +1898,7 @@ function openCatalog() {
           <button class="shop" data-shop><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v8H3zM7 8v3M11 8v4M15 8v3M19 8v4"/></svg><span>Un meuble vu en magasin ?<small>Donne ses mesures et essaie-le ici</small></span><b class="caret">›</b></button>
           <button class="shop" data-guide>${icon('camera')}<span>Mes meubles actuels<small>Des photos et ton appli d'IA les remettent en place</small></span><b class="caret">›</b></button>
           ${ideas.length ? `<div class="section"><h3>Idées · ${esc(room.name)}</h3></div><div class="grid">${ideas.map(t => card([t, CATALOG[t]])).join('')}</div>` : ''}
-          <div class="section"><h3>Dans l'esprit des marques</h3></div><p class="hint first">${NO_PARTNER}</p><div class="grid cats">${brands.map(catCard).join('')}</div>
+          <div class="section"><h3>Par style de magasin</h3></div><p class="hint first">${NO_PARTNER}</p><div class="grid cats">${brands.map(catCard).join('')}</div>
           <div class="section"><h3>Par pièce</h3></div><div class="grid cats">${cats.map(catCard).join('')}</div>`;
       } else {
         const sections = catalogSections(cat);
