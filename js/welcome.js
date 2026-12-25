@@ -1,5 +1,5 @@
 // Accueil : connexion obligatoire avec un compte Google, puis premier projet.
-// Dès qu'un projet peut s'ouvrir avec ce compte (le sien ou un projet partagé), la page se recharge dessus.
+// Dès qu'un projet peut s'ouvrir avec ce compte (le sien, ou un projet partagé qu'on accepte), la page se recharge dessus.
 import * as projects from './projects.js';
 import * as cloud from './cloud.js';
 import * as install from './install.js';
@@ -43,15 +43,17 @@ const signOut = () => cloud.signOut().catch(() => setProblem('Déconnexion impos
 
 function showEmpty() {
   show(`<p>Bienvenue ${esc(user.name)}. Commence par dessiner ton appartement ou ta maison, à partir d'une photo du plan ou de ses mesures.</p>
+    ${projects.invitationsHtml(projectSync.invitations())}
     <button class="btn block primary" data-w="new">Créer mon projet</button>
     ${hasClaude ? '<button class="btn block" data-w="claude">Le créer avec Claude</button>' : ''}
     ${projects.hasOrphans() ? '<p class="welcome-note">Un aménagement fait avant les comptes est gardé sur cet appareil. Il s\'ouvrira avec le compte Google à qui il appartient.</p>' : ''}
-    <p class="hint">Quelqu'un partage son projet avec toi ? Donne-lui l'adresse ${esc(user.email)} : le projet s'ouvrira ici tout seul.</p>
+    <p class="hint">Quelqu'un partage son projet avec toi ? Donne-lui l'adresse ${esc(user.email)} : tu pourras l'ouvrir ici.</p>
     <button class="btn block" data-w="out">Changer de compte</button>`, {
     new: () => openPlanEditor({ toast: setProblem, onSave(plan, name) { const id = projects.createProject({ name, plan }); sessionStorage.setItem('sajun-home:nouveau', id); projects.openProject(id); } }),
     ...(hasClaude ? { claude: () => openClaude() } : {}),
     out: signOut,
   });
+  projects.bindInvitations(el, projectSync, setProblem);
   openHome(); watchHomes(host);
 }
 const host = { create: (plan, name) => projects.openProject(projects.createProject({ name, plan })) }, openHome = () => openWaiting(host);

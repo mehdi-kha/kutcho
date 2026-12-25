@@ -21,6 +21,7 @@ import { hasClaude, openClaude, openWaiting, catchLink, watchHomes } from './fro
 import { createWalls } from './walls.js';
 import { canRestore, restore } from './plan-edit.js';
 import { createSync } from './sync.js';
+import { clean } from './clean.js';
 import * as cloud from './cloud.js';
 import * as update from './update.js';
 import * as install from './install.js';
@@ -77,13 +78,14 @@ function migrate(st) {
     try { localStorage.setItem(`${BACKUP_KEY}-schema${from}`, JSON.stringify(st)); } catch {}
   }
   // schéma 1 → 2 : champs ajoutés au fil du temps (portes, sols, murs, créations)
-  st.customTypes ||= [];
+  st.customTypes = clean(st.customTypes || []);
   st.versions = st.versions.map(v => migrateVersion(v, from));
   st.schema = SCHEMA;
   return st;
 }
 // Une version seule (aussi utilisée pour celles qui arrivent de la base en ligne)
 function migrateVersion(v, from = 1) {
+  v = clean(v); // elle peut venir d'un projet partagé ou d'un fichier
   v.items ||= []; v.walls ||= {}; v.floors ||= defaultFloors(); v.doors ||= {};
   v.created ||= Date.now(); v.updated ||= v.created; v.name ||= 'Version';
   for (const it of v.items) { it.parts ||= {}; it.rot ||= 0; }
@@ -1542,7 +1544,7 @@ $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeM
 function swatches(color = '') {
   const c = color.toLowerCase(), isPal = PALETTE.some(([h]) => h === c);
   return PALETTE.map(([h, n]) => `<button class="sw ${h === c ? 'on' : ''}" style="background:${h}" data-color="${h}" title="${n}" aria-label="${n}"></button>`).join('')
-    + `<label class="sw custom ${isPal || !c ? '' : 'on'}" title="Autre couleur"><input type="color" value="${c || '#888888'}"></label>`;
+    + `<label class="sw custom ${isPal || !c ? '' : 'on'}" title="Autre couleur"><input type="color" value="${esc(c || '#888888')}"></label>`;
 }
 
 // Ce qui est choisi dans une rangée qui défile est visible dès l'ouverture
@@ -1553,7 +1555,7 @@ function showChosen(wrap) {
 function grainSection(spec) {
   const pic = (k, w) => {
     const on = k === (WOODS[spec.wood] ? spec.wood : ''), color = on || !k ? spec.color : w.color;
-    return `<button class="motif ${on ? 'on' : ''}" data-wood="${k}" aria-pressed="${on}"><span class="pic" style="background-color:${color};background-image:url(${patternPreview(w, { color })})"></span>${esc(w.label)}</button>`;
+    return `<button class="motif ${on ? 'on' : ''}" data-wood="${k}" aria-pressed="${on}"><span class="pic" style="background-color:${esc(color)};background-image:url(${patternPreview(w, { color })})"></span>${esc(w.label)}</button>`;
   };
   return `<div class="section"><h3>Veines du bois</h3>
       <div class="motifs">${pic('', { label: 'Simple', tex: MATERIALS.bois.tex, scale: 1, view: 0.6 })}${Object.entries(WOODS).map(([k, w]) => pic(k, w)).join('')}</div>
@@ -1571,7 +1573,7 @@ function materialEditor(spec, table, onChange, onCommit) {
         ${swatches(spec.color)}
       </div></div>
       <div class="section"><h3>Matière</h3><div class="row scroll mats">${Object.entries(table).map(([k, m]) =>
-        `<button class="chip ${spec.mat === k ? 'on' : ''}" data-mat="${k}"><span class="tex" style="background-color:${spec.color};${m.tex ? `background-image:url(${texturePreview(m.tex)})` : ''}"></span>${m.label}</button>`).join('')}</div></div>
+        `<button class="chip ${spec.mat === k ? 'on' : ''}" data-mat="${k}"><span class="tex" style="background-color:${esc(spec.color)};${m.tex ? `background-image:url(${texturePreview(m.tex)})` : ''}"></span>${m.label}</button>`).join('')}</div></div>
       ${spec.mat === 'bois' ? grainSection(spec) : ''}
       <div class="section"><h3>Reflets</h3><div class="slider"><span>Mat</span><input type="range" min="0" max="100" data-gloss value="${Math.round((spec.gloss ?? 0.3) * 100)}"><span>Brillant</span></div></div>`;
     ['.mats', '.motifs'].forEach((c, i) => { const el = wrap.querySelector(c); if (el && strips[i]) el.scrollLeft = strips[i]; });
@@ -1620,12 +1622,12 @@ function surfaceEditor(spec, table, onChange, onCommit) {
         <div class="row scroll groups" role="group" aria-label="Sorte de motif">${groups.map(k => `<button class="chip ${k === group ? 'on' : ''}" data-group="${k}" aria-pressed="${k === group}">${SURFACE_GROUPS[k]}</button>`).join('')}</div>
         <div class="motifs">${shown.map(([k, d]) => {
           const img = patternPreview(d, k === spec.mat ? spec : { color: spec.color });
-          return `<button class="motif ${d === def ? 'on' : ''}" data-mat="${k}" aria-pressed="${d === def}"><span class="pic" style="background-color:${spec.color}${img ? `;background-image:url(${img})` : ''}"></span>${esc(d.label)}</button>`;
+          return `<button class="motif ${d === def ? 'on' : ''}" data-mat="${k}" aria-pressed="${d === def}"><span class="pic" style="background-color:${esc(spec.color)}${img ? `;background-image:url(${img})` : ''}"></span>${esc(d.label)}</button>`;
         }).join('')}</div></div>
       <div class="section"><h3>Couleur <span style="text-transform:none;letter-spacing:0">· ${color ? esc(colorName(color)) : 'automatique'}</span></h3>
         ${has2 ? `<div class="row two" role="group" aria-label="Couleur à changer">
-          <button class="chip ${second ? '' : 'on'}" data-second="" aria-pressed="${!second}"><span class="dot" style="background:${spec.color}"></span>Fond</button>
-          <button class="chip ${second ? 'on' : ''}" data-second="1" aria-pressed="${second}">${spec.color2 ? `<span class="dot" style="background:${spec.color2}"></span>` : ''}${esc(def.second === 'Fond' ? 'Entre les lattes' : def.second)}</button>
+          <button class="chip ${second ? '' : 'on'}" data-second="" aria-pressed="${!second}"><span class="dot" style="background:${esc(spec.color)}"></span>Fond</button>
+          <button class="chip ${second ? 'on' : ''}" data-second="1" aria-pressed="${second}">${spec.color2 ? `<span class="dot" style="background:${esc(spec.color2)}"></span>` : ''}${esc(def.second === 'Fond' ? 'Entre les lattes' : def.second)}</button>
           ${second && spec.color2 ? '<button class="chip" data-auto="1">Automatique</button>' : ''}</div>` : ''}
         <div class="swatches">${swatches(color)}</div></div>
       ${def.cell ? `<div class="section"><h3>Personnaliser le motif</h3>
@@ -1709,8 +1711,8 @@ function openItemSheet() {
         ${parts.length ? '<p class="hint first" id="scope"></p>' : ''}
         ${parts.length > 1 ? `<div class="part-list" role="group" aria-label="Quelle partie ?">${parts.map(p => {
           const spec = partSpec(item, p), isBase = p === base;
-          return `<button class="part ${p === sheetState.part ? 'on' : ''}" data-part="${p}" aria-pressed="${p === sheetState.part}">
-            <span class="dot" style="background:${spec.color}"></span>
+          return `<button class="part ${p === sheetState.part ? 'on' : ''}" data-part="${esc(p)}" aria-pressed="${p === sheetState.part}">
+            <span class="dot" style="background:${esc(spec.color)}"></span>
             <span class="pname">${isBase ? 'Couleur de base' : esc(partLabel(item, p))}<small>${isBase ? esc(partLabel(item, p)) : followsBase(item, p) ? 'Comme la base' : esc(colorName(spec.color))}</small></span></button>`;
         }).join('')}</div>` : ''}
         <div id="mat-ed">${parts.length ? '' : '<p class="hint">Les couleurs de ce meuble ne se changent pas.</p>'}</div>
@@ -2171,13 +2173,13 @@ function openVersions() {
     const list = [...store.versions].sort((a, b) => b.updated - a.updated);
     body.innerHTML = `
       <div class="list">${list.map(v => `
-        <div class="li ${v.id === store.currentId ? 'on' : ''}" data-open="${v.id}">
+        <div class="li ${v.id === store.currentId ? 'on' : ''}" data-open="${esc(v.id)}">
           <div class="grow"><div class="t">${v.id === store.currentId ? '✓ ' : ''}${esc(v.name)}</div><div class="s">${v.items.length} meuble${v.items.length > 1 ? 's' : ''} · ${fmtDate(v.updated)}</div></div>
           ${menuButton(v.id)}
         </div>
         ${sheetState.menu === v.id ? `<div class="menu">
-          <button class="btn" data-ren="${v.id}">${icon('pen')}Renommer</button><button class="btn" data-dup="${v.id}">${icon('copy')}Copier</button>
-          <button class="btn" data-exp="${v.id}">${icon('send')}Envoyer en fichier</button><button class="btn danger" data-del="${v.id}">${icon('bin')}Supprimer</button></div>` : ''}`).join('')}</div>
+          <button class="btn" data-ren="${esc(v.id)}">${icon('pen')}Renommer</button><button class="btn" data-dup="${esc(v.id)}">${icon('copy')}Copier</button>
+          <button class="btn" data-exp="${esc(v.id)}">${icon('send')}Envoyer en fichier</button><button class="btn danger" data-del="${esc(v.id)}">${icon('bin')}Supprimer</button></div>` : ''}`).join('')}</div>
       <div class="section"><h3>Nouvelle version</h3>
         <button class="btn block primary" data-new="dup">${icon('copy')}Copier la version actuelle</button>
         <div class="row" style="margin-top:8px">
@@ -2396,10 +2398,17 @@ const sync = createSync({
     if (versions.size || creations.size) refreshSheet();
   },
 }, cloud.projectSpace(projects.currentId));
+const announced = new Set(); // partages déjà signalés depuis l'ouverture
 const projectSync = projects.createProjectSync({
   schema: SCHEMA, isBusy,
   status(s) { cloudStatus = s; if (['lost', 'other'].includes(s)) sync.stop(); showCloud(); },
-  changed() { if (['projects', 'share'].includes(sheetState.mode)) refreshSheet(); },
+  changed() {
+    if (['projects', 'share'].includes(sheetState.mode)) refreshSheet();
+    showCloud();
+    const fresh = projectSync.invitations().filter(p => !announced.has(p.id)); if (!fresh.length) return;
+    fresh.forEach(p => announced.add(p.id));
+    if (sheetState.mode !== 'projects') toast(`${fresh[0].proprietaire} partage un projet avec toi. Touche ton initiale en haut à droite pour répondre.`, 6000);
+  },
   ready: () => sync.start(),
   leave: id => goToProject(id),
 }, cloud);
@@ -2419,7 +2428,7 @@ function bareVersion(v) {
 }
 function showCloud() {
   // rien à signaler quand tout va bien ; le détail est dans le panneau du profil
-  $('#cloud-state').textContent = STATUS[cloudStatus]?.[0] || '';
+  $('#cloud-state').textContent = STATUS[cloudStatus]?.[0] || projectSync.invitations().length || '';
   $('#avatar').textContent = (cloudUser?.name || projects.account || '?').trim()[0].toUpperCase();
   const el = $('#sheet-body .account');
   if (el) el.outerHTML = accountHtml();
@@ -2464,7 +2473,7 @@ function openProjects() {
       return a === 'local' ? 'Sur ce téléphone seulement' : a === 'lost' ? 'N\'est plus partagé avec toi'
         : !projectSync.isOwner(p) ? `Partagé par ${p.proprietaire}` : others ? `Partagé avec ${others} personne${others > 1 ? 's' : ''}` : 'Enregistré en ligne';
     };
-    body.innerHTML = `${accountHtml()}
+    body.innerHTML = `${accountHtml()}${projects.invitationsHtml(projectSync.invitations())}
       <div class="section"><h3>Mes projets</h3>
       <div class="list">${projects.allProjects().filter(p => p.plan && projects.isMine(p)).map(p => `
         <div class="li ${p.id === projects.currentId ? 'on' : ''}" data-p="${esc(p.id)}">
@@ -2498,6 +2507,7 @@ function openProjects() {
         <p class="hint">Importer ou récupérer ajoute des versions, sans rien effacer.</p></details>
         <p class="hint">${NO_PARTNER}</p>
       <button class="btn block" data-cloud="out" style="margin-top:18px">Se déconnecter</button>`;
+    projects.bindInvitations(body, projectSync, msg => toast(msg, 3500));
     bindMenus(body); bindFiles(body); install.offer(body.querySelector('.set-install'));
     body.querySelector('[data-snap]').onchange = e => setSnap(e.target.checked);
     const og = body.querySelector('[data-origin]'); if (og) og.onclick = () => { closeSheet(); keepPlan(restore(PLAN), 'Les murs d\'origine sont revenus'); };

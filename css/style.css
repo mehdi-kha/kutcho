@@ -537,3 +537,8 @@ details > summary { cursor: pointer; font-weight: 600; font-size: 17px; padding:
 .gd.fc textarea { min-height: 176px; }
 .fc-photos { display: flex; gap: 12px; margin: 8px 0; } .fc-photos figure { flex: 1; max-width: 220px; margin: 0; } .fc-photos svg { display: block; width: 100%; } .fc-photos figcaption { margin-top: 6px; font-size: 15px; line-height: 1.35; }
 .fc details { margin-top: 12px; font-size: 15px; } .fc summary { min-height: 44px; display: flex; align-items: center; color: var(--muted); cursor: pointer; }
+
+/* Un projet que quelqu'un veut partager */
+.invite { background: var(--fill); border-radius: 18px; padding: 14px 16px; margin-bottom: 12px; text-align: left; }
+.invite p { margin: 0 0 10px; font-size: 15px; overflow-wrap: anywhere; }
+.invite .btn:not(.primary) { background: var(--card); }

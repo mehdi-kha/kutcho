@@ -14,6 +14,8 @@
 //
 // Ouvrir un projet recharge la page : PLAN et storeKey ne changent pas pendant une session.
 // Si aucun projet ne peut s'ouvrir avec ce compte, PLAN est indéfini et l'accueil s'affiche (welcome.js).
+import { clean, isSafeId } from './clean.js';
+
 // Format des données : à augmenter quand il change, avec une étape dans migrate() (main.js)
 export const SCHEMA = 2;
 const INDEX = 'sajun-home:projets', FIRST_KEY = 'sajun-home:v1', ACCOUNT = 'sajun-home:compte', FIRST_NAME = 'Mon appartement';
@@ -48,7 +50,7 @@ if (opened) initial.currentId = opened.id;
 delete initial.trash; write(initial);
 export const currentId = opened?.id;
 export const storeKey = opened?.key;
-export const PLAN = opened?.plan;
+export const PLAN = clean(opened?.plan);
 export const allProjects = () => read().list;
 export const project = id => read().list.find(p => p.id === id);
 export const current = () => project(currentId) || opened;
@@ -103,11 +105,14 @@ export function createProjectSync(app, cloud, { retry = 15000 } = {}) {
     if (!p.pending?.includes('nom')) p.nom = doc.nom;
     if (!p.pending?.includes('plan')) {
       const before = JSON.stringify(p.plan ?? null);
-      if ((doc.plan ?? 'null') !== before) { p.plan = JSON.parse(doc.plan ?? 'null'); planChanged = true; }
+      if ((doc.plan ?? 'null') !== before) { p.plan = clean(JSON.parse(doc.plan ?? 'null')); planChanged = true; }
     }
     Object.assign(p, { membres: doc.membres, proprietaire: doc.proprietaire, rev: doc.rev });
     return planChanged;
   }
+  // Un projet partagé par quelqu'un d'autre n'arrive sur l'appareil qu'une fois accepté
+  const mayArrive = (id, doc) => isSafeId(id) && doc.proprietaire === email;
+  const invited = (id, doc) => isSafeId(id) && !doc.deleted && doc.proprietaire !== email && doc.membres.includes(email) && (doc.schema || 1) <= app.schema && !project(id);
   // Les projets d'avant les comptes n'ont pas leur plan : il arrive avec le projet en ligne marqué `integre`.
   // Chez sa propriétaire, les versions de l'appareil rejoignent ce projet ; ailleurs elles restent à part.
   function adoptOrphans() {
@@ -137,7 +142,7 @@ export function createProjectSync(app, cloud, { retry = 15000 } = {}) {
         const p = x.list.find(q => q.id === id);
         if (doc.deleted) { if (p) removed.push(id); continue; }
         if ((doc.schema || 1) > app.schema) continue;
-        if (!p) { const n = { id, key: `sajun-home:p:${id}`, plan: null }; apply(n, doc); x.list.push(n); }
+        if (!p) { if (!mayArrive(id, doc)) continue; const n = { id, key: `sajun-home:p:${id}`, plan: null }; apply(n, doc); x.list.push(n); }
         else if (p.rev !== doc.rev && apply(p, doc) && id === currentId) reload = true;
       }
     });
@@ -221,6 +226,16 @@ export function createProjectSync(app, cloud, { retry = 15000 } = {}) {
   }
   return {
     start, stop, access, localChange: () => { if (remote) schedule(); },
+    invitations: () => [...remote || []].filter(([id, doc]) => invited(id, doc)).map(([id, doc]) => ({ id, nom: String(doc.nom), proprietaire: String(doc.proprietaire) })),
+    async accept(id) {
+      const doc = remote?.get(id); if (!doc || !invited(id, doc)) throw new Error('partage absent');
+      mutate(x => { const p = { id, key: `sajun-home:p:${id}`, plan: null }; apply(p, doc); x.list.push(p); });
+      await app.leave(id);
+    },
+    async refuse(id) {
+      await change(id, d => ({ ...d, membres: d.membres.filter(m => m !== email) }));
+      remote?.delete(id); schedule(0);
+    },
     isOwner: p => !p.rev || p.proprietaire === email,
     invite: (id, mail) => change(id, d => ({ ...d, membres: [...new Set([...d.membres, mail])] })),
     removeMember: (id, mail) => change(id, d => ({ ...d, membres: d.membres.filter(m => m !== mail) })),
@@ -232,4 +247,17 @@ export function createProjectSync(app, cloud, { retry = 15000 } = {}) {
       if (id === currentId) app.leave(); else app.changed();
     },
   };
+}
+
+// --- Les projets que d'autres veulent partager : rien ne s'ouvre sans accord ---
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const invitationsHtml = list => list.map(p => `<div class="invite" data-invite="${esc(p.id)}"><p><b>${esc(p.proprietaire)}</b> veut partager « ${esc(p.nom)} » avec toi. Accepte seulement si tu connais cette personne.</p>
+  <div class="ends"><button class="btn" data-answer="refuse">Refuser</button><button class="btn primary" data-answer="accept">Accepter</button></div></div>`).join('');
+export function bindInvitations(el, sync, say) {
+  el.querySelectorAll('[data-answer]').forEach(b => b.onclick = async () => {
+    const box = b.closest('[data-invite]'), btns = box.querySelectorAll('button');
+    btns.forEach(x => { x.disabled = true; });
+    try { await sync[b.dataset.answer](box.dataset.invite); }
+    catch (e) { console.warn('partage', e); say('Impossible pour le moment, vérifie ta connexion'); btns.forEach(x => { x.disabled = false; }); }
+  });
 }
