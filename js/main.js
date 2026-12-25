@@ -22,6 +22,7 @@ import { canRestore, restore } from './plan-edit.js';
 import { createSync } from './sync.js';
 import * as cloud from './cloud.js';
 import * as update from './update.js';
+import * as install from './install.js';
 
 const { PLAN } = projects; // le plan du projet ouvert
 // Les étages, du plus bas au plus haut (un seul pour un appartement). `level` est celui qu'on regarde et qu'on
@@ -2440,6 +2441,8 @@ function openProjects() {
         <div class="row"><button class="chip" data-doors="open">Ouvrir</button><button class="chip" data-doors="close">Fermer</button></div></div>
       <div class="section"><h3>Réglages</h3>
         <label class="li switch"><span class="grow"><span class="t">Aimant</span><span class="s">Les meubles se collent aux murs et s'alignent</span></span><input type="checkbox" role="switch" data-snap ${snapOn ? 'checked' : ''}></label>
+        <div class="set-install" hidden><button class="btn block" data-install>${icon('save')}Installer l'appli</button></div>
+        <button class="btn block" data-shareapp>${icon('send')}Partager l'appli</button><p class="hint" style="margin-bottom:12px">Envoie le lien de Kutcho. Tes projets restent à toi.</p>
         <button class="btn block" data-help>${icon('help')}Mode d'emploi</button>
         <div class="li app-version"><div class="grow"><div class="t">Version de l'app</div><div class="s">${esc(update.label())}</div><div class="s" data-update-state role="status">${updateState}</div></div>
           <button class="btn small" data-update>Mettre à jour</button></div></div>
@@ -2449,12 +2452,13 @@ function openProjects() {
         ${localStorage.getItem(BACKUP_KEY) ? '<button class="btn block" data-x="restore">Récupérer la dernière session</button>' : ''}
         <p class="hint">Importer ou récupérer ajoute des versions, sans rien effacer.</p></details>
       <button class="btn block" data-cloud="out" style="margin-top:18px">Se déconnecter</button>`;
-    bindMenus(body); bindFiles(body);
+    bindMenus(body); bindFiles(body); install.offer(body.querySelector('.set-install'));
     body.querySelector('[data-snap]').onchange = e => setSnap(e.target.checked);
     const og = body.querySelector('[data-origin]'); if (og) og.onclick = () => { closeSheet(); keepPlan(restore(PLAN), 'Les murs d\'origine sont revenus'); };
     const ep = body.querySelector('[data-editplan]'); if (ep) ep.onclick = () => editPlan();
     body.querySelectorAll('[data-wm]').forEach(b => b.onclick = () => { wallMode = b.dataset.wm; localStorage.setItem('sajun-home:walls', wallMode); dirty = true; refreshSheet(); });
     body.querySelectorAll('[data-doors]').forEach(b => b.onclick = () => { setAllDoors(b.dataset.doors === 'close'); toast(b.dataset.doors === 'close' ? 'Portes fermées' : 'Portes ouvertes', 3000, true); });
+    body.querySelector('[data-shareapp]').onclick = shareApp;
     body.querySelector('[data-help]').onclick = openHelp;
     body.querySelector('[data-update]').onclick = updateNow;
     bindAccount(body);
@@ -2563,6 +2567,12 @@ function shareProject(p) {
   else if (a === 'local') toast(p.id === projects.currentId ? 'Le projet s\'enregistre en ligne, réessaie dans un instant' : 'Ouvre d\'abord ce projet pour l\'enregistrer en ligne', 3500);
   else toast('Ce projet n\'est pas accessible avec ce compte', 3500);
 }
+// Le lien de Kutcho, sans rien du projet ouvert
+function shareApp() {
+  const url = location.origin + location.pathname, copy = () => navigator.clipboard ? navigator.clipboard.writeText(url).then(() => toast('Lien copié'), () => toast(url, 6000)) : toast(url, 6000);
+  if (!navigator.share) return copy();
+  navigator.share({ title: 'Kutcho', text: 'Dessine ton logement et imagine son aménagement en 3D.', url }).catch(e => { if (e.name !== 'AbortError') copy(); });
+}
 function openShare(id) {
   openSheet('share', 'Partager le projet', body => {
     const p = projects.project(id); if (!p) return closeSheet();
@@ -2585,11 +2595,7 @@ function openShare(id) {
     body.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
       if (confirm(`Retirer ${b.dataset.rm} du projet ?`)) act(projectSync.removeMember(id, b.dataset.rm));
     });
-    body.querySelector('[data-link]').onclick = () => {
-      const url = location.origin + location.pathname;
-      if (navigator.share) navigator.share({ title: document.title, url }).catch(() => {});
-      else navigator.clipboard?.writeText(url).then(() => toast('Lien copié'), () => toast(url, 6000));
-    };
+    body.querySelector('[data-link]').onclick = shareApp;
   });
 }
 
@@ -2870,6 +2876,7 @@ resetHistory();
 drawLevelPicker();
 setView('3d', null, 0);
 startCloud();
+install.offer($('#install-bar'), { bar: true });
 if (update.justUpdated()) toast('Kutcho a été mis à jour');
 if (sessionStorage.getItem(NEW) === projects.currentId) { sessionStorage.removeItem(NEW); setTimeout(openMoveIn, 600); }
 else if (openWaiting({ create: (plan, name) => goToProject(projects.createProject({ name, plan })) })) {} // une maison préparée avec Claude
