@@ -72,6 +72,7 @@ L'app ouverte ou installée compare ensuite `version.json` à sa propre version 
 | `js/catalog.js` | Le catalogue de meubles (formes générées par code). |
 | `js/ikea.js` | Les meubles inspirés d'IKEA (aucun nom de marque affiché) et leurs mesures. Test : `node tests/ikea.test.mjs`. |
 | `js/marques.js` | Les meubles inspirés de marques françaises : aucun nom de marque affiché, mesures du modèle, dessin générique du catalogue. Les règles à suivre et la mention « aucun partenariat » y sont. Test : `node tests/marques.test.mjs`. |
+| `js/search-names.js` | Les noms de magasins et de modèles que la recherche comprend sans les afficher. |
 | `js/materials.js` | Matières, textures procédurales et nuancier. |
 | `js/patterns.js` | Le dessin des motifs de sols et de murs. Pour en ajouter un : une fonction ici, une ligne dans `materials.js`. |
 | `js/apartment.js` | Construction 3D des murs, sols, portes et fenêtres, et format d'un plan. |
