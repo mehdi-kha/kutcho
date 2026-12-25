@@ -279,12 +279,12 @@ export function build(state) {
         for (const { seg, p, o } of done) {
           const mine = [seg.plus, seg.minus].find(e => e && e.room.id === room.id && e.id === w.e.id); if (!mine) continue;
           const mid = w.dist(alongOn(w.e, ...pointOn(seg, p))), to = other(seg, room.id)?.room, kind = o.type === 'window' ? (o.sill ?? 0.9) > 0.05 ? 'window' : 'french window' : o.type === 'door' ? 'door' : 'passage';
-          R.openings.push({ type: o.type, wall: w, lo: mid - o.width / 2, hi: mid + o.width / 2, sill: o.sill || 0, height: o.height, says: `${kind}${to ? ` to ${to.name}` : o.type === 'door' ? ' to outside' : ''}` });
+          R.openings.push({ type: o.type, wall: w, lo: mid - o.width / 2, hi: mid + o.width / 2, sill: o.sill || 0, height: o.height, to: to?.name || '', says: `${kind}${to ? ` to ${to.name}` : o.type === 'door' ? ' to outside' : ''}` });
         }
         for (const s of segs) if (s.open) {
           const mine = [s.plus, s.minus].find(e => e.room.id === room.id && e.id === w.e.id); if (!mine) continue;
           const [a, b] = [s.lo, s.hi].map(p => clamp(w.dist(alongOn(w.e, ...pointOn(s, p))), 0, w.len)).sort((x, y) => x - y);
-          R.openings.push({ type: 'open', wall: w, lo: a, hi: b, sill: 0, height: draw.wallHeight, says: `no wall, open to ${other(s, room.id).room.name}` });
+          R.openings.push({ type: 'open', wall: w, lo: a, hi: b, sill: 0, height: draw.wallHeight, to: other(s, room.id).room.name, says: `no wall, open to ${other(s, room.id).room.name}` });
         }
       }
       const k = keyOf(room.name); if (rooms.has(k)) continue; // deux pièces du même nom venues de Kutcho : la première compte
