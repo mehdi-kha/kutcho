@@ -23,6 +23,16 @@ for (const [cat, name, pic] of FRENCH_BRANDS) {
   assert(!catalogSections(cat).some(([title]) => title === 'Autres'));
 }
 
+// La recherche connaît les vrais noms, mais l'écran ne les montre jamais
+const { hiddenNames, namedKeys } = await import('../js/search-names.js');
+const branded = Object.keys(CATALOG).filter(t => BRANDS.has(CATALOG[t].cat));
+assert.deepEqual(namedKeys().sort(), branded.sort());
+const plain = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+for (const t of branded) {
+  const shown = plain(`${CATALOG[t].label} ${BRANDS.get(CATALOG[t].cat)[0]}`).split(/[^a-z0-9]+/);
+  for (const w of plain(hiddenNames(t, CATALOG[t].cat)).split(' ').slice(1)) assert(!shown.includes(w), `${t} : « ${w} » est affiché`);
+}
+
 const mat = new THREE.MeshBasicMaterial(), bad = [];
 for (const t of keys) {
   const def = CATALOG[t], used = new Set();

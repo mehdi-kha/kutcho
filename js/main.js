@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as projects from './projects.js';
 import { CATALOG, CATEGORIES, BRANDS, NO_PARTNER, FIXED, buildFurniture, catalogSections, registerCustom, unregisterCustom } from './catalog.js';
 import { MATERIALS, FLOOR_MATERIALS, WALL_MATERIALS, SURFACE_GROUPS, PATTERN_KEYS, PALETTE, makeMaterial, colorName, glossName, texturePreview, patternPreview, describeSurface, cellSize } from './materials.js';
+import { hiddenNames } from './search-names.js';
 import { ACCENT, LIFT } from './theme.js';
 import { icon } from './icons.js';
 import { buildApartment, DEFAULT_WALL, polygonArea, planBounds, openingKey } from './apartment.js';
@@ -1887,7 +1888,7 @@ function openCatalog() {
       thumbQueue = []; // les vignettes de la page d'avant ne servent plus
       if (query) {
         const found = searchCatalog(query);
-        list.innerHTML = found.length ? `<div class="grid">${found.map(card).join('')}</div>`
+        list.innerHTML = found.length ? `${found.some(x => x.byName) ? `<p class="hint first">Meubles aux mesures proches. ${NO_PARTNER}</p>` : ''}<div class="grid">${found.map(x => card(x.e)).join('')}</div>`
           : `<p class="hint">Rien trouvé pour « ${esc(query)} ». Essaie un mot plus simple, ou fabrique-le toi-même.</p><button class="btn block" data-new="1">${icon('shape')}Créer un meuble</button>`;
       } else if (!cat) {
         const cats = [...CATEGORIES.filter(([k]) => k !== 'perso' && !BRANDS.has(k)), CATEGORIES.find(([k]) => k === 'perso')], brands = CATEGORIES.filter(([k]) => BRANDS.has(k));
@@ -1898,7 +1899,7 @@ function openCatalog() {
           <button class="shop" data-shop><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v8H3zM7 8v3M11 8v4M15 8v3M19 8v4"/></svg><span>Un meuble vu en magasin ?<small>Donne ses mesures et essaie-le ici</small></span><b class="caret">›</b></button>
           <button class="shop" data-guide>${icon('camera')}<span>Mes meubles actuels<small>Des photos et ton appli d'IA les remettent en place</small></span><b class="caret">›</b></button>
           ${ideas.length ? `<div class="section"><h3>Idées · ${esc(room.name)}</h3></div><div class="grid">${ideas.map(t => card([t, CATALOG[t]])).join('')}</div>` : ''}
-          <div class="section"><h3>Dans l'esprit des marques</h3></div><p class="hint first">${NO_PARTNER}</p><div class="grid cats">${brands.map(catCard).join('')}</div>
+          <div class="section"><h3>Par style de magasin</h3></div><p class="hint first">${NO_PARTNER}</p><div class="grid cats">${brands.map(catCard).join('')}</div>
           <div class="section"><h3>Par pièce</h3></div><div class="grid cats">${cats.map(catCard).join('')}</div>`;
       } else {
         const sections = catalogSections(cat);
@@ -1964,21 +1965,23 @@ let searchIndex = null;
 function searchCatalog(query) {
   searchIndex ||= CATEGORIES.filter(([k]) => k !== 'perso').flatMap(([k, label]) => catalogSections(k).flatMap(([title, types]) => types.map(([t, d]) => {
     const name = wordsOf(d.label);
-    return { e: [t, d], name, other: [...wordsOf(title), ...wordsOf(label)], syn: SYNONYMS.flatMap(([typed, names]) => names.some(n => new RegExp(`^${n}s?\\b`).test(plain(d.label))) ? typed : []) };
+    return { e: [t, d], name, hidden: wordsOf(hiddenNames(t, k)), other: [...wordsOf(title), ...wordsOf(label)], syn: SYNONYMS.flatMap(([typed, names]) => names.some(n => new RegExp(`^${n}s?\\b`).test(plain(d.label))) ? typed : []) };
   })));
-  const mine = (catalogSections('perso')[0]?.[1] || []).map(e => ({ e, name: wordsOf(e[1].label), other: ['perso'], syn: [] }));
+  const mine = (catalogSections('perso')[0]?.[1] || []).map(e => ({ e, name: wordsOf(e[1].label), hidden: [], other: ['perso'], syn: [] }));
   const small = new Set(['a', 'de', 'du', 'des', 'la', 'le', 'les', 'un', 'une', 'd', 'l', 'pour', 'en', 'et']);
   const asked = wordsOf(query).filter((w, i, all) => !small.has(w) || all.length === 1);
   if (!asked.length) return [];
   const find = near => [...mine, ...searchIndex].map(x => {
-    let score = 0;
+    let score = 0, byName = false;
     for (const w of asked) {
       const i = x.name.findIndex(n => n.startsWith(w));
       if (i >= 0) score += i ? 2 : 3; else if (x.syn.some(n => n.startsWith(w))) score += 2.5; else if (x.other.some(n => n.startsWith(w))) score += 1;
-      else if (near && [...x.name, ...x.other].some(n => closeTo(w, n))) score += 0.5; else return null;
+      else if (x.hidden.some(n => n === w || w.length > 3 && n.startsWith(w))) { score += 1; byName = true; }
+      else if (near && [...x.name, ...x.other].some(n => closeTo(w, n))) score += 0.5;
+      else if (near && x.hidden.some(n => closeTo(w, n))) { score += 0.5; byName = true; } else return null;
     }
-    return { e: x.e, score };
-  }).filter(Boolean).sort((a, b) => b.score - a.score).map(x => x.e);
+    return { e: x.e, score, byName };
+  }).filter(Boolean).sort((a, b) => b.score - a.score);
   const exact = find(false);
   return exact.length ? exact : find(true); // rien trouvé : on accepte une faute de frappe
 }
