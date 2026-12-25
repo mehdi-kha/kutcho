@@ -14,6 +14,7 @@ Aucune installation, aucune IA dans l'app : tout tourne dans le navigateur. Il f
 - **Partager l'appli** : dans les réglages, envoie le lien de Kutcho (pas ses projets).
 - **Pensée pour l'iPhone** : respecte l'encoche, pas de zoom intempestif, plan présenté « debout » en portrait, résolution 3D qui s'adapte si le téléphone rame.
 - **Personnaliser** chaque meuble : matière (tissu, velours, cuir, bois, laqué, métal, verre, marbre, rotin…), couleur et curseur « mat ↔ brillant », dimensions au centimètre.
+- **Choisir le bois** d'un meuble (« Couleurs », matière « Bois ») : chêne, noyer, pin, bois brut ou contreplaqué, veines plus ou moins larges, horizontales ou verticales.
 - **Couleur de base et couleurs différentes** : la couleur de base colore le meuble ; chaque partie (pieds, poignées, plateau…) peut la suivre ou avoir une couleur différente.
 - **Enlever les poignées** des meubles qui en ont.
 - **Repeindre** les murs (chaque face séparément) et changer les sols : une soixantaine de motifs en images (parquets, carrelages, carreaux de ciment, papiers peints…).
@@ -75,6 +76,7 @@ L'app ouverte ou installée compare ensuite `version.json` à sa propre version 
 | `js/search-names.js` | Les noms de magasins et de modèles que la recherche comprend sans les afficher. |
 | `js/materials.js` | Matières, textures procédurales et nuancier. |
 | `js/patterns.js` | Le dessin des motifs de sols et de murs. Pour en ajouter un : une fonction ici, une ligne dans `materials.js`. |
+| `js/woods.js` | Le dessin des veines de bois des meubles. Pour en ajouter : une fonction ici, une ligne dans `WOODS` (`materials.js`). Test : `node tests/woods.test.mjs`. |
 | `js/apartment.js` | Construction 3D des murs, sols, portes et fenêtres, et format d'un plan. |
 | `js/walls.js` | Changer un mur, une porte ou une fenêtre en les touchant dans la 3D. |
 | `js/plan-edit.js` | Les changements de plan eux-mêmes, murs en biais compris. Tests : `node tests/plan-edit.test.mjs`. |
