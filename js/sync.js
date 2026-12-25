@@ -1,3 +1,5 @@
+import { clean, isSafeId } from './clean.js';
+
 // Synchronisation des versions et des créations entre l'appareil et la base en ligne.
 //
 // Principes :
@@ -55,7 +57,7 @@ export function createSync(app, cloud, { delay = 1500, retry = 15000 } = {}) {
     return { data, photos, hash: hash(data) };
   }
   // Renvoie null s'il manque une photo (elle arrive juste après) ou si le contenu est illisible.
-  function unpack(type, doc) {
+  function unpack(type, id, doc) {
     let missing = false, obj;
     try {
       obj = JSON.parse(doc.data, (k, v) => {
@@ -66,6 +68,7 @@ export function createSync(app, cloud, { delay = 1500, retry = 15000 } = {}) {
       });
     } catch { return null; }
     if (missing || !obj) return null;
+    obj = clean(obj); obj.id = id; // écrit par quelqu'un d'autre, peut-être
     if (type === 'versions') { obj.updated = doc.updated || Date.now(); obj = app.migrateVersion(obj, doc.schema); }
     return obj;
   }
@@ -82,7 +85,7 @@ export function createSync(app, cloud, { delay = 1500, retry = 15000 } = {}) {
     // 1. Ce qui arrive de la base (sans attente : l'état local ne peut pas changer en cours de route)
     for (const type of ['creations', 'versions']) {
       for (const [id, doc] of remote[type]) {
-        if (id.startsWith(PHOTO)) continue;
+        if (id.startsWith(PHOTO) || !isSafeId(id)) continue;
         if ((doc.schema || 1) > app.schema) { tooNew = true; continue; }
         const mark = m.deleted[type][id];
         if (mark !== undefined) {
@@ -103,7 +106,7 @@ export function createSync(app, cloud, { delay = 1500, retry = 15000 } = {}) {
           if (pack(type, local).hash !== base.hash) toPush.push([type, id, doc.rev]);
           continue;
         }
-        const incoming = unpack(type, doc);
+        const incoming = unpack(type, id, doc);
         if (!incoming) { waiting = true; continue; }
         const h = pack(type, incoming).hash;
         if (!local) { list(type).push(incoming); out[type].add(id); }

@@ -381,7 +381,7 @@ export function openWorkshop(existing, api) {
       : 'Glisse la forme pour la déplacer · pastilles blanches = taille · noire = monter ou descendre';
   }
   function partChip(k, active, attr) {
-    return `<button class="chip ${active === k ? 'on' : ''}" data-${attr}="${k}"><span class="dot" style="background:${ct.parts[k].color}"></span>${esc(ct.parts[k].label)}</button>`;
+    return `<button class="chip ${active === k ? 'on' : ''}" data-${attr}="${esc(k)}"><span class="dot" style="background:${esc(ct.parts[k].color)}"></span>${esc(ct.parts[k].label)}</button>`;
   }
   // Ce que l'atelier change : le modèle, donc tous ses exemplaires (les couleurs d'un seul se changent dans l'appart)
   const scope = api.count ? `<div class="scope"><p>Tu changes <b>le modèle</b>${api.count > 1 ? ` : ses ${api.count} exemplaires changent avec lui` : ''}.${api.own ? ' Le meuble que tu as touché garde ses propres couleurs.' : api.count > 1 ? ' Ceux que tu as recolorés un par un gardent leurs couleurs.' : ''}</p></div>`
