@@ -10,7 +10,9 @@ Aucune installation, aucune IA dans l'app : tout tourne dans le navigateur. Il f
 - **Toucher ce qu'on veut changer** : un meuble, un mur, un sol ou une porte. Rien ne bouge par erreur : un meuble ne se déplace que si on a choisi « Déplacer », et chaque action s'annule.
 - **Ajouter des meubles** depuis un catalogue d'environ 310 modèles génériques, du petit au grand gabarit, rangés par catégories en images, avec une recherche par nom (« frigo » trouve le réfrigérateur).
 - **Déplacer, tourner, changer la taille et les couleurs** : quatre boutons quand un meuble est choisi. Avec « Déplacer », deux doigts le font tourner. La vue se décale pour que le panneau ne cache pas le meuble.
-- **Pensée pour l'iPhone** : ajoutable à l'écran d'accueil (Safari → Partager → « Sur l'écran d'accueil »), respecte l'encoche, pas de zoom intempestif, plan présenté « debout » en portrait, résolution 3D qui s'adapte si le téléphone rame.
+- **Installer l'appli** : un bouton à l'ouverture du lien (et dans les réglages). Android et ordinateur : la fenêtre d'installation du navigateur. iPhone, ou navigateur sans cette fenêtre : les gestes à faire, un par un (`js/install.js`). Rien ne s'affiche une fois l'app ouverte depuis son icône.
+- **Partager l'appli** : dans les réglages, envoie le lien de Kutcho (pas ses projets).
+- **Pensée pour l'iPhone** : respecte l'encoche, pas de zoom intempestif, plan présenté « debout » en portrait, résolution 3D qui s'adapte si le téléphone rame.
 - **Personnaliser** chaque meuble : matière (tissu, velours, cuir, bois, laqué, métal, verre, marbre, rotin…), couleur et curseur « mat ↔ brillant », dimensions au centimètre.
 - **Couleur de base et couleurs différentes** : la couleur de base colore le meuble ; chaque partie (pieds, poignées, plateau…) peut la suivre ou avoir une couleur différente.
 - **Enlever les poignées** des meubles qui en ont.

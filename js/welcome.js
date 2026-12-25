@@ -2,6 +2,7 @@
 // Dès qu'un projet peut s'ouvrir avec ce compte (le sien ou un projet partagé), la page se recharge dessus.
 import * as projects from './projects.js';
 import * as cloud from './cloud.js';
+import * as install from './install.js';
 import { openPlanEditor } from './plan-editor.js';
 import { hasClaude, openClaude, openWaiting, isWaiting, catchLink } from './from-claude.js';
 
@@ -15,15 +16,17 @@ let user = null, problem = '';
 function show(html, actions = {}) {
   el.innerHTML = `<div class="welcome-card"><img src="icon.svg" alt="" width="72" height="72"><h1>Kutcho</h1>${html}
     <p class="welcome-problem" role="alert">${esc(problem)}</p></div>`;
+  const inst = el.querySelector('.welcome-install'); if (inst) install.offer(inst);
   for (const [k, fn] of Object.entries(actions)) el.querySelector(`[data-w=${k}]`).onclick = fn;
 }
 function setProblem(msg) { problem = msg; const p = el.querySelector('.welcome-problem'); if (p) p.textContent = msg; }
 const wait = msg => show(`<p>${msg}</p>`);
 
+const INSTALL = '<div class="welcome-install" hidden><button class="btn block" data-install>Installer l\'appli</button></div>';
 const kept = () => projects.allProjects().length ? '<p class="hint">Ce qui est déjà enregistré sur cet appareil est conservé.</p>' : '';
 function showSignIn() {
   show(`<p>${isWaiting() ? 'Ta maison préparée avec Claude est prête. Connecte-toi pour l\'ouvrir.' : 'Dessine le plan de ton appartement ou de ta maison et imagine son aménagement en 3D.'}</p>
-    <button class="btn block primary" data-w="in">Se connecter avec Google</button>
+    <button class="btn block primary" data-w="in">Se connecter avec Google</button>${isWaiting() ? '' : INSTALL}
     <p class="hint">Ton compte garde tes projets et te les redonne sur tous tes appareils.</p>${kept()}`, { in: signIn });
 }
 function signIn() {
